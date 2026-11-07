@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Domain only: no AI or infrastructure packages. -->
+
+</Project>
