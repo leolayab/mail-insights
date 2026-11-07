@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MailInsights.Core\MailInsights.Core.csproj" />
+    <ProjectReference Include="..\MailInsights.Agents\MailInsights.Agents.csproj" />
+  </ItemGroup>
+
+</Project>
