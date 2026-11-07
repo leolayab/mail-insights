@@ -14,6 +14,12 @@ Reads a mailbox (read-only), classifies emails (Advertising, Education, Purchase
 - Mask card and account numbers before any model call. Never log full email bodies.
 - Secrets and OAuth tokens via user secrets / environment variables, never committed.
 
+## Health checks (protected area)
+- ALWAYS ask for explicit confirmation before editing anything related to health checks: registrations (AddHealthChecks, AddCheck, AddDbContextCheck), endpoint mappings (/health, /health/live, /health/ready), the ResponseWriter, tags, or HealthEndpointTests. Explain the proposed change and wait for my yes.
+- Current contract: GET /health returns 200 "ok" when healthy and 503 "unhealthy" otherwise. Do not change it without confirmation.
+- When a phase adds a dependency (database, mailbox, model provider), propose the matching health check, but implement it only after confirmation.
+- Mcp and Evals have no health checks (stdio and run-once console apps).
+
 ## Conventions
 - .NET 10, C# latest, nullable enabled, async all the way with CancellationToken.
 - Tests: xUnit + FluentAssertions; write tests before rules and validators.
