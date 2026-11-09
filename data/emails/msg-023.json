@@ -1,0 +1,17 @@
+{
+  "id": "msg-023",
+  "from": {
+    "name": "Daniel Torres",
+    "address": "daniel.torres@andeslogistics.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Notes from today's planning meeting",
+  "receivedAt": "2026-09-09T17:50:00-05:00",
+  "bodyText": "Hi team,\n\nQuick notes from today:\n- Q4 roadmap draft due Friday\n- Laura to share the dashboard mockups\n- Next sync on Tuesday at 10am\n\nThanks,\nDaniel",
+  "attachments": []
+}

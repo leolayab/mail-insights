@@ -1,0 +1,17 @@
+{
+  "id": "msg-043",
+  "from": {
+    "name": "CodeCampus",
+    "address": "courses@codecampus.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Quiz results: Week 5 — CSS Layout",
+  "receivedAt": "2026-10-08T21:10:00-05:00",
+  "bodyText": "Hi Laura,\n\nYour score on the Week 5 quiz (CSS Layout) is 92/100. Great work!\n\nNext up: Week 6 — JavaScript basics.",
+  "attachments": []
+}

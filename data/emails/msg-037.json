@@ -1,0 +1,17 @@
+{
+  "id": "msg-037",
+  "from": {
+    "name": "StreamBox",
+    "address": "no-reply@streambox.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Reset your StreamBox password",
+  "receivedAt": "2026-10-01T22:45:00-05:00",
+  "bodyText": "Hi Laura,\n\nWe received a request to reset your password. Use the link below within 30 minutes:\n\nstreambox.example/reset?token=REDACTED\n\nIf you didn't request this, you can ignore this email.",
+  "attachments": []
+}

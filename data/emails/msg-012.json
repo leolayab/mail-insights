@@ -1,0 +1,17 @@
+{
+  "id": "msg-012",
+  "from": {
+    "name": "ModaSur",
+    "address": "pedidos@modasur.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Tu compra en ModaSur - pedido MS-77231",
+  "receivedAt": "2026-08-23T13:47:00-05:00",
+  "bodyText": "Hola Laura,\n\nConfirmamos tu compra:\n\nPedido: MS-77231\nChaqueta impermeable talla M: $99.900\nJeans clásicos talla 8: $89.900\nTotal: $189.800\n\nGracias por comprar en ModaSur.",
+  "attachments": []
+}

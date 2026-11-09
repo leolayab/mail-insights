@@ -1,0 +1,20 @@
+{
+  "id": "msg-008",
+  "from": {
+    "name": "TiendaMax",
+    "address": "pedidos@tiendamax.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Confirmación de tu pedido TM-2026-08812",
+  "receivedAt": "2026-08-14T19:32:00-05:00",
+  "bodyText": "Hola Laura,\n\n¡Gracias por tu compra! Recibimos tu pedido.\n\nPedido: TM-2026-08812\nFecha: 14/08/2026\nProducto: Televisor 55\" UltraVision x1\nSubtotal: $1.250.000\nEnvío: $0\nTotal pagado: $1.250.000 COP\nMedio de pago: tarjeta terminada en 4821\n\nTe avisaremos cuando tu pedido salga de nuestra bodega.",
+  "bodyHtml": "<html><body><p>Hola Laura,</p><p>¡Gracias por tu compra! Recibimos tu pedido.</p><p>Pedido: TM-2026-08812<br>Fecha: 14/08/2026<br>Producto: Televisor 55&quot; UltraVision x1<br>Subtotal: $1.250.000<br>Envío: $0<br>Total pagado: $1.250.000 COP<br>Medio de pago: tarjeta terminada en 4821</p><p>Te avisaremos cuando tu pedido salga de nuestra bodega.</p></body></html>",
+  "attachments": [
+    "factura-TM-2026-08812.pdf"
+  ]
+}

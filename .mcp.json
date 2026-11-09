@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "mail": {
+      "command": "dotnet",
+      "args": ["run", "--project", "src/MailInsights.Mcp", "--", "--data", "data/emails"]
+    }
+  }
+}

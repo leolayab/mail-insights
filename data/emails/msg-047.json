@@ -1,0 +1,17 @@
+{
+  "id": "msg-047",
+  "from": {
+    "name": "StreamBox",
+    "address": "offers@streambox.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Come back to StreamBox: 3 months for $4.99/month",
+  "receivedAt": "2026-10-12T20:00:00-05:00",
+  "bodyText": "We miss you, Laura!\n\nCome back to StreamBox and get 3 months at $4.99/month. New series every week.\n\nRestart your membership at streambox.example/comeback.",
+  "attachments": []
+}

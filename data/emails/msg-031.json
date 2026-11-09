@@ -1,0 +1,17 @@
+{
+  "id": "msg-031",
+  "from": {
+    "name": "Banco Andino - Seguridad",
+    "address": "seguridad@bancoandin0-verifica.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "URGENTE: su cuenta será bloqueada en 24 horas",
+  "receivedAt": "2026-09-20T03:47:00-05:00",
+  "bodyText": "Estimado cliente,\n\nDetectamos actividad inusual en su cuenta de Banco Andino. Para evitar el bloqueo, verifique sus datos en las próximas 24 horas:\n\nhttp://bancoandin0-verifica.example/login\n\nDeberá ingresar su número de tarjeta, fecha de vencimiento, código de seguridad y clave.\n\nAtentamente,\nDepartamento de Seguridad",
+  "attachments": []
+}

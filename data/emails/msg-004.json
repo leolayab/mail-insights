@@ -1,0 +1,17 @@
+{
+  "id": "msg-004",
+  "from": {
+    "name": "Camila Rojas",
+    "address": "camila.rojas@correo.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Asado el sábado 🍖",
+  "receivedAt": "2026-08-08T19:05:00-05:00",
+  "bodyText": "¡Hola Lau!\n\nVamos a hacer un asado en mi casa el sábado a las 2. ¿Te apuntas? Trae algo de tomar si puedes.\n\nBesos,\nCami",
+  "attachments": []
+}

@@ -1,0 +1,17 @@
+{
+  "id": "msg-039",
+  "from": {
+    "name": "Supermercado La Cosecha",
+    "address": "domicilios@lacosecha.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Tu mercado está confirmado - orden LC-302211",
+  "receivedAt": "2026-10-03T10:05:00-05:00",
+  "bodyText": "Hola Laura,\n\nTu orden LC-302211 fue confirmada y será entregada hoy entre 2:00 y 4:00 p.m.\n\nTotal de la orden: $312.450 COP",
+  "attachments": []
+}

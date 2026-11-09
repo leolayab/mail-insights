@@ -1,0 +1,17 @@
+{
+  "id": "msg-026",
+  "from": {
+    "name": "RapiComida",
+    "address": "encuestas@rapicomida.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "¿Cómo estuvo tu pedido de anoche?",
+  "receivedAt": "2026-09-12T12:00:00-05:00",
+  "bodyText": "Hola Laura,\n\nCuéntanos cómo estuvo tu pedido de Hamburguesería El Fogón. Califica tu experiencia de 1 a 5 estrellas en la app.\n\n¡Tu opinión nos ayuda a mejorar!",
+  "attachments": []
+}

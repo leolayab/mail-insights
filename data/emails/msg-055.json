@@ -1,0 +1,17 @@
+{
+  "id": "msg-055",
+  "from": {
+    "name": "HogarPlus",
+    "address": "promo@hogarplus.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Free shipping on all furniture this weekend",
+  "receivedAt": "2026-10-24T08:30:00-05:00",
+  "bodyText": "This weekend only: free shipping on every sofa, table and bed frame.\n\nUse code FREESHIP at checkout. Ends Sunday at midnight.",
+  "attachments": []
+}

@@ -1,0 +1,19 @@
+{
+  "id": "msg-003",
+  "from": {
+    "name": "Academia Nexo",
+    "address": "academico@academianexo.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Confirmación de inscripción: Python para análisis de datos",
+  "receivedAt": "2026-08-06T14:05:00-05:00",
+  "bodyText": "Hola Laura,\n\nTu inscripción al curso \"Python para análisis de datos\" (cohorte 2026-09) quedó confirmada.\n\nFecha de inicio: 1 de septiembre de 2026\nPlataforma: campus.academianexo.example\nUsuario: laura.gomez\n\nEncontrarás el programa del curso en el adjunto. ¡Bienvenida!",
+  "attachments": [
+    "programa-python-analisis-datos.pdf"
+  ]
+}

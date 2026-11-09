@@ -1,0 +1,17 @@
+{
+  "id": "msg-035",
+  "from": {
+    "name": "PagaYa",
+    "address": "promos@pagaya.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Gana 5% de cashback pagando con PagaYa",
+  "receivedAt": "2026-09-28T12:00:00-05:00",
+  "bodyText": "Este mes, recibe 5% de cashback en restaurantes y supermercados al pagar con PagaYa.\n\nMáximo $30.000 por usuario. Válido hasta el 31 de octubre.",
+  "attachments": []
+}

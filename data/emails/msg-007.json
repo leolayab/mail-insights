@@ -1,0 +1,17 @@
+{
+  "id": "msg-007",
+  "from": {
+    "name": "Banco Andino",
+    "address": "alertas@bancoandino.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Alerta: compra aprobada con tu tarjeta",
+  "receivedAt": "2026-08-14T19:31:00-05:00",
+  "bodyText": "Banco Andino informa:\n\nCompra aprobada por $1.250.000 en TIENDAMAX con tu tarjeta terminada en 4821 el 14/08/2026 a las 19:30.\n\nSi no reconoces esta transacción, llama a nuestra línea de atención.",
+  "attachments": []
+}

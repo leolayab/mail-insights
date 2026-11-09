@@ -1,0 +1,18 @@
+{
+  "id": "msg-005",
+  "from": {
+    "name": "TiendaMax",
+    "address": "ofertas@tiendamax.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "🔥 Ofertas de la semana en TiendaMax: hasta 40% de descuento",
+  "receivedAt": "2026-08-10T08:00:00-05:00",
+  "bodyText": "Hola Laura,\n\nEstas son las ofertas de la semana:\n- Televisor 55\" UltraVision: antes $1.899.000, ahora $1.250.000\n- Licuadora PowerMix: $189.900\n- Audífonos inalámbricos: $159.000\n\nPrecios válidos hasta el domingo o hasta agotar existencias.\nCompra ya en tiendamax.example/ofertas\n\nSi no deseas recibir más correos, cancela tu suscripción aquí.",
+  "bodyHtml": "<html><body><p>Hola Laura,</p><p>Estas son las ofertas de la semana:<br>- Televisor 55&quot; UltraVision: antes $1.899.000, ahora $1.250.000<br>- Licuadora PowerMix: $189.900<br>- Audífonos inalámbricos: $159.000</p><p>Precios válidos hasta el domingo o hasta agotar existencias.<br>Compra ya en tiendamax.example/ofertas</p><p>Si no deseas recibir más correos, cancela tu suscripción aquí.</p></body></html>",
+  "attachments": []
+}

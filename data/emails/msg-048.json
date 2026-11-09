@@ -1,0 +1,17 @@
+{
+  "id": "msg-048",
+  "from": {
+    "name": "María Fernanda Ruiz",
+    "address": "mf.ruiz@andeslogistics.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Team offsite — please RSVP by Friday",
+  "receivedAt": "2026-10-13T11:30:00-05:00",
+  "bodyText": "Hi everyone,\n\nOur team offsite will be on November 13 at Finca El Roble. Please RSVP by Friday and let me know about any dietary restrictions.\n\nThanks!\nMaría Fernanda",
+  "attachments": []
+}

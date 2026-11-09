@@ -1,0 +1,17 @@
+{
+  "id": "msg-038",
+  "from": {
+    "name": "Prof. Andrés Rivas",
+    "address": "andres.rivas@ucordillera.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Reunión de seguimiento de tesis",
+  "receivedAt": "2026-10-02T09:30:00-05:00",
+  "bodyText": "Hola Laura,\n\n¿Podemos reunirnos el martes 6 de octubre a las 3:00 p.m. para revisar el capítulo 2 de tu tesis?\n\nPor favor trae la versión actualizada del marco teórico.\n\nSaludos,\nAndrés",
+  "attachments": []
+}

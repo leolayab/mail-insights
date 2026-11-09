@@ -1,0 +1,18 @@
+{
+  "id": "msg-011",
+  "from": {
+    "name": "ModaSur",
+    "address": "novedades@modasur.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Rebajas de temporada: todo a mitad de precio",
+  "receivedAt": "2026-08-21T07:30:00-05:00",
+  "bodyText": "Laura, llegaron las rebajas de ModaSur.\n\nChaquetas desde $99.900, jeans desde $79.900 y envío gratis por compras superiores a $150.000.\n\nSolo por 72 horas. ¡No te lo pierdas!",
+  "bodyHtml": "<html><body><p>Laura, llegaron las rebajas de ModaSur.</p><p>Chaquetas desde $99.900, jeans desde $79.900 y envío gratis por compras superiores a $150.000.</p><p>Solo por 72 horas. ¡No te lo pierdas!</p></body></html>",
+  "attachments": []
+}

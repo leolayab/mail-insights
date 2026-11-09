@@ -1,0 +1,17 @@
+{
+  "id": "msg-024",
+  "from": {
+    "name": "RapiComida",
+    "address": "recibos@rapicomida.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Recibo de tu pedido RC-998812",
+  "receivedAt": "2026-09-11T20:41:00-05:00",
+  "bodyText": "¡Buen provecho, Laura!\n\nPedido RC-998812 - Hamburguesería El Fogón\n2x Hamburguesa doble: $38.000\n1x Papas grandes: $7.300\nTotal: $45.300\n\nPagado con tarjeta terminada en 4821.",
+  "attachments": []
+}

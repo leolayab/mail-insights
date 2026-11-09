@@ -1,0 +1,17 @@
+{
+  "id": "msg-045",
+  "from": {
+    "name": "PixelGames Store",
+    "address": "receipts@pixelgames.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Receipt for your purchase PG-7781-XQ",
+  "receivedAt": "2026-10-10T23:48:00-05:00",
+  "bodyText": "Thanks for your purchase!\n\nOrder ID: PG-7781-XQ\nStarfall Odyssey (digital edition): $59.99\nTotal: $59.99 USD\n\nThe game has been added to your library.",
+  "attachments": []
+}

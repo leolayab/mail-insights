@@ -1,0 +1,17 @@
+{
+  "id": "msg-057",
+  "from": {
+    "name": "Northbridge Credit Union",
+    "address": "offers@northbridgecu.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "You're pre-approved for a personal loan",
+  "receivedAt": "2026-10-27T10:00:00-05:00",
+  "bodyText": "Good news, Laura!\n\nYou're pre-approved for a personal loan of up to $10,000 at 8.9% APR. Apply in minutes in online banking.\n\nPre-approval does not guarantee final approval.",
+  "attachments": []
+}

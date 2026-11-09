@@ -1,0 +1,17 @@
+{
+  "id": "msg-060",
+  "from": {
+    "name": "Biblioteca Universidad Cordillera",
+    "address": "biblioteca@ucordillera.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Préstamo por vencer: Estadística aplicada",
+  "receivedAt": "2026-10-30T10:15:00-05:00",
+  "bodyText": "Hola Laura,\n\nEl libro \"Estadística aplicada a las ciencias sociales\" debe devolverse el 3 de noviembre. Puedes renovarlo en línea una vez.",
+  "attachments": []
+}

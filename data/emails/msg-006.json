@@ -1,0 +1,17 @@
+{
+  "id": "msg-006",
+  "from": {
+    "name": "Universidad Cordillera",
+    "address": "registro@ucordillera.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Calificaciones publicadas - periodo 2026-1",
+  "receivedAt": "2026-08-14T16:40:00-05:00",
+  "bodyText": "Estimada estudiante,\n\nLas calificaciones definitivas del periodo 2026-1 ya están disponibles en el portal académico.\n\nOficina de Registro Académico\nUniversidad Cordillera",
+  "attachments": []
+}

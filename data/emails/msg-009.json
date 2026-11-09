@@ -1,0 +1,17 @@
+{
+  "id": "msg-009",
+  "from": {
+    "name": "TiendaMax",
+    "address": "envios@tiendamax.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Tu pedido TM-2026-08812 va en camino 🚚",
+  "receivedAt": "2026-08-17T10:22:00-05:00",
+  "bodyText": "Hola Laura,\n\nTu pedido TM-2026-08812 salió de nuestra bodega y será entregado entre el 18 y el 20 de agosto.\n\nTransportadora: Envíos Rápidos del Sur\nGuía: ERS-55102938\n\nPuedes rastrearlo en tiendamax.example/rastreo.",
+  "attachments": []
+}

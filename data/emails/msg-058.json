@@ -1,0 +1,17 @@
+{
+  "id": "msg-058",
+  "from": {
+    "name": "Andes Logistics - Talento Humano",
+    "address": "talento@andeslogistics.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Update on your application: Data Analyst",
+  "receivedAt": "2026-10-28T16:15:00-05:00",
+  "bodyText": "Dear Laura,\n\nThank you for applying for the Data Analyst position. We'd like to invite you to a second interview on November 4 at 10:00 AM.\n\nBest regards,\nTalent Team, Andes Logistics",
+  "attachments": []
+}
