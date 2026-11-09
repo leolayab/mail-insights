@@ -1,0 +1,17 @@
+{
+  "id": "msg-030",
+  "from": {
+    "name": "GymFit Pro",
+    "address": "hello@gymfitpro.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Your first month for just $9.99 — this week only",
+  "receivedAt": "2026-09-18T18:20:00-05:00",
+  "bodyText": "Ready to get moving?\n\nJoin GymFit Pro this week and pay only $9.99 for your first month. Unlimited classes, no enrollment fee.\n\nOffer ends Sunday. Claim it at gymfitpro.example/join.",
+  "attachments": []
+}

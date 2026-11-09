@@ -1,0 +1,17 @@
+{
+  "id": "msg-018",
+  "from": {
+    "name": "ModaSur",
+    "address": "devoluciones@modasur.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Reembolso procesado - pedido MS-77231",
+  "receivedAt": "2026-09-03T11:20:00-05:00",
+  "bodyText": "Hola Laura,\n\nProcesamos la devolución de los jeans clásicos talla 8 del pedido MS-77231.\n\nValor reembolsado: $89.900\nEl reembolso se verá reflejado en tu tarjeta en un plazo de 5 a 10 días hábiles.",
+  "attachments": []
+}

@@ -1,0 +1,20 @@
+{
+  "id": "msg-033",
+  "from": {
+    "name": "Farmacia Bienestar",
+    "address": "ventas@farmaciabienestar.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Factura electrónica FB-45021",
+  "receivedAt": "2026-09-25T17:55:00-05:00",
+  "bodyText": "Gracias por tu compra en Farmacia Bienestar.\n\nFactura: FB-45021\nFecha: 25/09/2026\nTotal: $67.800\n\nAdjuntamos tu factura electrónica.",
+  "attachments": [
+    "FB-45021.pdf",
+    "FB-45021.xml"
+  ]
+}

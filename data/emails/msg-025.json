@@ -1,0 +1,17 @@
+{
+  "id": "msg-025",
+  "from": {
+    "name": "Viajes Horizonte",
+    "address": "promos@viajeshorizonte.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Vuela a Cartagena desde $289.000 ida y vuelta",
+  "receivedAt": "2026-09-12T06:45:00-05:00",
+  "bodyText": "Escápate este puente festivo.\n\nBogotá - Cartagena desde $289.000\nMedellín - San Andrés desde $412.000\n\nTarifas sujetas a disponibilidad. Reserva en viajeshorizonte.example.",
+  "attachments": []
+}

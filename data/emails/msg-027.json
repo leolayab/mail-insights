@@ -1,0 +1,17 @@
+{
+  "id": "msg-027",
+  "from": {
+    "name": "PagaYa",
+    "address": "alertas@pagaya.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Tu saldo en PagaYa es bajo",
+  "receivedAt": "2026-09-14T13:13:00-05:00",
+  "bodyText": "Hola Laura,\n\nTu saldo disponible en PagaYa es de $12.400. Recarga para seguir pagando sin contratiempos.",
+  "attachments": []
+}

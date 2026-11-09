@@ -1,0 +1,17 @@
+{
+  "id": "msg-042",
+  "from": {
+    "name": "Northbridge Credit Union",
+    "address": "statements@northbridgecu.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Your September 2026 statement is ready",
+  "receivedAt": "2026-10-06T05:30:00-05:00",
+  "bodyText": "Hello Laura,\n\nYour statement for the period September 1 - September 30, 2026 is ready.\n\nCard number: 4000 1234 5678 9010\nAccount number: 0098-7766-5544\nNew balance: $642.18\nMinimum payment due: $35.00 by October 25, 2026\n\nLog in to online banking to view the full statement.",
+  "attachments": []
+}

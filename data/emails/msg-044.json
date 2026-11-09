@@ -1,0 +1,19 @@
+{
+  "id": "msg-044",
+  "from": {
+    "name": "Fondo de Pensiones Futuro",
+    "address": "afiliados@fondofuturo.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Extracto trimestral de tu fondo de pensiones - julio a septiembre 2026",
+  "receivedAt": "2026-10-09T08:00:00-05:00",
+  "bodyText": "Afiliada Laura Gómez,\n\nTu extracto del tercer trimestre de 2026 (julio - septiembre) está disponible.\n\nSaldo a 30/09/2026: $38.450.900\nRentabilidad del trimestre: 2,1%",
+  "attachments": [
+    "extracto-pensiones-2026-T3.pdf"
+  ]
+}

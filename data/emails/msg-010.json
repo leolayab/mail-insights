@@ -1,0 +1,18 @@
+{
+  "id": "msg-010",
+  "from": {
+    "name": "Banco Andino",
+    "address": "promociones@bancoandino.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Laura, tu Tarjeta Platino sin cuota de manejo el primer año",
+  "receivedAt": "2026-08-18T09:00:00-05:00",
+  "bodyText": "Laura, tienes una Tarjeta Platino preaprobada.\n\n✔ Sin cuota de manejo el primer año\n✔ Hasta 2% de cashback\n✔ Cupo de hasta $15.000.000\n\nSolicítala en la app de Banco Andino. Aplican condiciones.",
+  "bodyHtml": "<html><body><p>Laura, tienes una Tarjeta Platino preaprobada.</p><p>✔ Sin cuota de manejo el primer año<br>✔ Hasta 2% de cashback<br>✔ Cupo de hasta $15.000.000</p><p>Solicítala en la app de Banco Andino. Aplican condiciones.</p></body></html>",
+  "attachments": []
+}

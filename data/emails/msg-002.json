@@ -1,0 +1,19 @@
+{
+  "id": "msg-002",
+  "from": {
+    "name": "Inversiones Cumbre",
+    "address": "reportes@inversionescumbre.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Reporte mensual de tu portafolio - julio 2026",
+  "receivedAt": "2026-08-05T07:30:00-05:00",
+  "bodyText": "Hola Laura,\n\nEste es el resumen de tu portafolio de inversión para julio de 2026.\n\nValor del portafolio al 31/07/2026: $12.300.000\nVariación del mes: +1,4%",
+  "attachments": [
+    "portafolio-2026-07.pdf"
+  ]
+}

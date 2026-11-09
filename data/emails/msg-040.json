@@ -1,0 +1,19 @@
+{
+  "id": "msg-040",
+  "from": {
+    "name": "Banco Andino",
+    "address": "notificaciones@bancoandino.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Tu extracto de tarjeta de crédito - septiembre 2026",
+  "receivedAt": "2026-10-04T06:00:00-05:00",
+  "bodyText": "Hola Laura,\n\nTu extracto de la tarjeta de crédito terminada en 4821 correspondiente a septiembre de 2026 ya está disponible.\n\nPeriodo facturado: 01/09/2026 - 30/09/2026\nSaldo total: $1.702.300\nPago mínimo: $185.000\nFecha límite de pago: 20/10/2026\n\nEncuentra el extracto completo en el adjunto (clave: los últimos 4 dígitos de tu documento).",
+  "attachments": [
+    "extracto-2026-09.pdf"
+  ]
+}

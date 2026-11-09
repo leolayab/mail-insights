@@ -1,0 +1,17 @@
+{
+  "id": "msg-034",
+  "from": {
+    "name": "Junta de Vecinos Los Pinos",
+    "address": "junta.lospinos@correo.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Aviso: corte de agua el lunes",
+  "receivedAt": "2026-09-26T08:00:00-05:00",
+  "bodyText": "Vecinos,\n\nLa empresa de acueducto informa que el lunes 28 de septiembre habrá corte de agua de 8:00 a.m. a 4:00 p.m. por mantenimiento.\n\nLa Junta",
+  "attachments": []
+}

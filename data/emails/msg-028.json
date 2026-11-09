@@ -1,0 +1,17 @@
+{
+  "id": "msg-028",
+  "from": {
+    "name": "Clínica Santa Lucía del Norte",
+    "address": "citas@clinicasantalucia.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Recordatorio de cita médica",
+  "receivedAt": "2026-09-16T07:10:00-05:00",
+  "bodyText": "Señora Laura Gómez,\n\nLe recordamos su cita de medicina general el jueves 17 de septiembre a las 9:20 a.m. con la Dra. Paula Méndez.\n\nPor favor llegue 15 minutos antes.",
+  "attachments": []
+}

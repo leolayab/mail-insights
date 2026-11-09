@@ -1,0 +1,17 @@
+{
+  "id": "msg-051",
+  "from": {
+    "name": "Banco Andino",
+    "address": "alertas@bancoandino.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Recordatorio: tu pago vence el 20 de octubre",
+  "receivedAt": "2026-10-17T09:00:00-05:00",
+  "bodyText": "Hola Laura,\n\nTe recordamos que el pago de tu tarjeta de crédito terminada en 4821 vence el 20/10/2026.\nPago mínimo: $185.000\n\nEvita intereses de mora pagando a tiempo.",
+  "attachments": []
+}

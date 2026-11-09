@@ -1,0 +1,19 @@
+{
+  "id": "msg-020",
+  "from": {
+    "name": "Cooperativa Llanos",
+    "address": "extractos@cooperativallanos.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Extracto de cuenta de ahorros - agosto 2026",
+  "receivedAt": "2026-09-05T07:00:00-05:00",
+  "bodyText": "Asociada Laura Gómez,\n\nAdjuntamos el extracto de tu cuenta de ahorros No. ****7730 del mes de agosto de 2026.\n\nSaldo anterior: $4.120.500\nSaldo final: $4.385.200",
+  "attachments": [
+    "extracto-ahorros-2026-08.pdf"
+  ]
+}

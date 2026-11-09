@@ -1,0 +1,17 @@
+{
+  "id": "msg-029",
+  "from": {
+    "name": "GlobalBooks Online",
+    "address": "orders@globalbooks.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Your GlobalBooks order GB-1029384",
+  "receivedAt": "2026-09-16T08:12:00-05:00",
+  "bodyText": "Hello Laura,\n\nOrder GB-1029384 has been placed.\n\n\"Practical Statistics for Data Scientists\" (paperback): $34.50\nShipping: free\nOrder total: $34.50 USD",
+  "attachments": []
+}

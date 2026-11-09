@@ -1,0 +1,21 @@
+{
+  "id": "msg-013",
+  "from": {
+    "name": "Mamá",
+    "address": "marta.lopez@correo.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Fotos del viaje a Villa de Leyva",
+  "receivedAt": "2026-08-25T21:30:00-05:00",
+  "bodyText": "Hija, te mando las fotos del paseo. ¡Quedaron muy lindas!\n\nUn abrazo.",
+  "attachments": [
+    "IMG_2031.jpg",
+    "IMG_2032.jpg",
+    "IMG_2045.jpg"
+  ]
+}

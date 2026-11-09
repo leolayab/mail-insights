@@ -1,0 +1,17 @@
+{
+  "id": "msg-046",
+  "from": {
+    "name": "CloudNotes",
+    "address": "security@cloudnotes.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "New sign-in to your CloudNotes account",
+  "receivedAt": "2026-10-11T14:02:00-05:00",
+  "bodyText": "A new sign-in to your CloudNotes account was detected from Chrome on Android.\n\nIf this was you, you're all set. Otherwise, change your password from your account settings.",
+  "attachments": []
+}

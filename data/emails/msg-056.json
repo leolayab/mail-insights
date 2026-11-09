@@ -1,0 +1,17 @@
+{
+  "id": "msg-056",
+  "from": {
+    "name": "MathPath Tutoring",
+    "address": "sessions@mathpath.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Reminder: tutoring session tomorrow at 4 PM",
+  "receivedAt": "2026-10-26T15:30:00-05:00",
+  "bodyText": "Hi Laura,\n\nThis is a reminder of your statistics tutoring session tomorrow at 4:00 PM with tutor Daniel. The video link will be sent 15 minutes before.",
+  "attachments": []
+}

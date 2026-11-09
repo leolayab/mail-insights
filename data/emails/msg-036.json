@@ -1,0 +1,19 @@
+{
+  "id": "msg-036",
+  "from": {
+    "name": "LearnHub",
+    "address": "certificates@learnhub.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Your certificate of completion is ready",
+  "receivedAt": "2026-09-30T17:25:00-05:00",
+  "bodyText": "Congratulations, Laura!\n\nYou have completed \"Data Visualization Fundamentals\". Your certificate is attached and can also be downloaded from your profile.",
+  "attachments": [
+    "certificate-data-visualization.pdf"
+  ]
+}

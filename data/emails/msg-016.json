@@ -1,0 +1,17 @@
+{
+  "id": "msg-016",
+  "from": {
+    "name": "Northbridge Credit Union",
+    "address": "security@northbridgecu.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "New sign-in to your online banking",
+  "receivedAt": "2026-08-30T02:14:00-05:00",
+  "bodyText": "We noticed a new sign-in to your Northbridge online banking from a Windows device in Bogotá, Colombia on August 30, 2026.\n\nIf this was you, no action is needed. If not, call us at the number on the back of your card. We will never ask for your password by email.",
+  "attachments": []
+}

@@ -1,0 +1,18 @@
+{
+  "id": "msg-001",
+  "from": {
+    "name": "Academia Nexo",
+    "address": "marketing@academianexo.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Aprende Python para análisis de datos con 40% de descuento",
+  "receivedAt": "2026-08-03T09:15:00-05:00",
+  "bodyText": "¡Hola!\n\nNuestro curso estrella \"Python para análisis de datos\" abre nuevas plazas.\nPrecio de lista: $850.000. Solo esta semana: $510.000.\n\n✔ 8 semanas, 100% en línea\n✔ Certificado al finalizar\n\nInscríbete hoy en academianexo.example/python. Cupos limitados.",
+  "bodyHtml": "<html><body><p>¡Hola!</p><p>Nuestro curso estrella &quot;Python para análisis de datos&quot; abre nuevas plazas.<br>Precio de lista: $850.000. Solo esta semana: $510.000.</p><p>✔ 8 semanas, 100% en línea<br>✔ Certificado al finalizar</p><p>Inscríbete hoy en academianexo.example/python. Cupos limitados.</p></body></html>",
+  "attachments": []
+}

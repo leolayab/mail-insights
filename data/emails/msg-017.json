@@ -1,0 +1,18 @@
+{
+  "id": "msg-017",
+  "from": {
+    "name": "ElectroCumbre",
+    "address": "news@electrocumbre.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "New arrivals: noise-cancelling headphones from $89.99",
+  "receivedAt": "2026-09-02T10:00:00-05:00",
+  "bodyText": "Hi Laura,\n\nCheck out this week's new arrivals at ElectroCumbre:\n- AeroSound Pro headphones: $89.99\n- Pulse smartwatch: $149.00\n- 4K action camera: $1,250.00\n\nFree shipping on orders over $50. Shop now at electrocumbre.example.",
+  "bodyHtml": "<html><body><p>Hi Laura,</p><p>Check out this week&#x27;s new arrivals at ElectroCumbre:<br>- AeroSound Pro headphones: $89.99<br>- Pulse smartwatch: $149.00<br>- 4K action camera: $1,250.00</p><p>Free shipping on orders over $50. Shop now at electrocumbre.example.</p></body></html>",
+  "attachments": []
+}

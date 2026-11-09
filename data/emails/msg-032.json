@@ -1,0 +1,17 @@
+{
+  "id": "msg-032",
+  "from": {
+    "name": "Academia Nexo",
+    "address": "academico@academianexo.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Recordatorio: el taller 3 vence el viernes",
+  "receivedAt": "2026-09-22T07:00:00-05:00",
+  "bodyText": "Hola Laura,\n\nTe recordamos que el taller 3 (Limpieza de datos con pandas) vence el viernes 25 de septiembre a las 23:59.\n\nSube tu notebook en el campus. Las entregas tardías no se califican.",
+  "attachments": []
+}

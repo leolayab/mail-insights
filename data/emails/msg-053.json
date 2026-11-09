@@ -1,0 +1,17 @@
+{
+  "id": "msg-053",
+  "from": {
+    "name": "Academia Nexo",
+    "address": "academico@academianexo.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Enlace a la sesión en vivo de hoy: visualización con matplotlib",
+  "receivedAt": "2026-10-20T08:00:00-05:00",
+  "bodyText": "Hola Laura,\n\nLa sesión en vivo de hoy comienza a las 7:00 p.m. Ingresa desde el campus en la sección \"Clases en vivo\".\n\nLa grabación quedará disponible 24 horas después.",
+  "attachments": []
+}

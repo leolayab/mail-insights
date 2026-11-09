@@ -1,0 +1,18 @@
+{
+  "id": "msg-022",
+  "from": {
+    "name": "ElectroCumbre",
+    "address": "orders@electrocumbre.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Order confirmation #EC-55120",
+  "receivedAt": "2026-09-07T22:17:00-05:00",
+  "bodyText": "Hi Laura,\n\nThanks for your order!\n\nOrder number: EC-55120\nOrder date: September 7, 2026\nItem: 4K action camera x1\nTotal charged: $1,250.00 USD\n\nWe'll email you when your order ships.\n\n(This message was resent because of a delivery issue.)",
+  "bodyHtml": "<html><body><p>Hi Laura,</p><p>Thanks for your order!</p><p>Order number: EC-55120<br>Order date: September 7, 2026<br>Item: 4K action camera x1<br>Total charged: $1,250.00 USD</p><p>We&#x27;ll email you when your order ships.</p><p>(This message was resent because of a delivery issue.)</p></body></html>",
+  "attachments": []
+}

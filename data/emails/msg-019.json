@@ -1,0 +1,17 @@
+{
+  "id": "msg-019",
+  "from": {
+    "name": "Instituto Lenguas Vivas",
+    "address": "coordinacion@lenguasvivas.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Cambio de horario: Inglés B2",
+  "receivedAt": "2026-09-04T12:00:00-05:00",
+  "bodyText": "Hola Laura,\n\nA partir del lunes 7 de septiembre, la clase de Inglés B2 pasa al salón 204 de 6:00 a 8:00 p.m.\n\nCoordinación Académica",
+  "attachments": []
+}

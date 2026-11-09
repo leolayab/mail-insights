@@ -1,0 +1,17 @@
+{
+  "id": "msg-015",
+  "from": {
+    "name": "CodeCampus",
+    "address": "courses@codecampus.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Your course starts Monday: Intro to Web Development",
+  "receivedAt": "2026-08-29T10:00:00-05:00",
+  "bodyText": "Hi Laura,\n\nYour course \"Intro to Web Development\" starts Monday, August 31.\n\nBefore the first class, please install a code editor and join the course forum. Week 1 materials are already available.",
+  "attachments": []
+}

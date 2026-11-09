@@ -1,0 +1,19 @@
+{
+  "id": "msg-049",
+  "from": {
+    "name": "Viajes Horizonte",
+    "address": "reservas@viajeshorizonte.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Reserva confirmada VH-K8M2QP: Bogotá - Cartagena",
+  "receivedAt": "2026-10-14T12:30:00-05:00",
+  "bodyText": "Hola Laura,\n\nTu reserva está confirmada.\n\nCódigo de reserva: VH-K8M2QP\nVuelo: Bogotá - Cartagena, 6 de noviembre, 7:15 a.m.\nRegreso: 10 de noviembre, 6:40 p.m.\nValor total pagado: $1.850.000\n\nAdjuntamos tu pase de abordar.",
+  "attachments": [
+    "pase-abordar-VH-K8M2QP.pdf"
+  ]
+}

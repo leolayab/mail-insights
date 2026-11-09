@@ -1,0 +1,18 @@
+{
+  "id": "msg-059",
+  "from": {
+    "name": "TechNova",
+    "address": "launch@technova.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Introducing NovaPhone X — pre-order today",
+  "receivedAt": "2026-10-29T13:00:00-05:00",
+  "bodyText": "The wait is over.\n\nNovaPhone X: 6.7\" display, 3-day battery, triple camera. Pre-order now from $799.00 and get a free case.\n\nLearn more at technova.example/novaphone-x.",
+  "bodyHtml": "<html><body><p>The wait is over.</p><p>NovaPhone X: 6.7&quot; display, 3-day battery, triple camera. Pre-order now from $799.00 and get a free case.</p><p>Learn more at technova.example/novaphone-x.</p></body></html>",
+  "attachments": []
+}

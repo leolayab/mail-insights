@@ -1,0 +1,19 @@
+{
+  "id": "msg-054",
+  "from": {
+    "name": "CineMundo",
+    "address": "boletas@cinemundo.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Tus boletas para \"La última frontera\"",
+  "receivedAt": "2026-10-22T18:05:00-05:00",
+  "bodyText": "Compra exitosa.\n\nNúmero de compra: CM-660314\n2 boletas general, sala 4, 22 de octubre 8:30 p.m.\nTotal: $38.000\n\nPresenta el código QR en la entrada.",
+  "attachments": [
+    "boletas-CM-660314.pdf"
+  ]
+}

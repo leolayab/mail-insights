@@ -1,0 +1,17 @@
+{
+  "id": "msg-014",
+  "from": {
+    "name": "Café Aroma",
+    "address": "club@cafearoma.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Únete al Club Aroma y recibe un café gratis",
+  "receivedAt": "2026-08-27T15:00:00-05:00",
+  "bodyText": "Por cada 5 cafés, el sexto es gratis.\n\nRegístrate en el Club Aroma desde la app y recibe de bienvenida un capuchino de cortesía.\n\nTe esperamos en cualquiera de nuestras tiendas.",
+  "attachments": []
+}

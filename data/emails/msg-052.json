@@ -1,0 +1,17 @@
+{
+  "id": "msg-052",
+  "from": {
+    "name": "Librería Páginas",
+    "address": "boletin@libreriapaginas.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Feria del libro: 2x1 en novelas",
+  "receivedAt": "2026-10-19T09:00:00-05:00",
+  "bodyText": "Querida lectora,\n\nDurante la feria del libro llévate dos novelas por el precio de una. Además, 20% en libros infantiles.\n\nVálido en tiendas físicas y en libreriapaginas.example hasta el 31 de octubre.",
+  "attachments": []
+}
