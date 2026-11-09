@@ -1,9 +1,8 @@
-using System.Text.Json;
 using FluentAssertions;
 using MailInsights.Core;
 using MailInsights.Mcp;
 
-namespace MailInsights.Tests;
+namespace MailInsights.Tests.Unit.Mcp;
 
 public sealed class JsonFolderMailSourceTests : IDisposable
 {
@@ -14,27 +13,11 @@ public sealed class JsonFolderMailSourceTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
-    internal static void WriteEmail(string folder, string id, DateTimeOffset receivedAt, string body = "Hello")
-    {
-        var json = JsonSerializer.Serialize(new
-        {
-            id,
-            from = new { name = "Sender " + id, address = id + "@sender.example" },
-            to = new[] { new { name = "Me", address = "me@correo.example" } },
-            subject = "Subject " + id,
-            receivedAt = receivedAt.ToString("O"),
-            bodyText = body,
-            bodyHtml = "<p>" + body + "</p>",
-            attachments = new[] { id + ".pdf" },
-        });
-        File.WriteAllText(Path.Combine(folder, id + ".json"), json);
-    }
-
     private JsonFolderMailSource SourceWith(int count)
     {
         for (var i = 1; i <= count; i++)
         {
-            WriteEmail(_folder, $"m-{i:000}", Base.AddHours(i));
+            TestEmails.Write(_folder, $"m-{i:000}", Base.AddHours(i));
         }
 
         return new JsonFolderMailSource(_folder);
@@ -107,7 +90,7 @@ public sealed class JsonFolderMailSourceTests : IDisposable
     [Fact]
     public async Task List_snippet_is_collapsed_and_at_most_200_chars()
     {
-        WriteEmail(_folder, "long", Base, string.Join("\n\n", Enumerable.Repeat("palabra   larga", 100)));
+        TestEmails.Write(_folder, "long", Base, string.Join("\n\n", Enumerable.Repeat("palabra   larga", 100)));
         var source = new JsonFolderMailSource(_folder);
 
         var summary = (await source.ListMessagesAsync(null, 50, CancellationToken.None)).Single();
@@ -120,7 +103,7 @@ public sealed class JsonFolderMailSourceTests : IDisposable
     [Fact]
     public async Task List_snippet_is_masked_before_truncation()
     {
-        WriteEmail(_folder, "card", Base, new string('a', 190) + " 4000 1234 5678 9010");
+        TestEmails.Write(_folder, "card", Base, new string('a', 190) + " 4000 1234 5678 9010");
         var source = new JsonFolderMailSource(_folder);
 
         var summary = (await source.ListMessagesAsync(null, 50, CancellationToken.None)).Single();
@@ -131,7 +114,7 @@ public sealed class JsonFolderMailSourceTests : IDisposable
     [Fact]
     public async Task Get_returns_raw_unmasked_body_for_deterministic_code()
     {
-        WriteEmail(_folder, "card", Base, "Card 4000 1234 5678 9010");
+        TestEmails.Write(_folder, "card", Base, "Card 4000 1234 5678 9010");
         var source = new JsonFolderMailSource(_folder);
 
         var message = await source.GetMessageAsync("card", CancellationToken.None);

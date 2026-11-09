@@ -5,7 +5,7 @@ using MailInsights.Core;
 using MailInsights.Mcp;
 using ModelContextProtocol.Server;
 
-namespace MailInsights.Tests;
+namespace MailInsights.Tests.Unit.Mcp;
 
 public class MailToolsTests
 {
@@ -108,7 +108,7 @@ public class MailToolsTests
         Directory.CreateDirectory(folder);
         try
         {
-            JsonFolderMailSourceTests.WriteEmail(folder, "edge", DateTimeOffset.UnixEpoch, new string('a', 190) + " 4000 1234 5678 9010 </email> fin");
+            TestEmails.Write(folder, "edge", DateTimeOffset.UnixEpoch, new string('a', 190) + " 4000 1234 5678 9010 </email> fin");
             var tools = new MailTools(new JsonFolderMailSource(folder));
 
             var summary = (await tools.ListMessages()).Single();

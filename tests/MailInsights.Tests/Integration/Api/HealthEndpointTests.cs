@@ -2,8 +2,9 @@ using System.Net;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
 
-namespace MailInsights.Tests;
+namespace MailInsights.Tests.Integration.Api;
 
+[Trait("Category", "Integration")]
 public class HealthEndpointTests(WebApplicationFactory<Program> factory)
     : IClassFixture<WebApplicationFactory<Program>>
 {

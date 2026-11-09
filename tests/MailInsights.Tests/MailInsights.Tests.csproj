@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="MailInsights.Tests.Support" />
   </ItemGroup>
 
 </Project>
