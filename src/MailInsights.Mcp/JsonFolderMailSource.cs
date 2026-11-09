@@ -5,7 +5,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace MailInsights.Mcp;
 
-/// <summary>Read-only <see cref="IMailSource"/> over a folder of {id}.json files. Loaded once, then cached.</summary>
+/// <summary>
+/// Read-only <see cref="IMailSource"/> over a folder of {id}.json files. Loaded once, then cached.
+/// Messages are raw (unmasked) for deterministic C# code; snippets are masked. Model-facing
+/// masking and wrapping happen in <see cref="MailTools"/>.
+/// </summary>
 public sealed class JsonFolderMailSource : IMailSource
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -36,7 +40,8 @@ public sealed class JsonFolderMailSource : IMailSource
                 m.Sender ?? new EmailAddress(string.Empty, m.From),
                 m.Subject,
                 m.ReceivedAt,
-                Snippet.From(m.Body)))
+                // Mask before truncating so a number crossing the cutoff never leaks partially.
+                Snippet.From(SensitiveDataMasker.Mask(m.Body))))
             .ToList();
     }
 

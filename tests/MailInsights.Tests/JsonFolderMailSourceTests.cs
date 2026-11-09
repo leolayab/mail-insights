@@ -118,6 +118,28 @@ public sealed class JsonFolderMailSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task List_snippet_is_masked_before_truncation()
+    {
+        WriteEmail(_folder, "card", Base, new string('a', 190) + " 4000 1234 5678 9010");
+        var source = new JsonFolderMailSource(_folder);
+
+        var summary = (await source.ListMessagesAsync(null, 50, CancellationToken.None)).Single();
+
+        summary.Snippet.Should().NotContainAny("4000", "1234", "5678");
+    }
+
+    [Fact]
+    public async Task Get_returns_raw_unmasked_body_for_deterministic_code()
+    {
+        WriteEmail(_folder, "card", Base, "Card 4000 1234 5678 9010");
+        var source = new JsonFolderMailSource(_folder);
+
+        var message = await source.GetMessageAsync("card", CancellationToken.None);
+
+        message!.Body.Should().Be("Card 4000 1234 5678 9010");
+    }
+
+    [Fact]
     public async Task Get_returns_full_message_by_id()
     {
         var source = SourceWith(3);
