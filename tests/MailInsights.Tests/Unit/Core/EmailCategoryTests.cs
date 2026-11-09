@@ -1,7 +1,7 @@
 using FluentAssertions;
 using MailInsights.Core;
 
-namespace MailInsights.Tests;
+namespace MailInsights.Tests.Unit.Core;
 
 public class EmailCategoryTests
 {

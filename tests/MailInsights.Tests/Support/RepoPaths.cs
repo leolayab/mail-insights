@@ -1,4 +1,4 @@
-namespace MailInsights.Tests;
+namespace MailInsights.Tests.Support;
 
 internal static class RepoPaths
 {

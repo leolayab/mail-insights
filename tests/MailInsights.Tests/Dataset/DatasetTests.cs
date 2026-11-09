@@ -2,7 +2,7 @@ using System.Text.Json;
 using FluentAssertions;
 using MailInsights.Core;
 
-namespace MailInsights.Tests;
+namespace MailInsights.Tests.Dataset;
 
 public class DatasetTests
 {

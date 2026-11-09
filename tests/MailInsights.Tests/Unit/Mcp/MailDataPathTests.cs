@@ -1,7 +1,7 @@
 using FluentAssertions;
 using MailInsights.Mcp;
 
-namespace MailInsights.Tests;
+namespace MailInsights.Tests.Unit.Mcp;
 
 public class MailDataPathTests
 {
