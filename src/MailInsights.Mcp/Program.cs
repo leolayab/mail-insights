@@ -1,4 +1,3 @@
-using MailInsights.Core;
 using MailInsights.Mcp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -11,12 +10,8 @@ builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogL
 
 var dataPath = MailDataPath.Resolve(args, Environment.GetEnvironmentVariable);
 
-builder.Services.AddSingleton<IMailSource>(sp =>
-    new JsonFolderMailSource(dataPath, sp.GetRequiredService<ILogger<JsonFolderMailSource>>()));
-
 builder.Services
-    .AddMcpServer()
-    .WithStdioServerTransport()
-    .WithToolsFromAssembly();
+    .AddMailServer(dataPath)
+    .WithStdioServerTransport();
 
 await builder.Build().RunAsync();
