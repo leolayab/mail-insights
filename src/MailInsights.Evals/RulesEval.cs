@@ -1,0 +1,168 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using MailInsights.Core;
+using MailInsights.Core.Cleaning;
+using MailInsights.Core.Rules;
+
+namespace MailInsights.Evals;
+
+/// <summary>
+/// `rules` mode: clean and classify every email with the deterministic rules, compare with labels.json,
+/// print coverage, precision and misclassifications, and save evals/rules-{yyyyMMdd-HHmm}.json.
+/// Exit code 1 when precision on classified emails is below 100%.
+/// </summary>
+public static class RulesEval
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public static async Task<int> RunAsync(IMailSource source, RulesConfig config, string labelsPath, string outputFolder, CancellationToken ct)
+    {
+        var labels = await LoadLabelsAsync(labelsPath, ct).ConfigureAwait(false);
+        var classifier = new RuleClassifier(config);
+
+        var summaries = await source.ListMessagesAsync(null, MailLimits.MaxListLimit, ct).ConfigureAwait(false);
+        var rows = new List<EmailResult>();
+        foreach (var summary in summaries.OrderBy(s => s.Id, StringComparer.Ordinal))
+        {
+            var message = await source.GetMessageAsync(summary.Id, ct).ConfigureAwait(false);
+            if (message is null)
+            {
+                continue;
+            }
+
+            var result = classifier.Classify(EmailCleaner.Clean(message));
+            EmailCategory? expected = labels.TryGetValue(message.Id, out var label) ? label : null;
+            rows.Add(new EmailResult(message.Id, expected, result.Category, Math.Round(result.Confidence, 4), result.Suspicious, result.MatchedRules));
+        }
+
+        var report = BuildReport(rows);
+        Print(report);
+
+        Directory.CreateDirectory(outputFolder);
+        var file = Path.Combine(outputFolder, $"rules-{DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture)}.json");
+        await File.WriteAllTextAsync(file, JsonSerializer.Serialize(report, JsonOptions) + "\n", ct).ConfigureAwait(false);
+        Console.WriteLine($"\nSaved {file}");
+
+        return report.Precision < 1.0 ? 1 : 0;
+    }
+
+    public static RulesReport BuildReport(IReadOnlyList<EmailResult> rows)
+    {
+        var classified = rows.Where(r => r.Predicted is not null).ToList();
+        var correct = classified.Count(r => r.Predicted == r.Expected);
+
+        var perCategory = Enum.GetValues<EmailCategory>()
+            .Select(c =>
+            {
+                var predictedAs = classified.Where(r => r.Predicted == c).ToList();
+                var labeled = rows.Count(r => r.Expected == c);
+                var hits = predictedAs.Count(r => r.Expected == c);
+                return new CategoryStats(
+                    c,
+                    labeled,
+                    predictedAs.Count,
+                    hits,
+                    predictedAs.Count == 0 ? null : Ratio(hits, predictedAs.Count),
+                    labeled == 0 ? 0 : Ratio(hits, labeled));
+            })
+            .ToList();
+
+        return new RulesReport(
+            DateTimeOffset.Now,
+            rows.Count,
+            classified.Count,
+            Ratio(classified.Count, rows.Count),
+            classified.Count == 0 ? 1.0 : Ratio(correct, classified.Count),
+            rows.Count(r => r.Suspicious),
+            perCategory,
+            classified.Where(r => r.Predicted != r.Expected).ToList(),
+            rows);
+    }
+
+    private static void Print(RulesReport report)
+    {
+        Console.WriteLine("Rules report");
+        Console.WriteLine($"  Emails:     {report.Total}");
+        Console.WriteLine($"  Classified: {report.Classified} (coverage {Percent(report.Coverage)})");
+        Console.WriteLine($"  Precision:  {Percent(report.Precision)}");
+        Console.WriteLine($"  Suspicious: {report.SuspiciousCount}");
+        Console.WriteLine();
+        Console.WriteLine($"  {"Category",-12} {"Labeled",8} {"Classified",11} {"Correct",8} {"Precision",10} {"Recall",8}");
+        foreach (var c in report.PerCategory)
+        {
+            var precision = c.Precision is { } p ? Percent(p) : "-";
+            Console.WriteLine($"  {c.Category,-12} {c.Labeled,8} {c.Classified,11} {c.Correct,8} {precision,10} {Percent(c.Recall),8}");
+        }
+
+        Console.WriteLine();
+        if (report.Misclassified.Count == 0)
+        {
+            Console.WriteLine("  Misclassified: none");
+        }
+        else
+        {
+            Console.WriteLine("  Misclassified:");
+            foreach (var r in report.Misclassified)
+            {
+                Console.WriteLine($"    {r.Id}: expected {r.Expected?.ToString() ?? "?"}, got {r.Predicted} ({r.Confidence:0.###})");
+                foreach (var rule in r.MatchedRules)
+                {
+                    Console.WriteLine($"      - {rule}");
+                }
+            }
+        }
+
+        var suspicious = report.Results.Where(r => r.Suspicious).Select(r => r.Id).ToList();
+        if (suspicious.Count > 0)
+        {
+            Console.WriteLine($"  Suspicious: {string.Join(", ", suspicious)}");
+        }
+    }
+
+    private static async Task<Dictionary<string, EmailCategory>> LoadLabelsAsync(string path, CancellationToken ct)
+    {
+        await using var stream = File.OpenRead(path);
+        var labels = await JsonSerializer.DeserializeAsync<List<Label>>(stream, JsonOptions, ct).ConfigureAwait(false)
+            ?? throw new InvalidDataException($"No labels in {path}");
+        return labels.ToDictionary(l => l.Id, l => l.ExpectedCategory, StringComparer.Ordinal);
+    }
+
+    private static double Ratio(int part, int whole) => whole == 0 ? 0 : Math.Round((double)part / whole, 4);
+
+    private static string Percent(double value) => value.ToString("0.0%", CultureInfo.InvariantCulture);
+
+    private sealed record Label(string Id, EmailCategory ExpectedCategory);
+}
+
+public sealed record EmailResult(
+    string Id,
+    EmailCategory? Expected,
+    EmailCategory? Predicted,
+    double Confidence,
+    bool Suspicious,
+    IReadOnlyList<string> MatchedRules);
+
+public sealed record CategoryStats(
+    EmailCategory Category,
+    int Labeled,
+    int Classified,
+    int Correct,
+    double? Precision,
+    double Recall);
+
+public sealed record RulesReport(
+    DateTimeOffset GeneratedAt,
+    int Total,
+    int Classified,
+    double Coverage,
+    double Precision,
+    int SuspiciousCount,
+    IReadOnlyList<CategoryStats> PerCategory,
+    IReadOnlyList<EmailResult> Misclassified,
+    IReadOnlyList<EmailResult> Results);

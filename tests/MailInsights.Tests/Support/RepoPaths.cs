@@ -8,6 +8,8 @@ internal static class RepoPaths
 
     public static string LabelsFile => Path.Combine(Root, "data", "labels.json");
 
+    public static string RulesFile => Path.Combine(Root, "config", "rules.json");
+
     private static string FindRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

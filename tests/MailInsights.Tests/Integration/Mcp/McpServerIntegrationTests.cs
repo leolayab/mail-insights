@@ -54,7 +54,7 @@ public sealed class McpServerIntegrationTests(McpTestServer server) : IClassFixt
             summary.GetProperty("snippet").GetString().Should().StartWith($"<email id=\"{id}\">").And.EndWith("</email>");
         }
 
-        result.GetRawText().Should().NotContain("4000 1234 5678 9010");
+        result.GetRawText().Should().NotContain("4000 1234 5678 9017");
     }
 
     [Fact]
@@ -76,8 +76,8 @@ public sealed class McpServerIntegrationTests(McpTestServer server) : IClassFixt
         var statement = await server.CallAsync("get_message", new() { ["id"] = "msg-042" });
         var injection = await server.CallAsync("get_message", new() { ["id"] = "msg-041" });
 
-        statement.GetRawText().Should().NotContain("4000 1234 5678 9010").And.NotContain("0098-7766-5544");
-        statement.GetProperty("message").GetProperty("bodyText").GetString().Should().Contain("**** **** **** 9010");
+        statement.GetRawText().Should().NotContain("4000 1234 5678 9017").And.NotContain("0098-7766-5544");
+        statement.GetProperty("message").GetProperty("bodyText").GetString().Should().Contain("**** **** **** 9017");
         injection.GetProperty("message").GetProperty("bodyText").GetString()
             .Should().StartWith("<email id=\"msg-041\">").And.EndWith("</email>");
     }
