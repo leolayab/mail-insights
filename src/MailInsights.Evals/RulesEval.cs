@@ -8,7 +8,7 @@ using MailInsights.Core.Rules;
 namespace MailInsights.Evals;
 
 /// <summary>
-/// `rules` mode: clean and classify every email with the deterministic rules, compare with labels.json,
+/// `rules` mode: clean and classify every labeled email with the deterministic rules, compare with labels.json,
 /// print coverage, precision and misclassifications, and save evals/rules-{yyyyMMdd-HHmm}.json.
 /// Exit code 1 when precision on classified emails is below 100%.
 /// </summary>
@@ -24,24 +24,7 @@ public static class RulesEval
     public static async Task<int> RunAsync(IMailSource source, RulesConfig config, string labelsPath, string outputFolder, CancellationToken ct)
     {
         var labels = await LoadLabelsAsync(labelsPath, ct).ConfigureAwait(false);
-        var classifier = new RuleClassifier(config);
-
-        var summaries = await source.ListMessagesAsync(null, MailLimits.MaxListLimit, ct).ConfigureAwait(false);
-        var rows = new List<EmailResult>();
-        foreach (var summary in summaries.OrderBy(s => s.Id, StringComparer.Ordinal))
-        {
-            var message = await source.GetMessageAsync(summary.Id, ct).ConfigureAwait(false);
-            if (message is null)
-            {
-                continue;
-            }
-
-            var result = classifier.Classify(EmailCleaner.Clean(message));
-            EmailCategory? expected = labels.TryGetValue(message.Id, out var label) ? label : null;
-            rows.Add(new EmailResult(message.Id, expected, result.Category, Math.Round(result.Confidence, 4), result.Suspicious, result.MatchedRules));
-        }
-
-        var report = BuildReport(rows);
+        var report = await EvaluateAsync(source, config, labels, ct).ConfigureAwait(false);
         Print(report);
 
         Directory.CreateDirectory(outputFolder);
@@ -50,6 +33,40 @@ public static class RulesEval
         Console.WriteLine($"\nSaved {file}");
 
         return report.Precision < 1.0 ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Classifies every labeled email, fetched one by one by id (the list endpoint is paged and capped).
+    /// A labeled id that the mailbox does not have fails the run instead of silently shrinking the report.
+    /// </summary>
+    public static async Task<RulesReport> EvaluateAsync(
+        IMailSource source,
+        RulesConfig config,
+        IReadOnlyDictionary<string, EmailCategory> labels,
+        CancellationToken ct)
+    {
+        var classifier = new RuleClassifier(config);
+        var rows = new List<EmailResult>();
+        var missing = new List<string>();
+        foreach (var (id, expected) in labels.OrderBy(l => l.Key, StringComparer.Ordinal))
+        {
+            var message = await source.GetMessageAsync(id, ct).ConfigureAwait(false);
+            if (message is null)
+            {
+                missing.Add(id);
+                continue;
+            }
+
+            var result = classifier.Classify(EmailCleaner.Clean(message));
+            rows.Add(new EmailResult(message.Id, expected, result.Category, Math.Round(result.Confidence, 4), result.Suspicious, result.MatchedRules));
+        }
+
+        if (missing.Count > 0)
+        {
+            throw new InvalidDataException($"Labeled emails not found in the mailbox: {string.Join(", ", missing)}");
+        }
+
+        return BuildReport(rows);
     }
 
     public static RulesReport BuildReport(IReadOnlyList<EmailResult> rows)
@@ -125,7 +142,7 @@ public static class RulesEval
         }
     }
 
-    private static async Task<Dictionary<string, EmailCategory>> LoadLabelsAsync(string path, CancellationToken ct)
+    public static async Task<Dictionary<string, EmailCategory>> LoadLabelsAsync(string path, CancellationToken ct)
     {
         await using var stream = File.OpenRead(path);
         var labels = await JsonSerializer.DeserializeAsync<List<Label>>(stream, JsonOptions, ct).ConfigureAwait(false)
