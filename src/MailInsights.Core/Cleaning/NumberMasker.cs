@@ -20,16 +20,11 @@ public static partial class NumberMasker
         }
 
         var count = 0;
-        var result = CardCandidate().Replace(text, m =>
+        var result = DigitRun().Replace(text, m =>
         {
-            var digits = Digits(m.Value);
-            if (digits.Length is < 13 or > 19 || !PassesLuhn(digits))
-            {
-                return m.Value;
-            }
-
-            count++;
-            return "**** **** **** " + digits[^VisibleDigits..];
+            var (masked, cards) = MaskCardsInRun(m.Value);
+            count += cards;
+            return masked;
         });
 
         result = AccountNearKeyword().Replace(result, m =>
@@ -75,6 +70,69 @@ public static partial class NumberMasker
         return digits.Length > 0 && sum % 10 == 0;
     }
 
+    /// <summary>
+    /// A run of digit groups ("4111 1111 1111 1111 123") can hold a card next to other numbers.
+    /// Tries every span of whole groups, earliest start first and longest span first, and masks each
+    /// span of 13–19 digits that passes Luhn. Groups outside a card are kept as they are.
+    /// </summary>
+    private static (string Text, int Cards) MaskCardsInRun(string run)
+    {
+        var groups = DigitGroup().Matches(run);
+        var sb = new System.Text.StringBuilder(run.Length);
+        var cards = 0;
+        var copiedUpTo = 0;
+        var i = 0;
+        while (i < groups.Count)
+        {
+            var end = LongestCardSpan(groups, i);
+            if (end < 0)
+            {
+                i++;
+                continue;
+            }
+
+            var first = groups[i];
+            var last = groups[end];
+            var digits = string.Concat(Enumerable.Range(i, end - i + 1).Select(g => groups[g].Value));
+            sb.Append(run, copiedUpTo, first.Index - copiedUpTo);
+            sb.Append("**** **** **** ").Append(digits[^VisibleDigits..]);
+            copiedUpTo = last.Index + last.Length;
+            cards++;
+            i = end + 1;
+        }
+
+        sb.Append(run, copiedUpTo, run.Length - copiedUpTo);
+        return (sb.ToString(), cards);
+    }
+
+    /// <summary>Index of the last group of the longest card starting at group <paramref name="start"/>, or -1.</summary>
+    private static int LongestCardSpan(MatchCollection groups, int start)
+    {
+        var lengths = new List<int>();
+        var total = 0;
+        for (var g = start; g < groups.Count && total < 19; g++)
+        {
+            total += groups[g].Length;
+            lengths.Add(total);
+        }
+
+        for (var k = lengths.Count - 1; k >= 0; k--)
+        {
+            if (lengths[k] is < 13 or > 19)
+            {
+                continue;
+            }
+
+            var digits = string.Concat(Enumerable.Range(start, k + 1).Select(g => groups[g].Value));
+            if (PassesLuhn(digits))
+            {
+                return start + k;
+            }
+        }
+
+        return -1;
+    }
+
     private static string Digits(string value) => new(value.Where(char.IsAsciiDigit).ToArray());
 
     // Number boundaries shared by both rules:
@@ -83,12 +141,17 @@ public static partial class NumberMasker
     private const string Before = @"(?<![\w*$]|\d[.,/]|\w-)(?!\d{4}-\d{2}-\d{2}(?!\d))";
     private const string After = @"(?![\w*]|[.,/]\d|-\w)";
 
-    [GeneratedRegex(Before + @"\d(?:[ -]?\d){12,18}" + After, RegexOptions.CultureInvariant)]
-    private static partial Regex CardCandidate();
+    // The whole run of digit groups separated by single spaces or dashes, at least 13 digits.
+    [GeneratedRegex(Before + @"\d(?:[ -]?\d){12,}" + After, RegexOptions.CultureInvariant)]
+    private static partial Regex DigitRun();
 
-    // Keyword, then up to 30 non-digit characters on the same line, then 8–20 digits.
+    [GeneratedRegex(@"\d+", RegexOptions.CultureInvariant)]
+    private static partial Regex DigitGroup();
+
+    // Keyword, then up to 30 non-digit characters on the same line, then 8–20 digits
+    // (not the digits right after a masked card, like the "2026" in "**** **** **** 1111-2026").
     [GeneratedRegex(
-        @"(?<prefix>(?<!\p{L})(?:cuenta|cta|account|acct|tarjeta|card)(?!\p{L})[^\d\n]{0,30}?)(?<number>" + Before + @"\d(?:[ -]?\d){7,19}" + After + ")",
+        @"(?<prefix>(?<!\p{L})(?:cuenta|cta|account|acct|tarjeta|card)(?!\p{L})[^\d\n]{0,30}?)(?<number>" + Before + @"(?<!\*[ -])\d(?:[ -]?\d){7,19}" + After + ")",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AccountNearKeyword();
 }

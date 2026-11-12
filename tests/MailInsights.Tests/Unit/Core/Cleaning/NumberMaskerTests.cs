@@ -20,6 +20,29 @@ public class NumberMaskerTests
     }
 
     [Theory]
+    [InlineData("Pago con 4111 1111 1111 1111 123", "Pago con **** **** **** 1111 123")]
+    [InlineData("Pago con 4111111111111111 123", "Pago con **** **** **** 1111 123")]
+    [InlineData("Ref 1234 4111 1111 1111 1111", "Ref 1234 **** **** **** 1111")]
+    [InlineData("Tarjeta 4111-1111-1111-1111-2026 ok", "Tarjeta **** **** **** 1111-2026 ok")]
+    public void Masks_a_card_next_to_another_number_in_the_same_digit_run(string input, string expected)
+    {
+        var (text, count) = NumberMasker.Mask(input);
+
+        text.Should().Be(expected);
+        count.Should().Be(1);
+    }
+
+    [Fact]
+    public void Masks_two_adjacent_cards_separately()
+    {
+        var (text, count) = NumberMasker.Mask("Cards 4111 1111 1111 1111 4000 1234 5678 9017");
+
+        text.Should().Be("Cards **** **** **** 1111 **** **** **** 9017");
+        count.Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData("Referencia 1234 5678 9012 3456 7890 del envío")]
     [InlineData("Referencia 1234 5678 9012 3456 del envío")]
     [InlineData("Código 4000123456789010")]
     public void Does_not_mask_a_non_luhn_number_without_keywords(string input)
