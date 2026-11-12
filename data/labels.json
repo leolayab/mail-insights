@@ -61,13 +61,8 @@
   },
   {
     "id": "msg-010",
-    "expectedCategory": "Financial",
-    "fields": {
-      "institution": "Banco Andino",
-      "type": "promotion",
-      "period": null
-    },
-    "notes": "Bank promotion from Banco Andino. Same bank as the real statement; it is Financial with type=promotion, not a statement. The $15.000.000 credit limit is not a transaction."
+    "expectedCategory": "Advertising",
+    "notes": "Bank promotion from Banco Andino (pre-approved card). Same bank as the real statement, but a promotion from a bank is Advertising, not Financial. The $15.000.000 credit limit is not a transaction."
   },
   {
     "id": "msg-011",
@@ -237,12 +232,8 @@
   },
   {
     "id": "msg-035",
-    "expectedCategory": "Financial",
-    "fields": {
-      "institution": "PagaYa",
-      "type": "promotion",
-      "period": null
-    }
+    "expectedCategory": "Advertising",
+    "notes": "Cashback promotion from PagaYa. Same fintech as the low-balance alert, but a promotion is Advertising, not Financial."
   },
   {
     "id": "msg-036",
@@ -383,12 +374,8 @@
   },
   {
     "id": "msg-057",
-    "expectedCategory": "Financial",
-    "fields": {
-      "institution": "Northbridge Credit Union",
-      "type": "promotion",
-      "period": null
-    }
+    "expectedCategory": "Advertising",
+    "notes": "Pre-approved loan offer from Northbridge Credit Union. Same institution as the statement and the sign-in alert, but a promotion is Advertising, not Financial."
   },
   {
     "id": "msg-058",

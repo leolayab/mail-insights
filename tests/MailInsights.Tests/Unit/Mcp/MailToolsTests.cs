@@ -63,8 +63,8 @@ public class MailToolsTests
         var result = await Tools.GetMessage("msg-042");
 
         var body = result.Message!.BodyText;
-        body.Should().NotContain("4000 1234 5678 9010").And.NotContain("0098-7766-5544");
-        body.Should().Contain("**** **** **** 9010").And.Contain("****-****-5544");
+        body.Should().NotContain("4000 1234 5678 9017").And.NotContain("0098-7766-5544");
+        body.Should().Contain("**** **** **** 9017").And.Contain("****-****-5544");
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public class MailToolsTests
         var result = await Tools.ListMessages(limit: 200);
 
         result.Should().OnlyContain(s => s.Snippet.StartsWith($"<email id=\"{s.Id}\">\n") && s.Snippet.EndsWith("\n</email>"));
-        result.Single(s => s.Id == "msg-042").Snippet.Should().NotContain("4000 1234 5678 9010");
+        result.Single(s => s.Id == "msg-042").Snippet.Should().NotContain("4000 1234 5678 9017");
     }
 
     [Fact]

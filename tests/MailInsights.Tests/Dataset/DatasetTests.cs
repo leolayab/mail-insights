@@ -65,14 +65,21 @@ public class DatasetTests
     }
 
     [Fact]
-    public void Labels_have_12_emails_per_category()
+    public void Labels_have_the_expected_count_per_category()
     {
+        // Bank and fintech promotions are Advertising, so Financial has 9 and Advertising 15.
         var counts = Labels()
             .GroupBy(l => Enum.Parse<EmailCategory>(l.GetProperty("expectedCategory").GetString()!))
             .ToDictionary(g => g.Key, g => g.Count());
 
-        counts.Keys.Should().BeEquivalentTo(Enum.GetValues<EmailCategory>());
-        counts.Values.Should().AllSatisfy(c => c.Should().Be(12));
+        counts.Should().BeEquivalentTo(new Dictionary<EmailCategory, int>
+        {
+            [EmailCategory.Advertising] = 15,
+            [EmailCategory.Education] = 12,
+            [EmailCategory.Purchases] = 12,
+            [EmailCategory.Financial] = 9,
+            [EmailCategory.Other] = 12,
+        });
     }
 
     [Fact]
@@ -103,17 +110,9 @@ public class DatasetTests
             var id = label.GetProperty("id").GetString();
             var fields = label.GetProperty("fields");
             fields.GetProperty("institution").GetString().Should().NotBeNullOrWhiteSpace(id);
-            var type = fields.GetProperty("type").GetString();
-            type.Should().BeOneOf(["statement", "alert", "promotion"], id);
-            var period = fields.GetProperty("period");
-            if (type == "promotion")
-            {
-                period.ValueKind.Should().Be(JsonValueKind.Null, id);
-            }
-            else
-            {
-                period.GetString().Should().MatchRegex(@"^2026-(\d{2}|Q[1-4])$", id);
-            }
+            // Financial is statements and real account alerts only; promotions are Advertising.
+            fields.GetProperty("type").GetString().Should().BeOneOf(["statement", "alert"], id);
+            fields.GetProperty("period").GetString().Should().MatchRegex(@"^2026-(\d{2}|Q[1-4])$", id);
         }
     }
 

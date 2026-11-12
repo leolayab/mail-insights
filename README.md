@@ -45,13 +45,16 @@ Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 dotnet build
 dotnet test
 dotnet run --project src/MailInsights.Api   # GET /health -> "ok"
+dotnet run --project src/MailInsights.Evals -- rules   # rules report vs data/labels.json
 ```
+
+Rules (trusted senders and weighted keywords) live in `config/rules.json`.
 
 ## Roadmap
 
 - [x] **Phase 0**: Scaffold
-- [ ] **Phase 1**: Dataset + MCP server
-- [ ] **Phase 2**: Cleaning + deterministic rules
+- [x] **Phase 1**: Dataset + MCP server
+- [x] **Phase 2**: Cleaning + deterministic rules
 - [ ] **Phase 3**: Classifier and extractor agents
 - [ ] **Phase 4**: Evals
 - [ ] **Phase 5**: API + dashboard
