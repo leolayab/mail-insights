@@ -43,6 +43,20 @@ public class EmailCleanerTests
     }
 
     [Fact]
+    public void Html_table_cells_are_separated_and_rows_are_lines()
+    {
+        var html = "<table>" +
+                   "<tr><th>Account number</th><td>12345678</td></tr>" +
+                   "<tr><td>New balance</td><td>$642.18</td><td>$35.00</td></tr>" +
+                   "</table>";
+
+        var clean = EmailCleaner.Clean(Message(null, html));
+
+        clean.Text.Should().Be("Account number ****5678\nNew balance $642.18 $35.00");
+        clean.MaskedCount.Should().Be(1);
+    }
+
+    [Fact]
     public void Html_links_keep_their_text_and_domain()
     {
         var html = "<p><a href=\"https://track.tiendamax.example/c?u=123&amp;s=abc\">Compra ya</a></p>";
