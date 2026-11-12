@@ -97,6 +97,29 @@ public class NumberMaskerTests
         NumberMasker.Mask(input).Should().Be((input, 0));
     }
 
+    [Theory]
+    [InlineData("Saldo de la cuenta: $ 12345678")]
+    [InlineData("Saldo de la cuenta: COP 12345678")]
+    [InlineData("Saldo de la cuenta: cop 12345678")]
+    [InlineData("Account balance: USD 12345678")]
+    [InlineData("Account balance: US$ 12345678")]
+    [InlineData("Saldo de la cuenta: € 12345678")]
+    [InlineData("Saldo de la cuenta: 12345678 COP")]
+    [InlineData("Saldo de la cuenta: 12345678 pesos")]
+    [InlineData("Total en la tarjeta: COP 4111111111111111")]
+    public void Never_masks_amounts_with_spaced_symbols_or_currency_codes(string input)
+    {
+        NumberMasker.Mask(input).Should().Be((input, 0));
+    }
+
+    [Theory]
+    [InlineData("Cuenta en USD No. 12345678", "Cuenta en USD No. ****5678")]
+    [InlineData("Cuenta COPIA 12345678", "Cuenta COPIA ****5678")]
+    public void Currency_words_elsewhere_do_not_stop_account_masking(string input, string expected)
+    {
+        NumberMasker.Mask(input).Should().Be((expected, 1));
+    }
+
     [Fact]
     public void Counts_every_masked_number()
     {

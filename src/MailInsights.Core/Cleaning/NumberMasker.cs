@@ -135,11 +135,20 @@ public static partial class NumberMasker
 
     private static string Digits(string value) => new(value.Where(char.IsAsciiDigit).ToArray());
 
+    // Money context: a currency symbol, or a currency code or word (any case) on its own.
+    private const string Currency =
+        @"(?:[$€£¥]|(?<!\p{L})(?i:cop|usd|eur|mxn|clp|pen|ars|brl|gbp|pesos|d[oó]lares|dollars)(?!\p{L}))";
+
     // Number boundaries shared by both rules:
-    // not preceded by a word char, '*', '$', a digit+[.,/] (amounts, dates) or word+'-' (prefixed ids like TM-2026-08812);
+    // not preceded by a word char, '*', a digit+[.,/] (amounts, dates), word+'-' (prefixed ids like TM-2026-08812),
+    // or money context with optional spaces ("$1.250.000", "$ 12345678", "COP 12345678");
     // not an ISO date; not followed by a word char, '*', [.,/]+digit or '-'+word.
-    private const string Before = @"(?<![\w*$]|\d[.,/]|\w-)(?!\d{4}-\d{2}-\d{2}(?!\d))";
+    private const string Before =
+        @"(?<![\w*]|\d[.,/]|\w-)(?<!" + Currency + @"[^\S\n]*)(?!\d{4}-\d{2}-\d{2}(?!\d))";
     private const string After = @"(?![\w*]|[.,/]\d|-\w)";
+
+    // Account numbers are also not followed by money context ("12345678 COP", "12345678 pesos").
+    private const string NotAmountAfter = @"(?![^\S\n]*" + Currency + ")";
 
     // The whole run of digit groups separated by single spaces or dashes, at least 13 digits.
     [GeneratedRegex(Before + @"\d(?:[ -]?\d){12,}" + After, RegexOptions.CultureInvariant)]
@@ -151,7 +160,7 @@ public static partial class NumberMasker
     // Keyword, then up to 30 non-digit characters on the same line, then 8–20 digits
     // (not the digits right after a masked card, like the "2026" in "**** **** **** 1111-2026").
     [GeneratedRegex(
-        @"(?<prefix>(?<!\p{L})(?:cuenta|cta|account|acct|tarjeta|card)(?!\p{L})[^\d\n]{0,30}?)(?<number>" + Before + @"(?<!\*[ -])\d(?:[ -]?\d){7,19}" + After + ")",
+        @"(?<prefix>(?<!\p{L})(?:cuenta|cta|account|acct|tarjeta|card)(?!\p{L})[^\d\n]{0,30}?)(?<number>" + Before + @"(?<!\*[ -])\d(?:[ -]?\d){7,19}" + After + NotAmountAfter + ")",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AccountNearKeyword();
 }
