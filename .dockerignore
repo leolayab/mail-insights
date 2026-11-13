@@ -1,0 +1,39 @@
+# Images only need the build files and src/. Everything else stays out of the build context.
+
+# Build output and IDE files
+**/bin/
+**/obj/
+**/TestResults/
+**/*.user
+.vs/
+.vscode/
+.idea/
+
+# Git and CI
+.git/
+.github/
+
+# Mounted at run time, never copied into an image
+data/
+config/
+evals/
+
+# Not part of the .NET images
+tests/
+docs/
+dashboard/
+**/node_modules/
+
+# Secrets and local settings
+.env
+.env.*
+**/appsettings.Development.json
+**/appsettings.*.local.json
+*.db
+*.db-shm
+*.db-wal
+
+# Docker files themselves
+Dockerfile
+docker-compose*.yml
+.dockerignore
