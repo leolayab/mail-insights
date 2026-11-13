@@ -50,6 +50,62 @@ dotnet run --project src/MailInsights.Evals -- rules   # rules report vs data/la
 
 Rules (trusted senders and weighted keywords) live in `config/rules.json`.
 
+## Run with Docker
+
+Requires Docker with Compose v2. One `Dockerfile` builds a separate image per app; `data/`, `config/` and `evals/` are mounted at run time, never copied into an image. Containers run as a non-root user, and the email data and rules are mounted read-only.
+
+| Service | Image | What it does |
+|---|---|---|
+| `api` | `mail-insights-api` | Web API on http://localhost:8080 (`GET /health` -> `ok`) |
+| `evals` | `mail-insights-evals` | Runs once: rules report, saved to `evals/rules-*.json` |
+| `mcp` | `mail-insights-mcp` | Read-only MCP mail server over stdio |
+
+Build all images:
+
+```bash
+docker compose --profile tools build
+```
+
+Start the API and check it:
+
+```bash
+docker compose up -d api
+curl http://localhost:8080/health
+```
+
+Run the rules report (writes to `./evals`):
+
+```bash
+docker compose run --rm evals
+```
+
+On Linux, the container writes to `./evals` as UID/GID 1000 by default. If your user has a different id, pass it:
+
+```bash
+HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm evals
+```
+
+To use the MCP server from a client through Docker, build the images first, then set the `mail` server in `.mcp.json` (the client must start it from the repo root). It reads `data/emails` mounted read-only.
+
+```json
+{
+  "mcpServers": {
+    "mail": {
+      "command": "docker",
+      "args": ["compose", "run", "--rm", "-T", "mcp"]
+    }
+  }
+}
+```
+
+Stop everything:
+
+```bash
+docker compose down
+```
+
+The API container has no Docker `HEALTHCHECK` yet (the .NET runtime images do not include `curl`); Compose restarts it only if the process exits. A health check is planned for Phase 5, when the dashboard needs to wait for the API.
+
 ## Roadmap
 
 - [x] **Phase 0**: Scaffold

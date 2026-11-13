@@ -1,0 +1,42 @@
+# docker compose up -d api                       Api on http://localhost:8080 (GET /health -> "ok")
+# docker compose run --rm evals                  Rules report; writes evals/rules-*.json
+# docker compose run --rm -T mcp                 MCP mail server over stdio (for MCP clients)
+#
+# evals writes to ./evals as UID/GID 1000 by default. On Linux, if your user has another id:
+#   HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm evals
+
+services:
+  api:
+    build:
+      context: .
+      target: api
+    image: mail-insights-api
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+    # No Docker health check yet (Phase 5); restart only if the process exits.
+    restart: unless-stopped
+
+  evals:
+    build:
+      context: .
+      target: evals
+    image: mail-insights-evals
+    profiles: ["tools"]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    volumes:
+      - ./data:/repo/data:ro
+      - ./config:/repo/config:ro
+      - ./evals:/repo/evals
+    command: ["rules"]
+
+  mcp:
+    build:
+      context: .
+      target: mcp
+    image: mail-insights-mcp
+    profiles: ["tools"]
+    stdin_open: true
+    volumes:
+      - ./data/emails:/data/emails:ro
