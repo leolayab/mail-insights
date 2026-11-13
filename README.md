@@ -85,7 +85,18 @@ On Linux, the container writes to `./evals` as UID/GID 1000 by default. If your 
 HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm evals
 ```
 
-Use the MCP server from a client: replace the command in `.mcp.json` with `docker compose run --rm -T mcp` (run from the repo root). It reads `data/emails` mounted read-only.
+To use the MCP server from a client through Docker, build the images first, then set the `mail` server in `.mcp.json` (the client must start it from the repo root). It reads `data/emails` mounted read-only.
+
+```json
+{
+  "mcpServers": {
+    "mail": {
+      "command": "docker",
+      "args": ["compose", "run", "--rm", "-T", "mcp"]
+    }
+  }
+}
+```
 
 Stop everything:
 
