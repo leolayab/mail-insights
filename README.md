@@ -46,7 +46,25 @@ dotnet build
 dotnet test
 dotnet run --project src/MailInsights.Api   # GET /health -> "ok"
 dotnet run --project src/MailInsights.Evals -- rules   # rules report vs data/labels.json
+dotnet run --project src/MailInsights.Evals -- pipeline   # full pipeline smoke run (needs Llm settings)
 ```
+
+Tests never call a real model: agents run against a `FakeChatClient` with canned JSON.
+
+### Model settings (Phase 3)
+
+The agents use Azure OpenAI through the `IChatClient` abstraction. Settings live in the `Llm` section and come from environment variables or user secrets, never from committed files. See `.env.example`:
+
+| Setting | Meaning |
+| --- | --- |
+| `Llm__Endpoint` | Azure OpenAI endpoint (https) |
+| `Llm__ClassifierDeployment` | Small model deployment for the classifier |
+| `Llm__ExtractorDeployment` | Medium model deployment for the extractor |
+| `Llm__MaxOutputTokens`, `Llm__TimeoutSeconds` | Per call limits (defaults 800 and 30) |
+| `Llm__ApiKey` | Optional; without it `DefaultAzureCredential` is used |
+| `Pipeline__MaxEmailsPerRun` | Emails per run (default 100, max 200) |
+
+Without these settings `pipeline` mode prints what is missing and exits 0.
 
 Rules (trusted senders and weighted keywords) live in `config/rules.json`.
 
@@ -111,7 +129,7 @@ The API container has no Docker `HEALTHCHECK` yet (the .NET runtime images do no
 - [x] **Phase 0**: Scaffold
 - [x] **Phase 1**: Dataset + MCP server
 - [x] **Phase 2**: Cleaning + deterministic rules
-- [ ] **Phase 3**: Classifier and extractor agents
+- [x] **Phase 3**: Classifier and extractor agents with evidence verification
 - [ ] **Phase 4**: Evals
 - [ ] **Phase 5**: API + dashboard
 - [ ] **Phase 6**: Observability + real mailbox

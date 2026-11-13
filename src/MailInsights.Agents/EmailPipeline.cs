@@ -1,0 +1,252 @@
+using MailInsights.Core;
+using MailInsights.Core.Cleaning;
+using MailInsights.Core.Extraction;
+using MailInsights.Core.Pipeline;
+using MailInsights.Core.Rules;
+using MailInsights.Core.Validation;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace MailInsights.Agents;
+
+public sealed class PipelineOptions
+{
+    public const string SectionName = "Pipeline";
+
+    /// <summary>Most emails one run reads (newest first), capped at <see cref="MailLimits.MaxListLimit"/>.</summary>
+    public int MaxEmailsPerRun { get; set; } = 100;
+
+    /// <summary>Below this confidence an email goes to review.</summary>
+    public double MinConfidence { get; set; } = 0.7;
+}
+
+/// <summary>
+/// Deterministic orchestration: clean -> rules -> classifier (only when rules are unsure or the sender is
+/// suspicious) -> extractor (only Purchases/Financial, never for suspicious or injected emails) -> evidence
+/// validation -> in-run dedup by OrderId. The agents never choose the next step. Anything uncertain sets
+/// NeedsReview with a reason. Logs ids, categories, sources, reasons and tokens only.
+/// </summary>
+public sealed partial class EmailPipeline
+{
+    private readonly IMailSource _source;
+    private readonly RuleClassifier _rules;
+    private readonly ClassifierAgent _classifier;
+    private readonly ExtractorAgent _extractor;
+    private readonly EvidenceValidator _validator;
+    private readonly PipelineOptions _options;
+    private readonly ILogger _logger;
+
+    public EmailPipeline(
+        IMailSource source,
+        RuleClassifier rules,
+        ClassifierAgent classifier,
+        ExtractorAgent extractor,
+        EvidenceValidator validator,
+        PipelineOptions options,
+        ILogger<EmailPipeline>? logger = null)
+    {
+        _source = source ?? throw new ArgumentNullException(nameof(source));
+        _rules = rules ?? throw new ArgumentNullException(nameof(rules));
+        _classifier = classifier ?? throw new ArgumentNullException(nameof(classifier));
+        _extractor = extractor ?? throw new ArgumentNullException(nameof(extractor));
+        _validator = validator ?? throw new ArgumentNullException(nameof(validator));
+        _options = options ?? throw new ArgumentNullException(nameof(options));
+        _logger = (ILogger?)logger ?? NullLogger.Instance;
+        if (options.MaxEmailsPerRun <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "MaxEmailsPerRun must be positive.");
+        }
+    }
+
+    /// <summary>Reads the newest <see cref="PipelineOptions.MaxEmailsPerRun"/> emails and processes them.</summary>
+    public async Task<IReadOnlyList<PipelineResult>> RunAsync(DateTimeOffset? since, CancellationToken ct)
+    {
+        var limit = Math.Min(_options.MaxEmailsPerRun, MailLimits.MaxListLimit);
+        var summaries = await _source.ListMessagesAsync(since, limit, ct).ConfigureAwait(false);
+
+        var messages = new List<EmailMessage>(summaries.Count);
+        foreach (var summary in summaries)
+        {
+            var message = await _source.GetMessageAsync(summary.Id, ct).ConfigureAwait(false);
+            if (message is null)
+            {
+                LogMissing(summary.Id);
+                continue;
+            }
+
+            messages.Add(message);
+        }
+
+        return await ProcessAsync(messages, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Processes at most MaxEmailsPerRun messages, oldest first, so the first copy of an order is the one kept and
+    /// later copies are flagged as duplicates.
+    /// </summary>
+    public async Task<IReadOnlyList<PipelineResult>> ProcessAsync(IEnumerable<EmailMessage> messages, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+
+        var ordered = messages
+            .OrderBy(m => m.ReceivedAt)
+            .ThenBy(m => m.Id, StringComparer.Ordinal)
+            .Take(_options.MaxEmailsPerRun)
+            .ToList();
+
+        var seenOrders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var results = new List<PipelineResult>(ordered.Count);
+        foreach (var message in ordered)
+        {
+            ct.ThrowIfCancellationRequested();
+            var result = await ProcessOneAsync(message, seenOrders, ct).ConfigureAwait(false);
+            LogResult(
+                result.EmailId,
+                result.Category,
+                result.Source,
+                result.NeedsReview ? string.Join(",", result.ReviewReasons) : "none",
+                result.Tokens?.TotalTokens ?? 0);
+            results.Add(result);
+        }
+
+        return results;
+    }
+
+    private async Task<PipelineResult> ProcessOneAsync(EmailMessage message, HashSet<string> seenOrders, CancellationToken ct)
+    {
+        var clean = EmailCleaner.Clean(message);
+        var rules = _rules.Classify(clean);
+        var reasons = new List<string>();
+        TokenUsage? tokens = null;
+
+        EmailCategory category;
+        string source;
+        double confidence;
+        var injection = false;
+
+        if (rules.Category is { } ruleCategory && !rules.Suspicious)
+        {
+            (category, source, confidence) = (ruleCategory, PipelineSources.Rules, rules.Confidence);
+        }
+        else
+        {
+            source = PipelineSources.Llm;
+            var outcome = await _classifier.ClassifyAsync(clean, rules, _rules.TrustedSenderOf(clean.From), ct).ConfigureAwait(false);
+            tokens = TokenUsage.Add(tokens, outcome.Tokens);
+            if (outcome.Value is { } classification)
+            {
+                (category, confidence, injection) = (classification.Category, classification.Confidence, classification.InjectionDetected);
+                if (confidence < _options.MinConfidence)
+                {
+                    reasons.Add(ReviewReasons.LowConfidence);
+                }
+            }
+            else
+            {
+                (category, confidence) = (EmailCategory.Other, 0);
+                reasons.Add(outcome.Failure ?? ReviewReasons.ModelError);
+            }
+        }
+
+        if (rules.Suspicious)
+        {
+            reasons.Add(ReviewReasons.Suspicious);
+        }
+
+        if (injection)
+        {
+            reasons.Add(ReviewReasons.InjectionDetected);
+        }
+
+        var untrusted = rules.Suspicious || injection;
+        if (untrusted && category == EmailCategory.Financial)
+        {
+            // Never count a spoofed or manipulated email as Financial, whatever the model said.
+            category = EmailCategory.Other;
+            reasons.Add(ReviewReasons.FinancialDowngraded);
+        }
+
+        object? extraction = null;
+        ValidationResult? validation = null;
+        if (!untrusted && category is EmailCategory.Purchases or EmailCategory.Financial)
+        {
+            (extraction, validation, var extractTokens, var failure) = await ExtractAsync(clean, category, ct).ConfigureAwait(false);
+            tokens = TokenUsage.Add(tokens, extractTokens);
+
+            if (failure is not null)
+            {
+                reasons.Add(failure);
+            }
+
+            if (validation is not null)
+            {
+                reasons.AddRange(validation.Issues
+                    .Where(i => i.Severity == IssueSeverity.Error)
+                    .Select(i => i.Code)
+                    .Distinct()
+                    .Select(ReviewReasons.ValidationFailed));
+            }
+
+            if (IsDuplicateOrder(extraction, validation, seenOrders))
+            {
+                reasons.Add(ReviewReasons.DuplicateOrder);
+            }
+        }
+
+        return new PipelineResult(
+            clean.Id,
+            category,
+            source,
+            confidence,
+            rules.MatchedRules,
+            extraction,
+            validation,
+            reasons.Count > 0,
+            reasons,
+            tokens);
+    }
+
+    private async Task<(object? Extraction, ValidationResult? Validation, TokenUsage? Tokens, string? Failure)> ExtractAsync(
+        CleanEmail clean,
+        EmailCategory category,
+        CancellationToken ct)
+    {
+        if (category == EmailCategory.Purchases)
+        {
+            var outcome = await _extractor.ExtractPurchaseAsync(clean, ct).ConfigureAwait(false);
+            return outcome.Value is { } purchase
+                ? (purchase, _validator.Validate(purchase, clean), outcome.Tokens, null)
+                : (null, null, outcome.Tokens, outcome.Failure);
+        }
+
+        var statementOutcome = await _extractor.ExtractStatementAsync(clean, ct).ConfigureAwait(false);
+        return statementOutcome.Value is { } statement
+            ? (statement, _validator.Validate(statement, clean), statementOutcome.Tokens, null)
+            : (null, null, statementOutcome.Tokens, statementOutcome.Failure);
+    }
+
+    /// <summary>
+    /// Only an order id that passed validation counts, so a fabricated id cannot mark a real order as a duplicate.
+    /// The first email with an id is kept; later ones are flagged.
+    /// </summary>
+    private static bool IsDuplicateOrder(object? extraction, ValidationResult? validation, HashSet<string> seenOrders)
+    {
+        if (extraction is not PurchaseData { OrderId.Value: { } orderId } || string.IsNullOrWhiteSpace(orderId))
+        {
+            return false;
+        }
+
+        if (validation?.Issues.Any(i => i.Field == "OrderId" && i.Severity == IssueSeverity.Error) == true)
+        {
+            return false;
+        }
+
+        return !seenOrders.Add(orderId.Trim());
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Email {EmailId}: {Category} via {Source}, review {Reasons}, tokens {Tokens}")]
+    private partial void LogResult(string emailId, EmailCategory category, string source, string reasons, long tokens);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Email {EmailId} was listed but could not be read; skipped")]
+    private partial void LogMissing(string emailId);
+}

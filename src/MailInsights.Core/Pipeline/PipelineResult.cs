@@ -1,0 +1,45 @@
+using MailInsights.Core.Validation;
+
+namespace MailInsights.Core.Pipeline;
+
+/// <summary>
+/// What the pipeline decided for one email. Holds no email body or evidence text beyond <see cref="Extraction"/>,
+/// so everything except Extraction is safe to log.
+/// </summary>
+/// <param name="Source"><see cref="PipelineSources.Rules"/> or <see cref="PipelineSources.Llm"/>.</param>
+/// <param name="Extraction"><see cref="Extraction.PurchaseData"/>, <see cref="Extraction.StatementData"/> or null.</param>
+public sealed record PipelineResult(
+    string EmailId,
+    EmailCategory Category,
+    string Source,
+    double Confidence,
+    IReadOnlyList<string> MatchedRules,
+    object? Extraction,
+    ValidationResult? Validation,
+    bool NeedsReview,
+    IReadOnlyList<string> ReviewReasons,
+    TokenUsage? Tokens);
+
+public static class PipelineSources
+{
+    public const string Rules = "Rules";
+    public const string Llm = "Llm";
+}
+
+/// <summary>Why an email went to the review queue. Validation errors add "ValidationFailed:&lt;code&gt;".</summary>
+public static class ReviewReasons
+{
+    public const string Suspicious = "Suspicious";
+    public const string InjectionDetected = "InjectionDetected";
+    public const string LowConfidence = "LowConfidence";
+    public const string DuplicateOrder = "DuplicateOrder";
+    public const string ParseError = "ParseError";
+    public const string ModelError = "ModelError";
+
+    /// <summary>The model said Financial for a suspicious or injected email; it was changed to Other.</summary>
+    public const string FinancialDowngraded = "FinancialDowngraded";
+
+    public const string ValidationFailedPrefix = "ValidationFailed:";
+
+    public static string ValidationFailed(string code) => ValidationFailedPrefix + code;
+}
