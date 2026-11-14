@@ -42,6 +42,70 @@ public static partial class DateParser
         return best.Index != int.MaxValue;
     }
 
+    /// <summary>
+    /// Year and month stated in <paramref name="text"/>: from the first full date, else from a month name with a
+    /// year ("julio de 2026", "September 2026"). A quarter alone is not a month.
+    /// </summary>
+    public static bool TryParseMonth(string? text, out int year, out int month)
+    {
+        (year, month) = (0, 0);
+        if (TryParse(text, out var date))
+        {
+            (year, month) = (date.Year, date.Month);
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        foreach (Match m in MonthYear().Matches(TextNormalizer.Normalize(text)))
+        {
+            if (Months.TryGetValue(m.Groups["month"].Value, out var named) && Int(m, "y") is >= 1900 and <= 9999 and var y)
+            {
+                (year, month) = (y, named);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Year and quarter stated as "tercer trimestre de 2026", "third quarter of 2026", "Q3 2026" or "2026-Q3".</summary>
+    public static bool TryParseQuarter(string? text, out int year, out int quarter)
+    {
+        (year, quarter) = (0, 0);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        var normalized = TextNormalizer.Normalize(text);
+        if (OrdinalQuarter().Match(normalized) is { Success: true } ordinal)
+        {
+            (year, quarter) = (Int(ordinal, "y"), Ordinals[ordinal.Groups["ordinal"].Value]);
+            return true;
+        }
+
+        var q = QNotation().Match(normalized);
+        if (q.Success)
+        {
+            (year, quarter) = (Int(q, "y"), Int(q, "q"));
+            return true;
+        }
+
+        return false;
+    }
+
+    private static readonly Dictionary<string, int> Ordinals = new(StringComparer.Ordinal)
+    {
+        ["primer"] = 1, ["primero"] = 1, ["first"] = 1,
+        ["segundo"] = 2, ["second"] = 2,
+        ["tercer"] = 3, ["tercero"] = 3, ["third"] = 3,
+        ["cuarto"] = 4, ["fourth"] = 4,
+    };
+
     private static void Consider(MatchCollection matches, Func<Match, DateOnly?> create, ref (int Index, DateOnly Date) best)
     {
         foreach (Match m in matches)
@@ -67,15 +131,24 @@ public static partial class DateParser
     private static int Int(Match m, string group) =>
         int.Parse(m.Groups[group].Value, NumberStyles.None, CultureInfo.InvariantCulture);
 
-    [GeneratedRegex(@"(?<![\d/])(?<d>\d{1,2})/(?<m>\d{1,2})/(?<y>\d{4})(?![\d/])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![0-9/])(?<d>[0-9]{1,2})/(?<m>[0-9]{1,2})/(?<y>[0-9]{4})(?![0-9/])", RegexOptions.CultureInvariant)]
     private static partial Regex DayMonthYear();
 
-    [GeneratedRegex(@"(?<![\d-])(?<y>\d{4})-(?<m>\d{2})-(?<d>\d{2})(?![\d-])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![0-9-])(?<y>[0-9]{4})-(?<m>[0-9]{2})-(?<d>[0-9]{2})(?![0-9-])", RegexOptions.CultureInvariant)]
     private static partial Regex Iso();
 
-    [GeneratedRegex(@"(?<!\d)(?<d>\d{1,2}) de (?<month>[a-z]+) del? (?<y>\d{4})(?!\d)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![0-9])(?<d>[0-9]{1,2}) de (?<month>[a-z]+) del? (?<y>[0-9]{4})(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex SpanishLong();
 
-    [GeneratedRegex(@"(?<![a-z])(?<month>[a-z]{3,9})\.? (?<d>\d{1,2}),? (?<y>\d{4})(?!\d)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![a-z])(?<month>[a-z]{3,9})\.? (?<d>[0-9]{1,2}),? (?<y>[0-9]{4})(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex EnglishLong();
+
+    [GeneratedRegex(@"(?<![a-z])(?<month>[a-z]{3,10})\.?(?: del?)? (?<y>[0-9]{4})(?![0-9])", RegexOptions.CultureInvariant)]
+    private static partial Regex MonthYear();
+
+    [GeneratedRegex(@"(?<![a-z])(?<ordinal>primero?|segundo|tercero?|cuarto|first|second|third|fourth) (?:trimestre|quarter)(?: del?| of)? (?<y>[0-9]{4})(?![0-9])", RegexOptions.CultureInvariant)]
+    private static partial Regex OrdinalQuarter();
+
+    [GeneratedRegex(@"(?<![a-z0-9])(?:q(?<q>[1-4])[ -]?(?<y>[0-9]{4})|(?<y>[0-9]{4})[ -]?q(?<q>[1-4]))(?![a-z0-9])", RegexOptions.CultureInvariant)]
+    private static partial Regex QNotation();
 }

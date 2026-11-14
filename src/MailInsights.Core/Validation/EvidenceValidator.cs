@@ -66,11 +66,21 @@ public sealed partial class EvidenceValidator(TimeProvider time)
             }
             else
             {
-                var fromEvidence = MoneyParser.CurrencyMarkerIn(currency.Evidence);
-                var fromAmount = amountMoney?.Currency;
-                if ((fromEvidence is not null && fromEvidence != value) || (fromAmount is not null && fromAmount != value))
+                // Currency from markers in its evidence, from amounts in its evidence (separator pattern) and from
+                // the amount field. All known sources must agree, and at least one must exist.
+                var known = new[] { MoneyParser.CurrencyMarkerIn(currency.Evidence) }
+                    .Concat(MoneyParser.FindAll(currency.Evidence).Select(m => m.Money.Currency))
+                    .Append(amountMoney?.Currency)
+                    .OfType<string>()
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                if (known.Any(c => c != value))
                 {
                     issues.Add(ValidationCodes.ValueMismatch, "Currency");
+                }
+                else if (known.Count == 0)
+                {
+                    issues.Add(ValidationCodes.ValueNotConfirmed, "Currency");
                 }
             }
         }
@@ -107,14 +117,37 @@ public sealed partial class EvidenceValidator(TimeProvider time)
             issues.RequireLiteral(institution, "Institution");
         }
 
-        if (issues.Present(statement.Type, "Type") is { } type && !StatementTypes.Contains(type.Value?.Trim() ?? string.Empty))
+        if (issues.Present(statement.Type, "Type") is { } type)
         {
-            issues.Add(ValidationCodes.InvalidValue, "Type");
+            var value = type.Value?.Trim() ?? string.Empty;
+            if (!StatementTypes.Contains(value))
+            {
+                issues.Add(ValidationCodes.InvalidValue, "Type");
+            }
+            else
+            {
+                var evidence = TextNormalizer.Normalize(type.Evidence);
+                var (supports, contradicts) = value == "statement"
+                    ? (StatementWords().IsMatch(evidence), AlertWords().IsMatch(evidence))
+                    : (AlertWords().IsMatch(evidence), StatementWords().IsMatch(evidence));
+                if (!supports)
+                {
+                    issues.Add(contradicts ? ValidationCodes.ValueMismatch : ValidationCodes.ValueNotConfirmed, "Type");
+                }
+            }
         }
 
-        if (issues.Present(statement.Period, "Period") is { } period && !PeriodFormat().IsMatch(period.Value ?? string.Empty))
+        if (issues.Present(statement.Period, "Period") is { } period)
         {
-            issues.Add(ValidationCodes.InvalidValue, "Period");
+            var match = PeriodFormat().Match(period.Value ?? string.Empty);
+            if (!match.Success)
+            {
+                issues.Add(ValidationCodes.InvalidValue, "Period");
+            }
+            else if (CheckPeriod(match, period.Evidence) is { } code)
+            {
+                issues.Add(code, "Period");
+            }
         }
 
         if (statement.Amount is not null && issues.Present(statement.Amount, "Amount", required: false) is { } amount)
@@ -124,6 +157,39 @@ public sealed partial class EvidenceValidator(TimeProvider time)
 
         return issues.Result();
     }
+
+    /// <summary>
+    /// Null when the period evidence states the returned period; ValueMismatch when it states another one;
+    /// ValueNotConfirmed when no month or quarter can be read from it. A quarter is confirmed by a quarter phrase or
+    /// by any date or month inside it; a month needs that month (a quarter phrase alone cannot confirm it).
+    /// </summary>
+    private static string? CheckPeriod(Match value, string? evidence)
+    {
+        var year = int.Parse(value.Groups["y"].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var isQuarter = value.Groups["q"].Success;
+        var quarter = isQuarter ? value.Groups["q"].Value[0] - '0' : 0;
+        var month = isQuarter ? 0 : int.Parse(value.Groups["m"].Value, System.Globalization.CultureInfo.InvariantCulture);
+
+        if (isQuarter && DateParser.TryParseQuarter(evidence, out var qy, out var qq))
+        {
+            return qy == year && qq == quarter ? null : ValidationCodes.ValueMismatch;
+        }
+
+        if (DateParser.TryParseMonth(evidence, out var ey, out var em))
+        {
+            var ok = isQuarter ? ey == year && QuarterOf(em) == quarter : ey == year && em == month;
+            return ok ? null : ValidationCodes.ValueMismatch;
+        }
+
+        if (!isQuarter && DateParser.TryParseQuarter(evidence, out var my, out var mq))
+        {
+            return my == year && mq == QuarterOf(month) ? ValidationCodes.ValueNotConfirmed : ValidationCodes.ValueMismatch;
+        }
+
+        return ValidationCodes.ValueNotConfirmed;
+    }
+
+    private static int QuarterOf(int month) => ((month - 1) / 3) + 1;
 
     private static bool HasTotalKeyword(string evidence) => TotalKeyword().IsMatch(TextNormalizer.Normalize(evidence));
 
@@ -154,20 +220,27 @@ public sealed partial class EvidenceValidator(TimeProvider time)
     [GeneratedRegex(@"(?<![\p{L}])(?:total|pagado|paid|charged|cobrado)(?![\p{L}])", RegexOptions.CultureInvariant)]
     private static partial Regex TotalKeyword();
 
-    [GeneratedRegex(@"^\d{4}-(?:0[1-9]|1[0-2]|Q[1-4])$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?<y>[0-9]{4})-(?:(?<m>0[1-9]|1[0-2])|Q(?<q>[1-4]))$", RegexOptions.CultureInvariant)]
     private static partial Regex PeriodFormat();
+
+    // Words that show a periodic statement or report (normalized text, whole words).
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])(?:extractos?|estado de cuenta|statements?|reportes?|resumen|informe|trimestral)(?![\p{L}\p{N}])", RegexOptions.CultureInvariant)]
+    private static partial Regex StatementWords();
+
+    // Words that show a transaction, security or account alert (normalized text, whole words).
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])(?:alertas?|alerts?|compra aprobada|transaccion|transaction|sign-in|sign in|inicio de sesion|es bajo|saldo bajo|low balance|recordatorio|reminder|vence|due)(?![\p{L}\p{N}])", RegexOptions.CultureInvariant)]
+    private static partial Regex AlertWords();
 
     private sealed class Issues(CleanEmail email)
     {
         private readonly List<ValidationIssue> _list = [];
-        // The three parts of the envelope the model saw, searched separately so evidence cannot stitch them together.
-        // Header lines include their "From: " / "Subject: " labels, so evidence copied with the label is found too;
-        // a bare name or subject is still found because it is part of its line.
+        // The three parts of the envelope the model saw (masked exactly as in the prompt), searched separately so
+        // evidence cannot stitch them together. Header lines include their "From: " / "Subject: " labels.
         private readonly string[] _parts =
         [
-            TextNormalizer.Normalize(EmailHeaderLines.From(email)),
-            TextNormalizer.Normalize(EmailHeaderLines.Subject(email)),
-            TextNormalizer.Normalize(UntrustedContent.Neutralize(email.Text)),
+            TextNormalizer.Normalize(ModelFacingEmail.From(email)),
+            TextNormalizer.Normalize(ModelFacingEmail.Subject(email)),
+            TextNormalizer.Normalize(ModelFacingEmail.Body(email)),
         ];
 
         public void Add(string code, string field, IssueSeverity severity = IssueSeverity.Error)
@@ -193,7 +266,7 @@ public sealed partial class EvidenceValidator(TimeProvider time)
             }
 
             var evidence = TextNormalizer.Normalize(field.Evidence);
-            if (evidence.Length == 0 || !_parts.Any(part => part.Contains(evidence, StringComparison.Ordinal)))
+            if (evidence.Length == 0 || !_parts.Any(part => ContainsAtBoundaries(part, evidence)))
             {
                 Add(ValidationCodes.EvidenceNotFound, name);
             }
@@ -228,5 +301,56 @@ public sealed partial class EvidenceValidator(TimeProvider time)
         }
 
         public ValidationResult Result() => ValidationResult.From(_list.ToList());
+
+        /// <summary>
+        /// True when <paramref name="evidence"/> occurs in <paramref name="part"/> as whole tokens: it does not start
+        /// or end inside a word or number, so "$1.250" is not evidence inside "$1.250.000" and "TM-2026-0881" is not
+        /// evidence inside "TM-2026-08812".
+        /// </summary>
+        private static bool ContainsAtBoundaries(string part, string evidence)
+        {
+            for (var i = part.IndexOf(evidence, StringComparison.Ordinal); i >= 0; i = part.IndexOf(evidence, i + 1, StringComparison.Ordinal))
+            {
+                var end = i + evidence.Length;
+                if (!ContinuesBefore(part, i, evidence[0]) && !ContinuesAfter(part, end, evidence[^1], evidence))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // The token the evidence starts with continues to the left: "x|y", "1.|250", "TM-|2026".
+        private static bool ContinuesBefore(string part, int start, char first)
+        {
+            if (start == 0 || !char.IsLetterOrDigit(first))
+            {
+                return false;
+            }
+
+            var prev = part[start - 1];
+            return char.IsLetterOrDigit(prev)
+                || (prev is '.' or ',' or '-' or '/' && start >= 2 && char.IsLetterOrDigit(part[start - 2]));
+        }
+
+        // The token the evidence ends with continues to the right: "x|y", "1.250|.000", "08|812", "1.250.|000".
+        private static bool ContinuesAfter(string part, int end, char last, string evidence)
+        {
+            if (end >= part.Length)
+            {
+                return false;
+            }
+
+            var next = part[end];
+            if (char.IsLetterOrDigit(last))
+            {
+                return char.IsLetterOrDigit(next)
+                    || (next is '.' or ',' or '-' or '/' && end + 1 < part.Length && char.IsLetterOrDigit(part[end + 1]));
+            }
+
+            // Evidence ending in a separator right after a digit ("$1.250.") continues if the number does.
+            return last is '.' or ',' or '-' or '/' && evidence.Length >= 2 && char.IsDigit(evidence[^2]) && char.IsDigit(next);
+        }
     }
 }

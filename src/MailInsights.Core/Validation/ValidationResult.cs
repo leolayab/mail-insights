@@ -24,6 +24,12 @@ public static class ValidationCodes
     /// <summary>The value differs from what deterministic parsing reads in its evidence.</summary>
     public const string ValueMismatch = "ValueMismatch";
 
+    /// <summary>
+    /// The evidence exists but does not state the value: a currency with no marker or pattern, a type without
+    /// statement/alert wording, or a period without a readable month or quarter.
+    /// </summary>
+    public const string ValueNotConfirmed = "ValueNotConfirmed";
+
     /// <summary>A required field is null.</summary>
     public const string MissingField = "MissingField";
 

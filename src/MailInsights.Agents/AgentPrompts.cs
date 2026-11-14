@@ -8,7 +8,7 @@ namespace MailInsights.Agents;
 /// <summary>
 /// Builds the user message for each agent. All email content (sender name and address, subject, body) goes inside
 /// the &lt;email&gt; envelope with email tags neutralized; only facts computed by our code stay outside it.
-/// The <see cref="CleanEmail"/> is already masked by the cleaner; the sender name is masked here.
+/// Every part goes through <see cref="ModelFacingEmail"/> (masked twice, shared with the evidence validator).
 /// </summary>
 public static class AgentPrompts
 {
@@ -25,9 +25,10 @@ public static class AgentPrompts
         sb.AppendLine(rules.Suspicious
             ? "- Suspicious: YES. The display name claims a trusted organization but the domain is not theirs (possible spoofing)."
             : "- Suspicious: no.");
-        sb.AppendLine(rules.MatchedRules.Count == 0
+        var trustedRules = TrustedRuleDescriptions(rules.MatchedRules);
+        sb.AppendLine(trustedRules.Count == 0
             ? "- Matched rules: none."
-            : "- Matched rules: " + UntrustedContent.Neutralize(string.Join("; ", rules.MatchedRules)) + ".");
+            : "- Matched rules: " + UntrustedContent.Neutralize(string.Join("; ", trustedRules)) + ".");
         sb.AppendLine();
         sb.AppendLine("Classify this email:");
         sb.Append(Envelope(email));
@@ -41,13 +42,46 @@ public static class AgentPrompts
         return $"Extract the {what} data from this email:\n" + Envelope(email);
     }
 
+    /// <summary>The fixed text that replaces the suspicious-sender rule, whose raw form embeds the sender domain.</summary>
+    public const string SuspiciousRuleDescription = "suspicious: display name claims a trusted organization from an untrusted domain";
+
+    // Rules built only from config/rules.json (trusted domains, organizations, kinds, keyword terms) or constants.
+    private static readonly string[] TrustedRulePrefixes = ["sender:", "kind:", "subject:", "body:", "gate:"];
+
+    /// <summary>
+    /// Matched rules that may appear in the trusted context. The suspicious rule embeds the sender's own domain,
+    /// which the sender controls, so it becomes a fixed sentence; anything with an unknown shape is dropped.
+    /// Sender-controlled text only ever appears inside the &lt;email&gt; envelope.
+    /// </summary>
+    public static IReadOnlyList<string> TrustedRuleDescriptions(IEnumerable<string> matchedRules)
+    {
+        ArgumentNullException.ThrowIfNull(matchedRules);
+        var result = new List<string>();
+        foreach (var rule in matchedRules)
+        {
+            if (rule.StartsWith("suspicious:", StringComparison.Ordinal))
+            {
+                if (!result.Contains(SuspiciousRuleDescription))
+                {
+                    result.Add(SuspiciousRuleDescription);
+                }
+            }
+            else if (TrustedRulePrefixes.Any(p => rule.StartsWith(p, StringComparison.Ordinal)) && !rule.Any(char.IsControl))
+            {
+                result.Add(rule);
+            }
+        }
+
+        return result;
+    }
+
     private static string Envelope(CleanEmail email)
     {
         var content = new StringBuilder();
-        content.AppendLine(EmailHeaderLines.From(email));
-        content.AppendLine(EmailHeaderLines.Subject(email));
+        content.AppendLine(ModelFacingEmail.From(email));
+        content.AppendLine(ModelFacingEmail.Subject(email));
         content.AppendLine();
-        content.Append(email.Text);
+        content.Append(ModelFacingEmail.Body(email));
         if (email.WasTruncated)
         {
             content.AppendLine().Append("[truncated]");

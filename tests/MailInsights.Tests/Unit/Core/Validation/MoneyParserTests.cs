@@ -90,4 +90,16 @@ public class MoneyParserTests
         all.Select(m => m.Money.Amount).Should().Equal(80000m, 9900m, 89900m);
         all.Should().OnlyContain(m => m.Money.Currency == "COP");
     }
+
+    [Theory]
+    [InlineData("$١٬٢٥٠")]
+    [InlineData("COP ٨٩٫٩٠٠")]
+    [InlineData("USD ٤٥")]
+    public void Non_ascii_digits_are_not_money_and_never_throw(string text)
+    {
+        var act = () => MoneyParser.FindAll(text);
+
+        act.Should().NotThrow();
+        MoneyParser.TryParse(text, out _).Should().BeFalse();
+    }
 }

@@ -80,9 +80,11 @@ public static class AgentInstructions
         FIELDS
         - institution: the bank, fund or financial company, exactly as written.
         - type: "statement" for a periodic statement or report, "alert" for a transaction or account alert.
-          Its evidence is the words that show the type (for example "extracto", "alerta", "compra aprobada").
+          Its evidence must contain the words that show the type (for example "extracto", "statement", "alerta",
+          "compra aprobada", "sign-in", "recordatorio").
         - period: the period covered, as "yyyy-MM" for a month or "yyyy-Qn" for a quarter. For an alert, the month of
-          the transaction. Its evidence is the text that states that period or date.
+          the transaction. Its evidence must contain that date, or the month name with its year, or the quarter
+          with its year (for example "01/09/2026 - 30/09/2026", "julio de 2026", "tercer trimestre de 2026").
         - amount: the main amount (statement balance or amount due, or the alert's transaction amount) as a number,
           or null when there is none.
         """;

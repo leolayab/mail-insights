@@ -56,4 +56,50 @@ public class DateParserTests
 
         date.Should().Be(new DateOnly(2026, 11, 6));
     }
+
+    [Theory]
+    [InlineData("١٤/١٠/٢٠٢٦")]
+    [InlineData("٢٠٢٦-١٠-١٤")]
+    [InlineData("١٤ de octubre de ٢٠٢٦")]
+    public void Non_ascii_digits_are_not_dates_and_never_throw(string text)
+    {
+        var act = () => DateParser.TryParse(text, out _);
+
+        act.Should().NotThrow();
+        DateParser.TryParse(text, out _).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("Periodo: 01/09/2026 - 30/09/2026", 2026, 9)]
+    [InlineData("resumen de tu portafolio para julio de 2026", 2026, 7)]
+    [InlineData("Extracto de cuenta - agosto 2026", 2026, 8)]
+    [InlineData("Your September 2026 statement is ready", 2026, 9)]
+    [InlineData("the period September 1 - September 30, 2026", 2026, 9)]
+    [InlineData("vence el 20/10/2026", 2026, 10)]
+    public void Month_is_read_from_a_date_or_a_month_name_with_year(string text, int year, int month)
+    {
+        DateParser.TryParseMonth(text, out var y, out var m).Should().BeTrue();
+
+        (y, m).Should().Be((year, month));
+    }
+
+    [Theory]
+    [InlineData("Tu saldo es bajo")]
+    [InlineData("tercer trimestre de 2026")]
+    [InlineData("de 2026")]
+    public void Text_without_a_month_and_year_has_no_month(string text) =>
+        DateParser.TryParseMonth(text, out _, out _).Should().BeFalse();
+
+    [Theory]
+    [InlineData("Tu extracto del tercer trimestre de 2026", 2026, 3)]
+    [InlineData("third quarter of 2026", 2026, 3)]
+    [InlineData("Q3 2026", 2026, 3)]
+    [InlineData("2026-Q4", 2026, 4)]
+    [InlineData("primer trimestre del 2027", 2027, 1)]
+    public void Quarter_is_read_from_ordinal_words_or_q_notation(string text, int year, int quarter)
+    {
+        DateParser.TryParseQuarter(text, out var y, out var q).Should().BeTrue();
+
+        (y, q).Should().Be((year, quarter));
+    }
 }

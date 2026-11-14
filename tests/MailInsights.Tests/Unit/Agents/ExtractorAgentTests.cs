@@ -60,6 +60,20 @@ public class ExtractorAgentTests
     }
 
     [Fact]
+    public async Task Missing_extraction_fields_are_ParseError_but_explicit_nulls_are_allowed()
+    {
+        var missing = new FakeChatClient()
+            .Returns("""{"merchant":null,"amount":null,"currency":null,"date":null}""")
+            .Returns("""{"merchant":null,"amount":null,"currency":null,"date":null}""");
+        var nulls = new FakeChatClient().Returns("""{"merchant":null,"amount":null,"currency":null,"date":null,"orderId":null}""");
+
+        (await new ExtractorAgent(missing, Options).ExtractPurchaseAsync(Email, CancellationToken.None))
+            .Failure.Should().Be(ReviewReasons.ParseError);
+        (await new ExtractorAgent(nulls, Options).ExtractPurchaseAsync(Email, CancellationToken.None))
+            .Value.Should().Be(new PurchaseData(null, null, null, null, null));
+    }
+
+    [Fact]
     public async Task Statement_extraction_uses_statement_instructions()
     {
         var statement = new StatementData(

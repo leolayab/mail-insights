@@ -432,4 +432,181 @@ public class EvidenceValidatorTests
 
         act.Should().Throw<ArgumentException>();
     }
+
+    // ----- Copilot review: evidence must confirm values, not just exist -----
+
+    [Fact]
+    public void Truncated_number_evidence_is_EvidenceNotFound()
+    {
+        // Source "$1.250.000 COP": "$1.250" is only the start of the number, so it is not evidence of 1250.
+        var purchase = ValidPurchase() with { Amount = new(1250m, "Total pagado: $1.250"), Currency = new("COP", "COP") };
+
+        Validator.Validate(purchase, Email(PurchaseText)).Issues
+            .Should().Contain(new ValidationIssue(ValidationCodes.EvidenceNotFound, "Amount", IssueSeverity.Error));
+    }
+
+    [Theory]
+    [InlineData("Pedido: TM-2026-0881")]
+    [InlineData("2026-08812")]
+    [InlineData("Pedido: TM-2026-08812 extra")]
+    public void Evidence_must_start_and_end_on_token_boundaries(string evidence)
+    {
+        var purchase = ValidPurchase() with { OrderId = new("TM-2026-0881", evidence) };
+
+        Validator.Validate(purchase, Email(PurchaseText)).Issues
+            .Should().Contain(new ValidationIssue(ValidationCodes.EvidenceNotFound, "OrderId", IssueSeverity.Error));
+    }
+
+    [Fact]
+    public void Evidence_followed_by_punctuation_or_space_is_still_found()
+    {
+        var text = PurchaseText.Replace("Total pagado: $1.250.000 COP", "Total pagado: $1.250.000.");
+        var purchase = ValidPurchase() with
+        {
+            Amount = new(1_250_000m, "Total pagado: $1.250.000"),
+            Currency = new("COP", "$1.250.000"),
+        };
+
+        // "$1.250.000." ends a sentence; the evidence stops at a real boundary (COP comes from the dot pattern).
+        Validator.Validate(purchase, Email(text)).IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Currency_without_any_deterministic_confirmation_is_ValueNotConfirmed()
+    {
+        var text = "TiendaMax\nTotal: $1250000\nFecha: 14/08/2026";
+        var purchase = new PurchaseData(
+            new("TiendaMax", "TiendaMax"),
+            new(1_250_000m, "Total: $1250000"),
+            new("USD", "$1250000"),
+            new(new DateOnly(2026, 8, 14), "Fecha: 14/08/2026"),
+            null);
+
+        var result = Validator.Validate(purchase, Email(text));
+
+        result.IsValid.Should().BeFalse();
+        result.Issues.Should().Contain(new ValidationIssue(ValidationCodes.ValueNotConfirmed, "Currency", IssueSeverity.Error));
+    }
+
+    [Fact]
+    public void Currency_confirmed_by_the_separator_pattern_is_accepted()
+    {
+        var text = "RapiComida\nTotal: $45.300\nFecha: 14/08/2026";
+        var purchase = new PurchaseData(
+            new("RapiComida", "RapiComida"),
+            new(45_300m, "Total: $45.300"),
+            new("COP", "Total: $45.300"),
+            new(new DateOnly(2026, 8, 14), "Fecha: 14/08/2026"),
+            null);
+
+        Validator.Validate(purchase, Email(text)).IsValid.Should().BeTrue();
+    }
+
+    private const string AlertText = """
+        Banco Andino informa:
+        Compra aprobada por $1.250.000 en TIENDAMAX el 14/08/2026 a las 19:30.
+        """;
+
+    private static StatementData ValidAlert() => new(
+        new("Banco Andino", "Banco Andino informa"),
+        new("alert", "Compra aprobada"),
+        new("2026-08", "14/08/2026"),
+        new(1_250_000m, "Compra aprobada por $1.250.000"));
+
+    [Fact]
+    public void Alert_with_matching_type_and_period_evidence_is_accepted() =>
+        Validator.Validate(ValidAlert(), Email(AlertText, "Alerta: compra aprobada")).Issues.Should().BeEmpty();
+
+    [Fact]
+    public void Type_contradicted_by_its_evidence_is_ValueMismatch()
+    {
+        var statement = ValidAlert() with { Type = new("statement", "Compra aprobada") };
+
+        Validator.Validate(statement, Email(AlertText)).Issues
+            .Should().Contain(new ValidationIssue(ValidationCodes.ValueMismatch, "Type", IssueSeverity.Error));
+    }
+
+    [Fact]
+    public void Type_whose_evidence_shows_no_type_is_ValueNotConfirmed()
+    {
+        var statement = ValidAlert() with { Type = new("alert", "Banco Andino informa") };
+
+        Validator.Validate(statement, Email(AlertText)).Issues
+            .Should().Contain(new ValidationIssue(ValidationCodes.ValueNotConfirmed, "Type", IssueSeverity.Error));
+    }
+
+    [Theory]
+    [InlineData("statement", "Tu extracto de septiembre de 2026")]
+    [InlineData("statement", "Your September 2026 statement is ready")]
+    [InlineData("statement", "Reporte mensual de tu portafolio")]
+    [InlineData("alert", "New sign-in to your online banking")]
+    [InlineData("alert", "Tu saldo en PagaYa es bajo")]
+    [InlineData("alert", "Recordatorio: tu pago vence el 20 de octubre")]
+    public void Dataset_type_wording_confirms_the_type(string type, string evidence)
+    {
+        var text = AlertText + "\n" + evidence;
+        var statement = ValidAlert() with { Type = new(type, evidence) };
+
+        Validator.Validate(statement, Email(text)).Issues.Should().NotContain(i => i.Field == "Type");
+    }
+
+    [Fact]
+    public void Period_contradicted_by_its_evidence_is_ValueMismatch()
+    {
+        var statement = ValidAlert() with { Period = new("2027-01", "14/08/2026") };
+
+        Validator.Validate(statement, Email(AlertText)).Issues
+            .Should().ContainSingle()
+            .Which.Should().Be(new ValidationIssue(ValidationCodes.ValueMismatch, "Period", IssueSeverity.Error));
+    }
+
+    [Fact]
+    public void Period_whose_evidence_has_no_month_is_ValueNotConfirmed()
+    {
+        var statement = ValidAlert() with { Period = new("2026-08", "Banco Andino informa") };
+
+        Validator.Validate(statement, Email(AlertText)).Issues
+            .Should().Contain(new ValidationIssue(ValidationCodes.ValueNotConfirmed, "Period", IssueSeverity.Error));
+    }
+
+    [Theory]
+    [InlineData("2026-Q3", "Saldo a 30/09/2026", true)]
+    [InlineData("2026-Q3", "tercer trimestre de 2026", true)]
+    [InlineData("2026-Q4", "Saldo a 30/09/2026", false)]
+    [InlineData("2026-Q3", "primer trimestre de 2026", false)]
+    public void Quarter_period_must_contain_the_evidenced_month_or_quarter(string period, string evidence, bool valid)
+    {
+        var text = "Fondo Futuro extracto\n" + evidence;
+        var statement = new StatementData(
+            new("Fondo Futuro", "Fondo Futuro"),
+            new("statement", "extracto"),
+            new(period, evidence),
+            null);
+
+        var issues = Validator.Validate(statement, Email(text)).Issues;
+
+        if (valid)
+        {
+            issues.Should().BeEmpty();
+        }
+        else
+        {
+            issues.Should().ContainSingle().Which.Should().Be(new ValidationIssue(ValidationCodes.ValueMismatch, "Period", IssueSeverity.Error));
+        }
+    }
+
+    [Fact]
+    public void Account_number_split_from_its_label_is_masked_for_evidence_too()
+    {
+        // The model sees the masked number, so evidence copied from the prompt must match.
+        var text = "Banco Andino extracto 14/08/2026\nCuenta bancaria:\n123456789012";
+        var statement = new StatementData(
+            new("Banco Andino", "Banco Andino"),
+            new("statement", "extracto"),
+            new("2026-08", "14/08/2026"),
+            null);
+
+        Validator.Validate(statement, Email(text)).IsValid.Should().BeTrue();
+        ModelFacingEmail.Body(Email(text)).Should().Contain("********9012").And.NotContain("123456789012");
+    }
 }

@@ -191,7 +191,7 @@ public static partial class MoneyParser
 
     // Optional marker before, a number that starts and ends with a digit, optional marker after.
     [GeneratedRegex(
-        @"(?<![\p{L}\p{N}.,$])(?:(?<pre>US\$|COL\$|USD|COP|\$)\s?)?(?<num>\d(?:[\d.,]*\d)?)(?![\p{N}])(?:\s?(?<post>USD|COP|d[oó]lares|dollars|pesos)(?![\p{L}]))?",
+        @"(?<![\p{L}\p{N}.,$])(?:(?<pre>US\$|COL\$|USD|COP|\$)\s?)?(?<num>[0-9](?:[0-9.,]*[0-9])?)(?![\p{N}])(?:\s?(?<post>USD|COP|d[oó]lares|dollars|pesos)(?![\p{L}]))?",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Candidate();
 
