@@ -7,7 +7,7 @@ namespace MailInsights.Core.Validation;
 
 /// <summary>
 /// Deterministic check of model extractions. Model output is untrusted: each value must come with evidence that
-/// appears in the email's sender, subject or text (after <see cref="TextNormalizer.Normalize"/>), and the value must be what C# parses from
+/// appears in the sender line, subject line or text the model was shown (after <see cref="TextNormalizer.Normalize"/>), and the value must be what C# parses from
 /// that evidence. Issues carry only codes and field names, so results are safe to log.
 /// </summary>
 public sealed partial class EvidenceValidator(TimeProvider time)
@@ -160,12 +160,14 @@ public sealed partial class EvidenceValidator(TimeProvider time)
     private sealed class Issues(CleanEmail email)
     {
         private readonly List<ValidationIssue> _list = [];
-        // Searched separately, so evidence cannot stitch together text from different parts of the email.
+        // The three parts of the envelope the model saw, searched separately so evidence cannot stitch them together.
+        // Header lines include their "From: " / "Subject: " labels, so evidence copied with the label is found too;
+        // a bare name or subject is still found because it is part of its line.
         private readonly string[] _parts =
         [
-            TextNormalizer.Normalize(email.From.ToString()),
-            TextNormalizer.Normalize(email.Subject),
-            TextNormalizer.Normalize(email.Text),
+            TextNormalizer.Normalize(EmailHeaderLines.From(email)),
+            TextNormalizer.Normalize(EmailHeaderLines.Subject(email)),
+            TextNormalizer.Normalize(UntrustedContent.Neutralize(email.Text)),
         ];
 
         public void Add(string code, string field, IssueSeverity severity = IssueSeverity.Error)

@@ -104,6 +104,18 @@ public class ClassifierAgentTests
     }
 
     [Fact]
+    public async Task Prompt_shows_exactly_the_header_lines_the_validator_searches()
+    {
+        var fake = new FakeChatClient().ReturnsJson(Purchase);
+        var email = Email();
+
+        await Classify(fake, email);
+
+        var prompt = fake.Calls.Single().UserText;
+        prompt.Should().Contain(EmailHeaderLines.From(email) + "\n").And.Contain(EmailHeaderLines.Subject(email) + "\n");
+    }
+
+    [Fact]
     public async Task System_context_reports_trusted_sender_suspicion_and_matched_rules()
     {
         var fake = new FakeChatClient().ReturnsJson(Purchase).ReturnsJson(Purchase);

@@ -85,6 +85,52 @@ public class EvidenceValidatorTests
     }
 
     [Fact]
+    public void Evidence_copied_with_the_From_label_is_found()
+    {
+        // Real run (msg-012 etc.): the model copied the whole sender line it was shown, label included.
+        var text = PurchaseText.Replace("Gracias por comprar en TiendaMax.", string.Empty);
+        var purchase = ValidPurchase() with { Merchant = new("TiendaMax", "From: TiendaMax <pedidos@tiendamax.example>") };
+
+        Validator.Validate(purchase, Email(text)).IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Evidence_copied_with_the_Subject_label_is_found()
+    {
+        var purchase = ValidPurchase() with
+        {
+            OrderId = new("TM-2026-08812", "Subject: Confirmación de tu pedido TM-2026-08812"),
+        };
+
+        Validator.Validate(purchase, Email(PurchaseText)).IsValid.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("From: TiendaMax <pedidos@tiendamax.example> Subject: Confirmación")]
+    [InlineData("Subject: Confirmación de tu pedido TM-2026-08812 Hola Laura")]
+    [InlineData("From: TiendaMax")]
+    public void Labeled_evidence_must_still_match_one_line_exactly(string evidence)
+    {
+        // "From: TiendaMax" is part of the sender line the model saw, so it is found.
+        // The other two stitch the sender or subject line to the next line, so they are not.
+        var purchase = ValidPurchase() with { Merchant = new("TiendaMax", evidence) };
+
+        var found = !Validator.Validate(purchase, Email(PurchaseText)).Issues
+            .Contains(new ValidationIssue(ValidationCodes.EvidenceNotFound, "Merchant", IssueSeverity.Error));
+
+        found.Should().Be(evidence == "From: TiendaMax");
+    }
+
+    [Fact]
+    public void A_label_never_makes_fabricated_evidence_valid()
+    {
+        var purchase = ValidPurchase() with { Merchant = new("OtraTienda", "From: OtraTienda <ventas@otra.example>") };
+
+        Validator.Validate(purchase, Email(PurchaseText)).Issues
+            .Should().Contain(new ValidationIssue(ValidationCodes.EvidenceNotFound, "Merchant", IssueSeverity.Error));
+    }
+
+    [Fact]
     public void Evidence_spanning_sender_and_body_is_not_found()
     {
         var purchase = ValidPurchase() with { Merchant = new("TiendaMax", "pedidos@tiendamax.example Hola Laura") };

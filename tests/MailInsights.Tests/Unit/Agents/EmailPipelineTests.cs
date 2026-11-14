@@ -313,6 +313,24 @@ public sealed class EmailPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task Institution_copied_from_the_sender_line_with_its_label_is_accepted()
+    {
+        // Real Claude run: msg-040 names "Banco Andino" only in the sender, and the model copied the labeled line.
+        var statement = new StatementData(
+            new("Banco Andino", "From: Banco Andino <notificaciones@bancoandino.example>"),
+            new("statement", "Tu extracto de la tarjeta de crédito"),
+            new("2026-09", "Periodo facturado: 01/09/2026 - 30/09/2026"),
+            new(1_702_300m, "Saldo total: $1.702.300"));
+        _extractor.ReturnsJson(statement);
+
+        var result = await Run(await Load("msg-040"));
+
+        result.Category.Should().Be(EmailCategory.Financial);
+        result.Validation!.IsValid.Should().BeTrue();
+        result.NeedsReview.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Run_reads_at_most_MaxEmailsPerRun_newest_emails()
     {
         var folder = Directory.CreateTempSubdirectory("mi-pipeline-").FullName;

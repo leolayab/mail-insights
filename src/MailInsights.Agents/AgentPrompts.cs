@@ -44,8 +44,8 @@ public static class AgentPrompts
     private static string Envelope(CleanEmail email)
     {
         var content = new StringBuilder();
-        content.Append("From: ").AppendLine(UntrustedContent.Sanitize(email.From.ToString()));
-        content.Append("Subject: ").AppendLine(email.Subject);
+        content.AppendLine(EmailHeaderLines.From(email));
+        content.AppendLine(EmailHeaderLines.Subject(email));
         content.AppendLine();
         content.Append(email.Text);
         if (email.WasTruncated)
