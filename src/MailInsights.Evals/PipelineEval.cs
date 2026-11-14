@@ -17,14 +17,24 @@ namespace MailInsights.Evals;
 /// </summary>
 public static class PipelineEval
 {
+    public static Task<int> RunAsync(
+        IConfiguration configuration,
+        IMailSource source,
+        RulesConfig rules,
+        TextWriter output,
+        CancellationToken ct) =>
+        RunAsync(configuration, source, rules, output, PipelineReport.Summary, ct);
+
     public static async Task<int> RunAsync(
         IConfiguration configuration,
         IMailSource source,
         RulesConfig rules,
         TextWriter output,
+        PipelineReport report,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(report);
 
         var llm = new LlmOptions();
         IReadOnlyList<string> missing;
@@ -76,16 +86,100 @@ public static class PipelineEval
         await output.WriteLineAsync(
             $"Provider: {llm.Provider} (classifier {llm.ClassifierDeployment}, extractor {llm.ExtractorDeployment})")
             .ConfigureAwait(false);
-        return await RunAsync(pipeline, output, ct).ConfigureAwait(false);
+        return await RunAsync(pipeline, output, report, ct).ConfigureAwait(false);
     }
 
-    public static async Task<int> RunAsync(EmailPipeline pipeline, TextWriter output, CancellationToken ct)
+    public static Task<int> RunAsync(EmailPipeline pipeline, TextWriter output, CancellationToken ct) =>
+        RunAsync(pipeline, output, PipelineReport.Summary, ct);
+
+    public static async Task<int> RunAsync(EmailPipeline pipeline, TextWriter output, PipelineReport report, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(pipeline);
+        ArgumentNullException.ThrowIfNull(report);
         var results = await pipeline.RunAsync(since: null, ct).ConfigureAwait(false);
         await output.WriteAsync(Format(Summarize(results))).ConfigureAwait(false);
+        if (report.Details)
+        {
+            await output.WriteAsync(Environment.NewLine + FormatDetails(results, report.Labels)).ConfigureAwait(false);
+        }
+
         return 0;
     }
+
+    /// <summary>
+    /// One line per email: id, expected vs actual category, source, confidence, review reasons and failing fields
+    /// as "Field:Code". Never prints evidence, values or email content, so the output is safe to share.
+    /// </summary>
+    public static string FormatDetails(IReadOnlyList<PipelineResult> results, IReadOnlyDictionary<string, EmailCategory>? labels)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+        labels ??= new Dictionary<string, EmailCategory>();
+        var c = CultureInfo.InvariantCulture;
+        var w = new StringWriter(c);
+
+        w.WriteLine("Per email (expected vs actual, source, confidence, review reasons, field issues):");
+        var labeled = 0;
+        var mismatches = 0;
+        foreach (var r in results.OrderBy(r => r.EmailId, StringComparer.Ordinal))
+        {
+            string verdict;
+            if (labels.TryGetValue(r.EmailId, out var expected))
+            {
+                labeled++;
+                if (expected == r.Category)
+                {
+                    verdict = "ok      ";
+                }
+                else
+                {
+                    mismatches++;
+                    verdict = $"MISMATCH (expected {expected})";
+                }
+            }
+            else
+            {
+                verdict = "unlabeled";
+            }
+
+            var line = $"  {r.EmailId,-10} {r.Category,-11} {verdict} {r.Source,-5} {r.Confidence.ToString("0.00", c)}";
+            if (r.ReviewReasons.Count > 0)
+            {
+                line += "  review=[" + string.Join(", ", r.ReviewReasons) + "]";
+            }
+
+            var issues = FieldIssues(r).ToList();
+            if (issues.Count > 0)
+            {
+                line += "  issues=[" + string.Join(", ", issues) + "]";
+            }
+
+            w.WriteLine(line);
+        }
+
+        w.WriteLine();
+        w.WriteLine($"Category mismatches: {mismatches} of {labeled} labeled");
+
+        var fieldCounts = results.SelectMany(FieldIssues)
+            .GroupBy(i => i, StringComparer.Ordinal)
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key, StringComparer.Ordinal)
+            .ToList();
+        if (fieldCounts.Count > 0)
+        {
+            w.WriteLine();
+            w.WriteLine("Field issues (all emails):");
+            foreach (var g in fieldCounts)
+            {
+                w.WriteLine($"  {g.Key,-40} {g.Count(),4}");
+            }
+        }
+
+        return w.ToString();
+    }
+
+    private static IEnumerable<string> FieldIssues(PipelineResult r) =>
+        r.Validation?.Issues.Select(i => i.Severity == IssueSeverity.Warning ? $"{i.Field}:{i.Code}(warning)" : $"{i.Field}:{i.Code}")
+        ?? [];
 
     public static PipelineSummary Summarize(IReadOnlyList<PipelineResult> results)
     {
@@ -146,3 +240,9 @@ public sealed record PipelineSummary(
     int NeedsReview,
     IReadOnlyDictionary<string, int> ReviewReasons,
     TokenUsage Tokens);
+
+/// <summary>What the pipeline mode prints: the summary always; per-email details when asked, with labels to compare.</summary>
+public sealed record PipelineReport(bool Details, IReadOnlyDictionary<string, EmailCategory>? Labels)
+{
+    public static PipelineReport Summary { get; } = new(false, null);
+}

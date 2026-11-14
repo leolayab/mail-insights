@@ -4,7 +4,7 @@ using MailInsights.Mcp;
 using Microsoft.Extensions.Configuration;
 
 // Usage: dotnet run --project src/MailInsights.Evals -- rules [--data <emails folder>] [--rules <rules.json>] [--labels <labels.json>] [--out <folder>]
-//        dotnet run --project src/MailInsights.Evals -- pipeline [--data <emails folder>] [--rules <rules.json>]
+//        dotnet run --project src/MailInsights.Evals -- pipeline [--details] [--data <emails folder>] [--rules <rules.json>] [--labels <labels.json>]
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>
 {
@@ -39,8 +39,16 @@ switch (mode)
             .AddEnvironmentVariables()
             .Build();
 
+        // --details: one line per email (ids, categories, reasons, field codes; never email text or evidence).
+        var report = PipelineReport.Summary;
+        if (args.Contains("--details"))
+        {
+            var labelsPath = Option(args, "--labels") ?? Path.Combine(root, "data", "labels.json");
+            report = new PipelineReport(true, await RulesEval.LoadLabelsAsync(labelsPath, cts.Token));
+        }
+
         var config = await RulesConfigLoader.LoadAsync(rules, cts.Token);
-        return await PipelineEval.RunAsync(configuration, new JsonFolderMailSource(data), config, Console.Out, cts.Token);
+        return await PipelineEval.RunAsync(configuration, new JsonFolderMailSource(data), config, Console.Out, report, cts.Token);
     }
 
     default:
@@ -48,6 +56,7 @@ switch (mode)
         Console.WriteLine("Modes:");
         Console.WriteLine("  rules     Deterministic rule classifier vs data/labels.json (coverage, precision, misclassified).");
         Console.WriteLine("  pipeline  Smoke run of the full pipeline with the real model (needs Llm__* settings; skips otherwise).");
+        Console.WriteLine("            --details adds one line per email: expected vs actual category, review reasons, field issues.");
         return string.IsNullOrEmpty(mode) ? 0 : 2;
 }
 

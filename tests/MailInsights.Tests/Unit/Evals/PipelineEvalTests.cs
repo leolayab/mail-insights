@@ -121,6 +121,74 @@ public class PipelineEvalTests
     }
 
     [Fact]
+    public void Details_show_one_line_per_email_with_mismatches_and_field_issues_but_no_evidence()
+    {
+        var validation = new ValidationResult(false,
+        [
+            new ValidationIssue(ValidationCodes.EvidenceNotFound, "Merchant", IssueSeverity.Error),
+            new ValidationIssue(ValidationCodes.TotalNotConfirmed, "Amount", IssueSeverity.Warning),
+        ]);
+        var extraction = new PurchaseData(new("TiendaMax", "SECRET-EVIDENCE-TEXT"), null, null, null, null);
+        PipelineResult[] results =
+        [
+            new("msg-008", EmailCategory.Purchases, PipelineSources.Rules, 0.93, [], extraction, validation, true,
+                [ReviewReasons.ValidationFailed(ValidationCodes.EvidenceNotFound)], null),
+            new("msg-004", EmailCategory.Purchases, PipelineSources.Llm, 0.62, [], null, null, true, [ReviewReasons.LowConfidence], null),
+            new("msg-999", EmailCategory.Other, PipelineSources.Llm, 0.9, [], null, null, false, [], null),
+        ];
+        var labels = new Dictionary<string, EmailCategory>
+        {
+            ["msg-008"] = EmailCategory.Purchases,
+            ["msg-004"] = EmailCategory.Other,
+        };
+
+        var text = PipelineEval.FormatDetails(results, labels);
+
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        lines.Should().Contain(l => l.Contains("msg-008") && l.Contains("ok") && l.Contains("Rules")
+            && l.Contains("Merchant:EvidenceNotFound") && l.Contains("Amount:TotalNotConfirmed(warning)"));
+        lines.Should().Contain(l => l.Contains("msg-004") && l.Contains("MISMATCH") && l.Contains("expected Other")
+            && l.Contains("LowConfidence"));
+        lines.Should().Contain(l => l.Contains("msg-999") && l.Contains("unlabeled"));
+        text.Should().Contain("Category mismatches: 1 of 2 labeled");
+        text.Should().Contain("Merchant:EvidenceNotFound").And.Contain("Field issues");
+        text.Should().NotContain("SECRET-EVIDENCE-TEXT").And.NotContain("TiendaMax");
+    }
+
+    [Fact]
+    public async Task Details_are_printed_only_when_requested()
+    {
+        var folder = Directory.CreateTempSubdirectory("mi-pipeline-details-").FullName;
+        try
+        {
+            TestEmails.Write(folder, "a", new DateTimeOffset(2026, 10, 1, 9, 0, 0, TimeSpan.Zero));
+            var other = new ClassificationResult(EmailCategory.Other, 0.9, "Hello.", false);
+            using var classifier = new FakeChatClient().ReturnsJson(other).ReturnsJson(other);
+            using var extractor = new FakeChatClient();
+            var llm = new LlmOptions { Endpoint = "https://x/", ClassifierDeployment = "a", ExtractorDeployment = "b" };
+            EmailPipeline Pipeline() => new(
+                new JsonFolderMailSource(folder),
+                new RuleClassifier(Rules),
+                new ClassifierAgent(classifier, llm),
+                new ExtractorAgent(extractor, llm),
+                new EvidenceValidator(FixedTimeProvider.Default),
+                new PipelineOptions());
+            var summaryOnly = new StringWriter();
+            var withDetails = new StringWriter();
+
+            await PipelineEval.RunAsync(Pipeline(), summaryOnly, PipelineReport.Summary, CancellationToken.None);
+            await PipelineEval.RunAsync(Pipeline(), withDetails, new PipelineReport(true, new Dictionary<string, EmailCategory> { ["a"] = EmailCategory.Other }), CancellationToken.None);
+
+            summaryOnly.ToString().Should().NotContain("Per email");
+            withDetails.ToString().Should().Contain("Per email").And.Contain("Category mismatches: 0 of 1 labeled");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Runs_the_pipeline_and_prints_the_summary()
     {
         var folder = Directory.CreateTempSubdirectory("mi-pipeline-eval-").FullName;

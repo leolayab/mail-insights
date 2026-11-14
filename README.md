@@ -47,6 +47,7 @@ dotnet test
 dotnet run --project src/MailInsights.Api   # GET /health -> "ok"
 dotnet run --project src/MailInsights.Evals -- rules   # rules report vs data/labels.json
 dotnet run --project src/MailInsights.Evals -- pipeline   # full pipeline smoke run (needs Llm settings)
+dotnet run --project src/MailInsights.Evals -- pipeline --details   # plus one line per email (no email text)
 ```
 
 Tests never call a real model: agents run against a `FakeChatClient` with canned JSON.
