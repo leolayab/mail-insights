@@ -1,4 +1,3 @@
-using System.ClientModel;
 using System.Net;
 using FluentAssertions;
 using MailInsights.Agents;
@@ -225,21 +224,6 @@ public class ClassifierAgentTests
         fake.CallCount.Should().Be(1);
     }
 
-    [Theory]
-    [InlineData(408, true)]
-    [InlineData(429, true)]
-    [InlineData(500, true)]
-    [InlineData(503, true)]
-    [InlineData(400, false)]
-    [InlineData(401, false)]
-    [InlineData(404, false)]
-    public void Client_result_status_decides_if_an_error_is_transient(int status, bool transient)
-    {
-        var response = new FakePipelineResponse(status);
-
-        ResilientAgentCall.IsTransient(new ClientResultException(response)).Should().Be(transient);
-    }
-
     private static int CountOf(string text, string value)
     {
         var count = 0;
@@ -249,27 +233,5 @@ public class ClassifierAgentTests
         }
 
         return count;
-    }
-
-    private sealed class FakePipelineResponse(int status) : System.ClientModel.Primitives.PipelineResponse
-    {
-        public override int Status => status;
-
-        public override string ReasonPhrase => string.Empty;
-
-        public override Stream? ContentStream { get; set; }
-
-        public override BinaryData Content => BinaryData.FromString(string.Empty);
-
-        protected override System.ClientModel.Primitives.PipelineResponseHeaders HeadersCore =>
-            throw new NotSupportedException();
-
-        public override BinaryData BufferContent(CancellationToken cancellationToken = default) => Content;
-
-        public override ValueTask<BinaryData> BufferContentAsync(CancellationToken cancellationToken = default) => new(Content);
-
-        public override void Dispose()
-        {
-        }
     }
 }

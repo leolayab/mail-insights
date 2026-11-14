@@ -33,10 +33,12 @@ services:
     # Values come from the shell or a local .env (see .env.example); empty means "not configured".
     # Llm__ApiKey is a secret: only ever set it in .env or the shell, never in this file.
     environment:
+      Llm__Provider: ${Llm__Provider:-AzureOpenAI}
       Llm__Endpoint: ${Llm__Endpoint:-}
       Llm__ClassifierDeployment: ${Llm__ClassifierDeployment:-}
       Llm__ExtractorDeployment: ${Llm__ExtractorDeployment:-}
-      Llm__MaxOutputTokens: ${Llm__MaxOutputTokens:-800}
+      Llm__MaxOutputTokens: ${Llm__MaxOutputTokens:-}
+      Llm__ReasoningEffort: ${Llm__ReasoningEffort:-Low}
       Llm__TimeoutSeconds: ${Llm__TimeoutSeconds:-30}
       Llm__ApiKey: ${Llm__ApiKey:-}
       Pipeline__MaxEmailsPerRun: ${Pipeline__MaxEmailsPerRun:-100}

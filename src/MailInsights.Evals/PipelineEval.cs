@@ -1,5 +1,6 @@
 using System.Globalization;
 using MailInsights.Agents;
+using MailInsights.Agents.Providers;
 using MailInsights.Core;
 using MailInsights.Core.Pipeline;
 using MailInsights.Core.Rules;
@@ -26,14 +27,24 @@ public static class PipelineEval
         ArgumentNullException.ThrowIfNull(configuration);
 
         var llm = new LlmOptions();
-        configuration.GetSection(LlmOptions.SectionName).Bind(llm);
-        var missing = llm.MissingSettings();
+        IReadOnlyList<string> missing;
+        try
+        {
+            configuration.GetSection(LlmOptions.SectionName).Bind(llm);
+            missing = llm.MissingSettings();
+        }
+        catch (InvalidOperationException ex)
+        {
+            await output.WriteLineAsync("Pipeline smoke run: invalid Llm settings. " + ex.Message).ConfigureAwait(false);
+            return 2;
+        }
+
         if (missing.Count > 0)
         {
             await output.WriteLineAsync(
-                "Pipeline smoke run skipped: missing " + string.Join(", ", missing) + ".\n" +
-                "Set Llm__Endpoint, Llm__ClassifierDeployment and Llm__ExtractorDeployment (environment variables or " +
-                "user secrets), plus Llm__ApiKey or an Azure login for DefaultAzureCredential. See .env.example.")
+                $"Pipeline smoke run skipped: missing {string.Join(", ", missing)} for provider {llm.Provider}.\n" +
+                "Set them as environment variables (Llm__Provider, Llm__Endpoint, Llm__ClassifierDeployment, " +
+                "Llm__ExtractorDeployment, Llm__ApiKey) or user secrets. See .env.example.")
                 .ConfigureAwait(false);
             return 0;
         }
@@ -52,21 +63,20 @@ public static class PipelineEval
         configuration.GetSection(PipelineOptions.SectionName).Bind(pipelineOptions);
 
         using var loggerFactory = LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning));
-        var (classifierClient, extractorClient) = ChatClientFactory.CreateAzureOpenAI(llm);
-        using (classifierClient)
-        using (extractorClient)
-        {
-            var pipeline = new EmailPipeline(
-                source,
-                new RuleClassifier(rules),
-                new ClassifierAgent(classifierClient, llm, loggerFactory),
-                new ExtractorAgent(extractorClient, llm, loggerFactory),
-                new EvidenceValidator(TimeProvider.System),
-                pipelineOptions,
-                loggerFactory.CreateLogger<EmailPipeline>());
+        using var clients = LlmProviders.For(llm).CreateClients(llm);
+        var pipeline = new EmailPipeline(
+            source,
+            new RuleClassifier(rules),
+            new ClassifierAgent(clients.Classifier, llm, loggerFactory),
+            new ExtractorAgent(clients.Extractor, llm, loggerFactory),
+            new EvidenceValidator(TimeProvider.System),
+            pipelineOptions,
+            loggerFactory.CreateLogger<EmailPipeline>());
 
-            return await RunAsync(pipeline, output, ct).ConfigureAwait(false);
-        }
+        await output.WriteLineAsync(
+            $"Provider: {llm.Provider} (classifier {llm.ClassifierDeployment}, extractor {llm.ExtractorDeployment})")
+            .ConfigureAwait(false);
+        return await RunAsync(pipeline, output, ct).ConfigureAwait(false);
     }
 
     public static async Task<int> RunAsync(EmailPipeline pipeline, TextWriter output, CancellationToken ct)

@@ -1,6 +1,5 @@
-using System.ClientModel;
-using System.Net;
 using System.Text.Json;
+using MailInsights.Agents.Providers;
 using MailInsights.Core.Pipeline;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
@@ -19,10 +18,12 @@ public sealed partial class ResilientAgentCall
     private readonly TimeSpan _timeout;
     private readonly TimeSpan _retryDelay;
     private readonly ILogger _logger;
+    private readonly ILlmProviderStrategy _provider;
 
     public ResilientAgentCall(LlmOptions options, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(options);
+        _provider = LlmProviders.For(options);
         _timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
         _retryDelay = TimeSpan.FromMilliseconds(options.RetryDelayMilliseconds);
         _logger = logger ?? NullLogger.Instance;
@@ -72,7 +73,7 @@ public sealed partial class ResilientAgentCall
             {
                 throw;
             }
-            catch (Exception ex) when (IsTransient(ex))
+            catch (Exception ex) when (IsTransient(ex, _provider))
             {
                 if (transientRetries-- > 0)
                 {
@@ -122,17 +123,20 @@ public sealed partial class ResilientAgentCall
         }
     }
 
-    /// <summary>Timeouts, network failures, 408, 429 and 5xx.</summary>
-    public static bool IsTransient(Exception ex) => ex switch
+    /// <summary>
+    /// Timeouts and network failures for any provider, plus what the provider strategy marks as transient
+    /// (408, 429, 5xx and SDK network errors).
+    /// </summary>
+    public static bool IsTransient(Exception ex, ILlmProviderStrategy provider)
     {
-        OperationCanceledException or TimeoutException or HttpRequestException { StatusCode: null } => true,
-        HttpRequestException { StatusCode: { } status } => IsTransientStatus((int)status),
-        ClientResultException { Status: var status } => status == 0 || IsTransientStatus(status),
-        _ => false,
-    };
-
-    private static bool IsTransientStatus(int status) =>
-        status is (int)HttpStatusCode.RequestTimeout or (int)HttpStatusCode.TooManyRequests or >= 500;
+        ArgumentNullException.ThrowIfNull(provider);
+        return ex switch
+        {
+            OperationCanceledException or TimeoutException or HttpRequestException { StatusCode: null } => true,
+            HttpRequestException { StatusCode: { } status } => LlmSettings.IsTransientStatus((int)status),
+            _ => provider.IsTransient(ex),
+        };
+    }
 
     private static TokenUsage? ToTokenUsage(UsageDetails? usage) => usage is null
         ? null

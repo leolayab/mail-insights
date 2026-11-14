@@ -53,16 +53,18 @@ Tests never call a real model: agents run against a `FakeChatClient` with canned
 
 ### Model settings (Phase 3)
 
-The agents use Azure OpenAI through the `IChatClient` abstraction. Settings live in the `Llm` section and come from environment variables or user secrets, never from committed files. See `.env.example`:
+The agents only depend on `IChatClient`. A provider strategy (`src/MailInsights.Agents/Providers`) owns everything provider-specific: required settings, client creation, sampling/thinking options and which errors are retried. Pick one with `Llm__Provider`; settings come from environment variables or user secrets, never from committed files. See `.env.example`.
 
-| Setting | Meaning |
-| --- | --- |
-| `Llm__Endpoint` | Azure OpenAI endpoint (https) |
-| `Llm__ClassifierDeployment` | Small model deployment for the classifier |
-| `Llm__ExtractorDeployment` | Medium model deployment for the extractor |
-| `Llm__MaxOutputTokens`, `Llm__TimeoutSeconds` | Per call limits (defaults 800 and 30) |
-| `Llm__ApiKey` | Optional; without it `DefaultAzureCredential` is used |
-| `Pipeline__MaxEmailsPerRun` | Emails per run (default 100, max 200) |
+| Setting | Azure OpenAI (`AzureOpenAI`, default) | Claude (`Anthropic`) |
+| --- | --- | --- |
+| `Llm__Endpoint` | Required, https | Optional custom base URL |
+| `Llm__ClassifierDeployment` | Small model deployment | Model id, e.g. `claude-haiku-5-5` |
+| `Llm__ExtractorDeployment` | Medium model deployment | Model id, e.g. `claude-sonnet-5-5` |
+| `Llm__ApiKey` | Optional; without it `DefaultAzureCredential` | Required (or `ANTHROPIC_API_KEY`) |
+| Sampling / thinking | `temperature` 0 | No temperature (rejected by current models); adaptive thinking at `Llm__ReasoningEffort` (default `Low`) |
+| `Llm__MaxOutputTokens` default | 800 | 2000 (thinking shares the budget) |
+
+Both: `Llm__TimeoutSeconds` (default 30) and `Pipeline__MaxEmailsPerRun` (default 100, max 200). SDK retries are disabled; the pipeline retries once on transient errors.
 
 Without these settings `pipeline` mode prints what is missing and exits 0.
 

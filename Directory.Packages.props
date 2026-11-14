@@ -6,6 +6,7 @@
     <PackageVersion Include="Microsoft.Agents.AI.OpenAI" Version="1.28.0" />
     <PackageVersion Include="Azure.AI.OpenAI" Version="2.1.0" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
+    <PackageVersion Include="Anthropic" Version="13.3.0" />
   </ItemGroup>
   <ItemGroup Label="Mcp">
     <PackageVersion Include="ModelContextProtocol" Version="2.4.0" />

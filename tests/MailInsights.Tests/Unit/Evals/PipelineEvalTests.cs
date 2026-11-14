@@ -33,6 +33,40 @@ public class PipelineEvalTests
     }
 
     [Fact]
+    public async Task Missing_claude_settings_name_the_provider_and_exit_0()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Llm:Provider"] = "Anthropic",
+                ["Llm:ApiKey"] = "test-key",
+            })
+            .Build();
+        var output = new StringWriter();
+
+        var exit = await PipelineEval.RunAsync(configuration, new JsonFolderMailSource(RepoPaths.EmailsFolder), Rules, output, CancellationToken.None);
+
+        exit.Should().Be(0);
+        output.ToString().Should().Contain("for provider Anthropic")
+            .And.Contain("Llm:ClassifierDeployment")
+            .And.NotContain("Llm:Endpoint");
+    }
+
+    [Fact]
+    public async Task Unknown_provider_exits_2()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Llm:Provider"] = "SomethingElse" })
+            .Build();
+        var output = new StringWriter();
+
+        var exit = await PipelineEval.RunAsync(configuration, new JsonFolderMailSource(RepoPaths.EmailsFolder), Rules, output, CancellationToken.None);
+
+        exit.Should().Be(2);
+        output.ToString().Should().Contain("invalid Llm settings");
+    }
+
+    [Fact]
     public async Task Invalid_llm_settings_exit_2()
     {
         var configuration = new ConfigurationBuilder()

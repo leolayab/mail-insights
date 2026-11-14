@@ -1,3 +1,4 @@
+using MailInsights.Agents.Providers;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
@@ -5,15 +6,19 @@ namespace MailInsights.Agents;
 
 internal static class AgentSetup
 {
-    /// <summary>Deterministic, single-turn, no tools: temperature 0 and bounded output.</summary>
-    public static ChatClientAgentOptions Options(string name, string instructions, LlmOptions llm) => new()
+    /// <summary>
+    /// Single-turn, no tools, bounded output; the provider strategy adds its sampling and thinking settings
+    /// (temperature 0 for Azure OpenAI, low-effort adaptive thinking and no temperature for Claude).
+    /// </summary>
+    public static ChatClientAgentOptions Options(string name, string instructions, LlmOptions llm)
     {
-        Name = name,
-        ChatOptions = new ChatOptions
+        var chatOptions = new ChatOptions
         {
             Instructions = instructions,
-            Temperature = 0f,
-            MaxOutputTokens = llm.MaxOutputTokens,
-        },
-    };
+            MaxOutputTokens = llm.EffectiveMaxOutputTokens,
+        };
+        LlmProviders.For(llm).ConfigureChatOptions(chatOptions, llm);
+
+        return new ChatClientAgentOptions { Name = name, ChatOptions = chatOptions };
+    }
 }
