@@ -1,0 +1,79 @@
+name: Pipeline smoke run
+
+# Runs the full EmailPipeline against Claude on the 60 dataset emails and prints the summary and
+# per-email details (ids, categories, review reasons, field codes; never email text or evidence).
+#
+# Starts only when someone with write access asks for it:
+#   - manually: Actions tab -> "Pipeline smoke run" -> Run workflow (once this file is on the default branch)
+#   - or by pushing a commit to a claude/* branch whose message contains "[smoke-run]"
+# Never on pull_request, so code from forks can't run with the key.
+#
+# Needs the repository secret ANTHROPIC_API_KEY (Settings -> Secrets and variables -> Actions).
+# Cost: about 1 cent per run with Claude Haiku 5.5.
+
+on:
+  workflow_dispatch:
+    inputs:
+      classifier_model:
+        description: Claude model for the classifier
+        default: claude-haiku-5-5
+        required: true
+      extractor_model:
+        description: Claude model for the extractor
+        default: claude-haiku-5-5
+        required: true
+  push:
+    branches:
+      - "claude/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[smoke-run]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      Llm__Provider: Anthropic
+      Llm__ClassifierDeployment: ${{ inputs.classifier_model || 'claude-haiku-5-5' }}
+      Llm__ExtractorDeployment: ${{ inputs.extractor_model || 'claude-haiku-5-5' }}
+      Llm__ApiKey: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - name: Check the API key secret
+        run: |
+          if [ -z "$Llm__ApiKey" ]; then
+            echo "::error::Repository secret ANTHROPIC_API_KEY is not set. Add it under Settings -> Secrets and variables -> Actions, then re-run this job."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build src/MailInsights.Evals --configuration Release
+
+      - name: Run the pipeline with Claude
+        run: |
+          set -o pipefail
+          dotnet run --no-build --configuration Release --project src/MailInsights.Evals -- pipeline --details | tee pipeline-output.txt
+
+      - name: Add the results to the run summary
+        if: always()
+        run: |
+          if [ -f pipeline-output.txt ]; then
+            {
+              echo "## Pipeline smoke run (Claude)"
+              echo '```'
+              cat pipeline-output.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

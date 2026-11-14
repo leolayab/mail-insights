@@ -69,6 +69,8 @@ Both: `Llm__TimeoutSeconds` (default 30) and `Pipeline__MaxEmailsPerRun` (defaul
 
 Without these settings `pipeline` mode prints what is missing and exits 0.
 
+To run the Claude smoke test without a local setup (for example from a phone), use the **Pipeline smoke run** GitHub Actions workflow. It needs the repository secret `ANTHROPIC_API_KEY` and starts only manually (Actions tab → Run workflow) or from a push to a `claude/*` branch whose commit message contains `[smoke-run]`. Results appear in the run summary.
+
 Rules (trusted senders and weighted keywords) live in `config/rules.json`.
 
 ## Run with Docker
