@@ -46,7 +46,30 @@ dotnet build
 dotnet test
 dotnet run --project src/MailInsights.Api   # GET /health -> "ok"
 dotnet run --project src/MailInsights.Evals -- rules   # rules report vs data/labels.json
+dotnet run --project src/MailInsights.Evals -- pipeline   # full pipeline smoke run (needs Llm settings)
+dotnet run --project src/MailInsights.Evals -- pipeline --details   # plus one line per email (no email text)
 ```
+
+Tests never call a real model: agents run against a `FakeChatClient` with canned JSON.
+
+### Model settings (Phase 3)
+
+The agents only depend on `IChatClient`. A provider strategy (`src/MailInsights.Agents/Providers`) owns everything provider-specific: required settings, client creation, sampling/thinking options and which errors are retried. Pick one with `Llm__Provider`; settings come from environment variables or user secrets, never from committed files. See `.env.example`.
+
+| Setting | Azure OpenAI (`AzureOpenAI`, default) | Claude (`Anthropic`) |
+| --- | --- | --- |
+| `Llm__Endpoint` | Required, https | Optional custom base URL |
+| `Llm__ClassifierDeployment` | Small model deployment | Model id, e.g. `claude-haiku-5-5` |
+| `Llm__ExtractorDeployment` | Medium model deployment | Model id, e.g. `claude-sonnet-5-5` |
+| `Llm__ApiKey` | Optional; without it `DefaultAzureCredential` | Required (or `ANTHROPIC_API_KEY`) |
+| Sampling / thinking | `temperature` 0 | No temperature (rejected by current models); adaptive thinking at `Llm__ReasoningEffort` (default `Low`) |
+| `Llm__MaxOutputTokens` default | 800 | 2000 (thinking shares the budget) |
+
+Both: `Llm__TimeoutSeconds` (default 30) and `Pipeline__MaxEmailsPerRun` (default 100, max 200). SDK retries are disabled; the pipeline retries once on transient errors.
+
+Without these settings `pipeline` mode prints what is missing and exits 0.
+
+To run the Claude smoke test without a local setup (for example from a phone), use the **Pipeline smoke run** GitHub Actions workflow. It needs the repository secret `ANTHROPIC_API_KEY` and starts only manually (Actions tab → Run workflow) or from a push to a `claude/*` branch whose commit message contains `[smoke-run]`. Results appear in the run summary.
 
 Rules (trusted senders and weighted keywords) live in `config/rules.json`.
 
@@ -111,7 +134,7 @@ The API container has no Docker `HEALTHCHECK` yet (the .NET runtime images do no
 - [x] **Phase 0**: Scaffold
 - [x] **Phase 1**: Dataset + MCP server
 - [x] **Phase 2**: Cleaning + deterministic rules
-- [ ] **Phase 3**: Classifier and extractor agents
+- [x] **Phase 3**: Classifier and extractor agents with evidence verification
 - [ ] **Phase 4**: Evals
 - [ ] **Phase 5**: API + dashboard
 - [ ] **Phase 6**: Observability + real mailbox

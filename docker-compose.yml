@@ -1,5 +1,7 @@
 # docker compose up -d api                       Api on http://localhost:8080 (GET /health -> "ok")
 # docker compose run --rm evals                  Rules report; writes evals/rules-*.json
+# docker compose run --rm evals pipeline         Pipeline smoke run with the real model (Llm__* from .env; skips if unset)
+# docker compose run --rm evals pipeline --details   Same, plus one line per email (categories, reasons, field issues)
 # docker compose run --rm -T mcp                 MCP mail server over stdio (for MCP clients)
 #
 # evals writes to ./evals as UID/GID 1000 by default. On Linux, if your user has another id:
@@ -29,6 +31,19 @@ services:
       - ./data:/repo/data:ro
       - ./config:/repo/config:ro
       - ./evals:/repo/evals
+    # Values come from the shell or a local .env (see .env.example); empty means "not configured".
+    # Llm__ApiKey and ANTHROPIC_API_KEY are secrets: only ever set them in .env or the shell, never in this file.
+    environment:
+      Llm__Provider: ${Llm__Provider:-AzureOpenAI}
+      Llm__Endpoint: ${Llm__Endpoint:-}
+      Llm__ClassifierDeployment: ${Llm__ClassifierDeployment:-}
+      Llm__ExtractorDeployment: ${Llm__ExtractorDeployment:-}
+      Llm__MaxOutputTokens: ${Llm__MaxOutputTokens:-}
+      Llm__ReasoningEffort: ${Llm__ReasoningEffort:-Low}
+      Llm__TimeoutSeconds: ${Llm__TimeoutSeconds:-30}
+      Llm__ApiKey: ${Llm__ApiKey:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      Pipeline__MaxEmailsPerRun: ${Pipeline__MaxEmailsPerRun:-100}
     command: ["rules"]
 
   mcp:

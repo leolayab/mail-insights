@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <UserSecretsId>mail-insights-evals</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

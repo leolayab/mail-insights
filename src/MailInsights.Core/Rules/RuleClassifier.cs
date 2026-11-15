@@ -1,7 +1,7 @@
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 using MailInsights.Core.Cleaning;
+using MailInsights.Core.Text;
 
 namespace MailInsights.Core.Rules;
 
@@ -128,6 +128,13 @@ public sealed class RuleClassifier
         }
     }
 
+    /// <summary>The trusted sender for this address's domain (or a parent domain), or null when it is not trusted.</summary>
+    public TrustedSender? TrustedSenderOf(EmailAddress from)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        return FindTrustedSender(DomainOf(from.Address))?.Sender;
+    }
+
     private (string Domain, TrustedSender Sender)? FindTrustedSender(string domain)
     {
         // Exact domain or a subdomain of it (mail.bank.example), never a look-alike (bank.example.evil).
@@ -158,41 +165,7 @@ public sealed class RuleClassifier
         new(@"(?<![\p{L}\p{N}])" + Regex.Escape(normalizedTerm).Replace(@"\ ", @"\s+") + @"(?![\p{L}\p{N}])",
             RegexOptions.CultureInvariant);
 
-    /// <summary>Lowercase, no accents, single spaces: "Confirmación  DE" -> "confirmacion de".</summary>
-    internal static string Normalize(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return string.Empty;
-        }
-
-        var decomposed = text.Normalize(NormalizationForm.FormD);
-        var sb = new StringBuilder(decomposed.Length);
-        var pendingSpace = false;
-        foreach (var ch in decomposed)
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark)
-            {
-                continue;
-            }
-
-            if (char.IsWhiteSpace(ch))
-            {
-                pendingSpace = sb.Length > 0;
-                continue;
-            }
-
-            if (pendingSpace)
-            {
-                sb.Append(' ');
-                pendingSpace = false;
-            }
-
-            sb.Append(char.ToLowerInvariant(ch));
-        }
-
-        return sb.ToString();
-    }
+    internal static string Normalize(string? text) => TextNormalizer.Normalize(text);
 
     private static void Add(Dictionary<EmailCategory, double> scores, EmailCategory category, double weight) =>
         scores[category] = scores.GetValueOrDefault(category) + weight;
