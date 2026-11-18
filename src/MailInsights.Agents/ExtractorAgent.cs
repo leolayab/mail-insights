@@ -20,13 +20,13 @@ public sealed class ExtractorAgent
     private readonly ChatClientAgent _statement;
     private readonly ResilientAgentCall _call;
 
-    public ExtractorAgent(IChatClient chatClient, LlmOptions options, ILoggerFactory? loggerFactory = null)
+    public ExtractorAgent(IChatClient chatClient, LlmOptions options, ILoggerFactory? loggerFactory = null, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(chatClient);
         ArgumentNullException.ThrowIfNull(options);
         _purchase = new ChatClientAgent(chatClient, AgentSetup.Options(PurchaseName, AgentInstructions.PurchaseExtractor, options), loggerFactory);
         _statement = new ChatClientAgent(chatClient, AgentSetup.Options(StatementName, AgentInstructions.StatementExtractor, options), loggerFactory);
-        _call = new ResilientAgentCall(options, loggerFactory?.CreateLogger<ExtractorAgent>());
+        _call = new ResilientAgentCall(options, loggerFactory?.CreateLogger<ExtractorAgent>(), timeProvider);
     }
 
     public Task<AgentOutcome<PurchaseData>> ExtractPurchaseAsync(CleanEmail email, CancellationToken ct)

@@ -8,6 +8,8 @@ namespace MailInsights.Core.Pipeline;
 /// </summary>
 /// <param name="Source"><see cref="PipelineSources.Rules"/> or <see cref="PipelineSources.Llm"/>.</param>
 /// <param name="Extraction"><see cref="Extraction.PurchaseData"/>, <see cref="Extraction.StatementData"/> or null.</param>
+/// <param name="ClassifierReason">The classifier agent's one-sentence reason; null when the rules decided.</param>
+/// <param name="AgentCalls">Every agent call made for this email, in order; empty when no model was used.</param>
 public sealed record PipelineResult(
     string EmailId,
     EmailCategory Category,
@@ -18,7 +20,9 @@ public sealed record PipelineResult(
     ValidationResult? Validation,
     bool NeedsReview,
     IReadOnlyList<string> ReviewReasons,
-    TokenUsage? Tokens);
+    TokenUsage? Tokens,
+    string? ClassifierReason = null,
+    IReadOnlyList<AgentCall>? AgentCalls = null);
 
 public static class PipelineSources
 {

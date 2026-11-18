@@ -23,6 +23,7 @@ internal sealed class FakeChatClient : IChatClient
 
     private readonly Queue<Func<FakeChatCall, CancellationToken, Task<ChatResponse>>> _responses = new();
     private readonly List<FakeChatCall> _calls = [];
+    private Action<FakeChatCall>? _onCall;
 
     public IReadOnlyList<FakeChatCall> Calls => _calls;
 
@@ -47,6 +48,13 @@ internal sealed class FakeChatClient : IChatClient
     public FakeChatClient ReturnsJson(object value, int inputTokens = 100, int outputTokens = 20) =>
         Returns(JsonSerializer.Serialize(value, Json), inputTokens, outputTokens);
 
+    /// <summary>Runs <paramref name="onCall"/> on every call before answering (for example to advance a clock).</summary>
+    public FakeChatClient OnEachCall(Action<FakeChatCall> onCall)
+    {
+        _onCall = onCall;
+        return this;
+    }
+
     public FakeChatClient Throws(Exception exception)
     {
         _responses.Enqueue((_, _) => Task.FromException<ChatResponse>(exception));
@@ -68,6 +76,7 @@ internal sealed class FakeChatClient : IChatClient
     {
         var call = new FakeChatCall(messages.ToList(), options);
         _calls.Add(call);
+        _onCall?.Invoke(call);
         if (!_responses.TryDequeue(out var respond))
         {
             throw new InvalidOperationException($"FakeChatClient: unexpected call #{_calls.Count} (no canned response left).");
