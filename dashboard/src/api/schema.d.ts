@@ -887,6 +887,9 @@ export interface components {
             estimatedCost: null | number;
             costCurrency: string;
             errorMessage: null | string;
+            traceId: null | string;
+            triggerSource: null | components["schemas"]["TriggerSource"];
+            triggeredBy: null | string;
         };
         /** @enum {unknown} */
         RunKind: "NewEmails" | "ReprocessReview";
@@ -943,6 +946,8 @@ export interface components {
             categories: components["schemas"]["CategoryCount"][];
             totals: components["schemas"]["CurrencyTotal"][];
         };
+        /** @enum {unknown} */
+        TriggerSource: "Dashboard" | "Api" | null;
     };
     responses: never;
     parameters: never;

@@ -26,7 +26,10 @@ public sealed record RunDto(
     long OutputTokens,
     decimal? EstimatedCost,
     string CostCurrency,
-    string? ErrorMessage);
+    string? ErrorMessage,
+    string? TraceId,
+    TriggerSource? TriggerSource,
+    string? TriggeredBy);
 
 public sealed record RunAccepted(Guid Id);
 
@@ -51,9 +54,13 @@ public static class RunEndpoints
         return app;
     }
 
-    private static async Task<Results<Accepted<RunAccepted>, Conflict<RunConflict>>> StartAsync(RunCoordinator coordinator, CancellationToken ct)
+    private static async Task<Results<Accepted<RunAccepted>, Conflict<RunConflict>>> StartAsync(
+        RunCoordinator coordinator,
+        RunIdentity identity,
+        HttpRequest http,
+        CancellationToken ct)
     {
-        var request = await coordinator.RequestAsync(ct).ConfigureAwait(false);
+        var request = await coordinator.RequestAsync(RunKind.NewEmails, TriggerOf(identity, http), ct).ConfigureAwait(false);
         return request.Started
             ? TypedResults.Accepted($"/api/runs/{request.RunId}", new RunAccepted(request.RunId))
             : TypedResults.Conflict(new RunConflict(request.RunId, "A run is already queued or running."));
@@ -62,6 +69,8 @@ public static class RunEndpoints
     private static async Task<Results<Accepted<RunAccepted>, Conflict<RunConflict>, ProblemHttpResult>> ReprocessReviewAsync(
         RunCoordinator coordinator,
         AgentClients clients,
+        RunIdentity identity,
+        HttpRequest http,
         CancellationToken ct)
     {
         if (clients.ConfigurationError is { } error)
@@ -77,7 +86,7 @@ public static class RunEndpoints
                 title: "No model configured");
         }
 
-        var request = await coordinator.RequestAsync(RunKind.ReprocessReview, ct).ConfigureAwait(false);
+        var request = await coordinator.RequestAsync(RunKind.ReprocessReview, TriggerOf(identity, http), ct).ConfigureAwait(false);
         return request.Started
             ? TypedResults.Accepted($"/api/runs/{request.RunId}", new RunAccepted(request.RunId))
             : TypedResults.Conflict(new RunConflict(request.RunId, "A run is already queued or running."));
@@ -125,8 +134,14 @@ public static class RunEndpoints
             r.OutputTokens,
             r.EstimatedCost,
             costCurrency,
-            r.ErrorMessage);
+            r.ErrorMessage,
+            r.TraceId,
+            r.TriggerSource,
+            r.TriggeredBy);
     }
+
+    /// <summary>Dashboard when the client header says so, Api otherwise; TriggeredBy never comes from the request.</summary>
+    private static RunTrigger TriggerOf(RunIdentity identity, HttpRequest http) => identity.For(http.Headers[ClientHeader.Name]);
 
     private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 }

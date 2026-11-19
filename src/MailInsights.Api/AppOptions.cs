@@ -10,6 +10,12 @@ public sealed class AppOptions
 
     /// <summary>Folder with rules.json and the optional pricing.json; relative paths resolve from the content root.</summary>
     public string ConfigFolder { get; set; } = "../../config";
+
+    /// <summary>
+    /// Pseudonymous id recorded as a run's TriggeredBy while there is no authentication. Never an email address:
+    /// a value with "@" is replaced by "local-user" (with a startup warning).
+    /// </summary>
+    public string LocalUserName { get; set; } = Runs.RunIdentity.DefaultUser;
 }
 
 /// <summary>Settings the dashboard needs. TimeZone is the IANA zone for date filters and presets (Today, This month...).</summary>

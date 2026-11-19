@@ -1,4 +1,5 @@
 using MailInsights.Agents;
+using MailInsights.Api.Telemetry;
 using MailInsights.Core;
 using MailInsights.Core.Rules;
 using MailInsights.Core.Validation;
@@ -12,15 +13,16 @@ public sealed class PipelineFactory(
     RulesConfig rules,
     IOptions<PipelineOptions> pipelineOptions,
     ILoggerFactory loggerFactory,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    AgentTelemetrySettings telemetry)
 {
     public PipelineOptions Options => pipelineOptions.Value;
 
     public EmailPipeline Create(IMailSource source) => new(
         source,
         new RuleClassifier(rules),
-        new ClassifierAgent(clients.Classifier, clients.Options, loggerFactory, timeProvider),
-        new ExtractorAgent(clients.Extractor, clients.Options, loggerFactory, timeProvider),
+        new ClassifierAgent(clients.Classifier, clients.Options, loggerFactory, timeProvider, telemetry.EnableSensitiveData),
+        new ExtractorAgent(clients.Extractor, clients.Options, loggerFactory, timeProvider, telemetry.EnableSensitiveData),
         new EvidenceValidator(timeProvider),
         pipelineOptions.Value,
         loggerFactory.CreateLogger<EmailPipeline>());

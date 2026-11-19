@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using MailInsights.Agents;
+using MailInsights.Agents.Telemetry;
 using MailInsights.Api.Pipeline;
 using MailInsights.Core;
 using MailInsights.Core.Pipeline;
@@ -31,7 +32,10 @@ public sealed partial class RunExecutor(
 {
     public const string CancelledMessage = "Cancelled";
 
-    public async Task ExecuteAsync(Guid runId, CancellationToken ct)
+    public Task ExecuteAsync(Guid runId, CancellationToken ct) => ExecuteAsync(runId, default, ct);
+
+    /// <param name="requestedBy">Trace context of the request that queued the run; pipeline.run links to it.</param>
+    public async Task ExecuteAsync(Guid runId, ActivityContext requestedBy, CancellationToken ct)
     {
         var run = await db.Runs.SingleOrDefaultAsync(r => r.Id == runId, ct).ConfigureAwait(false);
         if (run is not { Status: RunStatus.Queued })
@@ -39,6 +43,33 @@ public sealed partial class RunExecutor(
             return;
         }
 
+        // A run is its own trace (the request that queued it has already returned), linked to that request.
+        var previous = Activity.Current;
+        Activity.Current = null;
+        using var span = PipelineTelemetry.Source.StartActivity(
+            PipelineTelemetry.Spans.Run,
+            ActivityKind.Internal,
+            parentContext: default,
+            links: requestedBy == default ? null : [new ActivityLink(requestedBy)]);
+        try
+        {
+            var triggeredBy = run.TriggeredBy ?? RunIdentity.DefaultUser;
+            using var context = TelemetryContext.BeginRun(new RunTelemetry(run.Id.ToString(), triggeredBy));
+            span?.SetTag(PipelineTelemetry.Tags.RunId, run.Id.ToString());
+            span?.SetTag(PipelineTelemetry.Tags.RunKind, run.Kind.ToString());
+            span?.SetTag(PipelineTelemetry.Tags.TriggerSource, (run.TriggerSource ?? TriggerSource.Api).ToString());
+            span?.SetTag(PipelineTelemetry.Tags.TriggeredBy, triggeredBy);
+            run.TraceId = span?.TraceId.ToHexString();
+            await RunTracedAsync(run, span, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            Activity.Current = previous;
+        }
+    }
+
+    private async Task RunTracedAsync(PipelineRun run, Activity? span, CancellationToken ct)
+    {
         var stopwatch = Stopwatch.StartNew();
         run.Status = RunStatus.Running;
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -67,6 +98,7 @@ public sealed partial class RunExecutor(
             run.ErrorMessage = CancelledMessage;
             run.ProcessedTo = null;
             run.ProcessedToEmailId = null;
+            PipelineTelemetry.RecordFailure(span, CancelledMessage);
         }
 #pragma warning disable CA1031 // Any failure must mark the run Failed so the watermark does not advance.
         catch (Exception ex)
@@ -76,12 +108,20 @@ public sealed partial class RunExecutor(
             run.ErrorMessage = SafeError(ex);
             run.ProcessedTo = null;
             run.ProcessedToEmailId = null;
+            PipelineTelemetry.RecordFailure(span, ex);
         }
 
         run.FinishedAt = time.GetUtcNow().UtcDateTime;
 
         // The host may be stopping: the final status must still be written.
         await db.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+        span?.SetTag(PipelineTelemetry.Tags.EmailsRead, run.EmailsRead);
+        span?.SetTag(PipelineTelemetry.Tags.EmailsProcessed, run.EmailsProcessed);
+        span?.SetTag(PipelineTelemetry.Tags.Status, run.Status.ToString());
+        PipelineTelemetry.RunDuration.Record(
+            stopwatch.Elapsed.TotalSeconds,
+            new KeyValuePair<string, object?>(PipelineTelemetry.Tags.Status, run.Status.ToString()),
+            new KeyValuePair<string, object?>(PipelineTelemetry.Tags.RunKind, run.Kind.ToString()));
         LogSummary(
             run.Id,
             run.Status,
@@ -157,14 +197,14 @@ public sealed partial class RunExecutor(
         var cost = 0m;
         var costKnown = true;
         MailCursor? last = null;
-        await foreach (var result in pipeline.ProcessStreamAsync(messages, ct).ConfigureAwait(false))
+        async Task SaveAsync(PipelineResult result, CancellationToken token)
         {
             var message = byId[result.EmailId];
             SaveOutcome outcome;
             using (var scope = scopes.CreateScope())
             {
                 var writer = new EmailResultWriter(scope.ServiceProvider.GetRequiredService<AppDbContext>());
-                outcome = await writer.SaveAsync(message, result, context, ct).ConfigureAwait(false);
+                outcome = await writer.SaveAsync(message, result, context, token).ConfigureAwait(false);
             }
 
             run.EmailsProcessed++;
@@ -191,14 +231,32 @@ public sealed partial class RunExecutor(
                 var callCost = pricing.Value.CostOf(clients.AgentModels.GetValueOrDefault(call.Agent), input, output);
                 costKnown &= callCost is not null || (input == 0 && output == 0);
                 cost += callCost ?? 0m;
+                RecordCallMetrics(call, input, output, callCost);
             }
 
             run.EstimatedCost = costKnown ? cost : null;
             last = new MailCursor(message.ReceivedAt, message.Id);
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            await db.SaveChangesAsync(token).ConfigureAwait(false);
+        }
+
+        // Each email is saved inside its email.process span (as email.save), one transaction per email.
+        await foreach (var _ in pipeline.ProcessStreamAsync(messages, ct, SaveAsync).ConfigureAwait(false))
+        {
         }
 
         return last;
+    }
+
+    private static void RecordCallMetrics(AgentCall call, long input, long output, decimal? cost)
+    {
+        var agent = new KeyValuePair<string, object?>(PipelineTelemetry.Tags.Agent, PipelineTelemetry.AgentGroup(call.Agent));
+        var reason = new KeyValuePair<string, object?>(PipelineTelemetry.Tags.InvocationReasonMetric, call.InvocationReason ?? "unknown");
+        PipelineTelemetry.LlmTokens.Add(input, agent, new(PipelineTelemetry.Tags.Direction, "input"), reason);
+        PipelineTelemetry.LlmTokens.Add(output, agent, new(PipelineTelemetry.Tags.Direction, "output"), reason);
+        if (cost is { } value)
+        {
+            PipelineTelemetry.LlmCost.Add((double)value, agent);
+        }
     }
 
     /// <summary>

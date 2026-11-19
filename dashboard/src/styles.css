@@ -157,6 +157,9 @@ select, input {
 .nowrap { white-space: nowrap; }
 .subject { min-width: 180px; max-width: 360px; overflow-wrap: anywhere; }
 .primary-text { display: block; overflow-wrap: anywhere; }
+.hint { margin: 0 0 12px; color: var(--text-secondary); font-size: 0.8125rem; }
+.trace-id { display: inline-flex; align-items: center; gap: 8px; }
+.trace-id code { font-size: 0.75rem; }
 .secondary-text { display: block; color: var(--text-secondary); font-size: 0.75rem; overflow-wrap: anywhere; }
 
 .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; border: 1px solid var(--border); white-space: nowrap; }

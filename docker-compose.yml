@@ -1,4 +1,6 @@
 # docker compose up -d --build                   Dashboard on http://localhost:8081, API on http://localhost:8080 (localhost only)
+#                                                Aspire dashboard (traces, metrics, logs) on http://localhost:18888
+# docker compose logs aspire-dashboard           Login token for the Aspire dashboard (look for "login?t=")
 # docker compose down                            Stop. Keeps the data volume; NEVER add -v unless you want to delete the database.
 # docker compose run --rm evals                  Rules report; writes evals/rules-*.json
 # docker compose run --rm evals pipeline         Pipeline smoke run with the real model (Llm__* from .env; skips if unset)
@@ -29,6 +31,12 @@ services:
       Runs__InitialSince: ${Runs__InitialSince:-}
       Pipeline__MaxEmailsPerRun: ${Pipeline__MaxEmailsPerRun:-100}
       Dashboard__Origin: ${Dashboard__Origin:-http://localhost:8081}
+      # Pseudonymous id recorded as "Triggered by" (no authentication yet); never an email address.
+      App__LocalUserName: ${App__LocalUserName:-local-user}
+      # OpenTelemetry: traces, metrics and logs go to the Aspire dashboard over OTLP (gRPC) on the compose network.
+      # Remove the endpoint to turn export off. Telemetry never contains email content.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
+      OTEL_SERVICE_NAME: mailinsights-api
       # Model settings from .env; empty means rules-only runs (undecided emails go to review).
       # Llm__ApiKey and ANTHROPIC_API_KEY are secrets: only ever set them in .env or the shell, never in this file.
       Llm__Provider: ${Llm__Provider:-AzureOpenAI}
@@ -44,6 +52,9 @@ services:
       - mailinsights-data:/data
       - ./data/emails:/mail/emails:ro
       - ./config:/config:ro
+    # Start order only: the exporter retries, so the API works even if the Aspire dashboard is down.
+    depends_on:
+      - aspire-dashboard
     # No Docker health check (needs confirmation, see CLAUDE.md); restart only if the process exits.
     restart: unless-stopped
 
@@ -56,6 +67,17 @@ services:
       - "127.0.0.1:8081:8080"
     depends_on:
       - api
+    restart: unless-stopped
+
+  # Telemetry viewer. In-memory only: everything is lost when the container stops.
+  # UI on localhost only; the OTLP receiver (18889) is reachable only from the compose network.
+  # Browser login stays on: the token is printed in `docker compose logs aspire-dashboard`.
+  aspire-dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.6.5
+    ports:
+      - "127.0.0.1:18888:18888"
+    expose:
+      - "18889"
     restart: unless-stopped
 
   evals:

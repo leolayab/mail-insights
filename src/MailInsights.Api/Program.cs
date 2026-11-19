@@ -6,6 +6,7 @@ using MailInsights.Api.Pipeline;
 using MailInsights.Api.Review;
 using MailInsights.Api.Runs;
 using MailInsights.Api.Stats;
+using MailInsights.Api.Telemetry;
 using MailInsights.Core.Rules;
 using MailInsights.Data;
 using Microsoft.Extensions.Options;
@@ -20,6 +21,9 @@ builder.Configuration.AddJsonFile(Path.Combine(configFolder, "pricing.json"), op
 builder.Configuration.AddEnvironmentVariables();
 
 builder.Services.Configure<AppOptions>(builder.Configuration.GetSection(AppOptions.SectionName));
+
+// Traces, metrics and logs (OTLP export only when OTEL_EXPORTER_OTLP_ENDPOINT is set).
+builder.AddMailInsightsTelemetry();
 builder.Services.Configure<RunsOptions>(builder.Configuration.GetSection(RunsOptions.SectionName));
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection(MailOptions.SectionName));
 builder.Services.Configure<DashboardOptions>(builder.Configuration.GetSection(DashboardOptions.SectionName));
@@ -44,6 +48,7 @@ builder.Services.AddSingleton<IMailSourceFactory, JsonFolderMailSourceFactory>()
 builder.Services.AddSingleton<PipelineFactory>();
 
 // Runs: one at a time, processed in the background.
+builder.Services.AddSingleton<RunIdentity>();
 builder.Services.AddSingleton<RunQueue>();
 builder.Services.AddSingleton<RunCoordinator>();
 builder.Services.AddScoped<RunExecutor>();
@@ -71,6 +76,8 @@ builder.Services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions
 builder.Services.AddMailInsightsHealthChecks();
 
 var app = builder.Build();
+app.LogTelemetryStatus();
+_ = app.Services.GetRequiredService<RunIdentity>();
 
 await RunStartup.InitializeDatabaseAsync(app.Services, app.Lifetime.ApplicationStopping);
 

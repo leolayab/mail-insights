@@ -1,0 +1,92 @@
+using MailInsights.Agents.Telemetry;
+using OpenTelemetry;
+using OpenTelemetry.Logs;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+
+namespace MailInsights.Api.Telemetry;
+
+/// <summary>
+/// OpenTelemetry tracing, metrics and logs for the API. Export goes over OTLP to OTEL_EXPORTER_OTLP_ENDPOINT (the
+/// Aspire dashboard in Docker; Application Insights in production by swapping only the exporter). Without an
+/// endpoint the providers still run, so trace ids exist and are saved and logged, but nothing leaves the process.
+/// PRIVACY: spans, metrics and logs carry ids, domains, categories, reasons, counts and model names only.
+/// </summary>
+public static class TelemetrySetup
+{
+    public const string DefaultServiceName = "mailinsights-api";
+    public const string EndpointVariable = "OTEL_EXPORTER_OTLP_ENDPOINT";
+    public const string ServiceNameVariable = "OTEL_SERVICE_NAME";
+
+    /// <summary>The ASP.NET Core meter (request duration, active requests).</summary>
+    private const string AspNetCoreMeter = "Microsoft.AspNetCore.Hosting";
+
+    public static bool ExportEnabled(IConfiguration configuration) =>
+        !string.IsNullOrWhiteSpace(configuration?[EndpointVariable]);
+
+    public static WebApplicationBuilder AddMailInsightsTelemetry(this WebApplicationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var configuration = builder.Configuration;
+        var serviceName = configuration[ServiceNameVariable] is { Length: > 0 } name && !string.IsNullOrWhiteSpace(name)
+            ? name.Trim()
+            : DefaultServiceName;
+
+        builder.Services.Configure<TelemetryOptions>(configuration.GetSection(TelemetryOptions.SectionName));
+        builder.Services.AddSingleton(new AgentTelemetrySettings(
+            TelemetrySettings.SensitiveDataEnabled(builder.Environment, configuration)));
+
+        // Logs through OpenTelemetry: every log written inside a span carries its trace and span id.
+        builder.Logging.AddOpenTelemetry(o =>
+        {
+            o.IncludeFormattedMessage = true;
+            o.IncludeScopes = true;
+        });
+
+        var otel = builder.Services.AddOpenTelemetry()
+            .ConfigureResource(r => r.AddService(serviceName))
+            .WithTracing(t => t
+                .AddProcessor(new RunContextEnricher())
+                .AddSource(PipelineTelemetry.SourceName, PipelineTelemetry.AgentsSourceName)
+                .AddAspNetCoreInstrumentation(o =>
+                {
+                    // Health probes (/health, /health/live, /health/ready) are not traced: they would bury the runs.
+                    o.Filter = context => !context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase);
+                })
+                .AddHttpClientInstrumentation())
+            .WithMetrics(m => m
+                .AddMeter(PipelineTelemetry.SourceName, PipelineTelemetry.AgentsSourceName, PipelineTelemetry.FrameworkMeterPattern, AspNetCoreMeter)
+                .AddAspNetCoreInstrumentation()
+                .AddHttpClientInstrumentation())
+            .WithLogging();
+
+        if (ExportEnabled(configuration))
+        {
+            // Reads OTEL_EXPORTER_OTLP_ENDPOINT (and OTEL_EXPORTER_OTLP_PROTOCOL) itself; one exporter for all signals.
+            otel.UseOtlpExporter();
+        }
+
+        return builder;
+    }
+
+    /// <summary>One startup line about export, plus a warning when sensitive agent telemetry is on.</summary>
+    public static void LogTelemetryStatus(this WebApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(TelemetrySetup).FullName!);
+        if (ExportEnabled(app.Configuration))
+        {
+            logger.LogInformation("Telemetry export is on (OTLP to {Endpoint})", app.Configuration[EndpointVariable]);
+        }
+        else
+        {
+            logger.LogInformation("Telemetry export is off ({Variable} is not set)", EndpointVariable);
+        }
+
+        if (app.Services.GetRequiredService<AgentTelemetrySettings>().EnableSensitiveData)
+        {
+            logger.LogWarning("Telemetry:EnableSensitiveData is ON: model prompts and responses (email content) go into traces. Development only; never with real email.");
+        }
+    }
+}

@@ -13,14 +13,21 @@ public sealed class ClassifierAgent
 {
     public const string Name = "classifier";
 
-    private readonly ChatClientAgent _agent;
+    private readonly AIAgent _agent;
     private readonly ResilientAgentCall _call;
 
-    public ClassifierAgent(IChatClient chatClient, LlmOptions options, ILoggerFactory? loggerFactory = null, TimeProvider? timeProvider = null)
+    /// <param name="enableSensitiveTelemetry">Prompts and responses in spans; must stay false with real email.</param>
+    public ClassifierAgent(
+        IChatClient chatClient,
+        LlmOptions options,
+        ILoggerFactory? loggerFactory = null,
+        TimeProvider? timeProvider = null,
+        bool enableSensitiveTelemetry = false)
     {
         ArgumentNullException.ThrowIfNull(chatClient);
         ArgumentNullException.ThrowIfNull(options);
-        _agent = new ChatClientAgent(chatClient, AgentSetup.Options(Name, AgentInstructions.Classifier, options), loggerFactory);
+        _agent = AgentSetup.Build(
+            chatClient, Name, AgentInstructions.Classifier, options, options.ClassifierDeployment, enableSensitiveTelemetry, loggerFactory);
         _call = new ResilientAgentCall(options, loggerFactory?.CreateLogger<ClassifierAgent>(), timeProvider);
     }
 

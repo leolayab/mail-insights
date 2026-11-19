@@ -1514,7 +1514,10 @@
           "outputTokens",
           "estimatedCost",
           "costCurrency",
-          "errorMessage"
+          "errorMessage",
+          "traceId",
+          "triggerSource",
+          "triggeredBy"
         ],
         "type": "object",
         "properties": {
@@ -1592,6 +1595,28 @@
             "type": "string"
           },
           "errorMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "traceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "triggerSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TriggerSource"
+              }
+            ]
+          },
+          "triggeredBy": {
             "type": [
               "null",
               "string"
@@ -1826,6 +1851,13 @@
             }
           }
         }
+      },
+      "TriggerSource": {
+        "enum": [
+          "Dashboard",
+          "Api",
+          null
+        ]
       }
     }
   },

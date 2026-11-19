@@ -11,6 +11,10 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using OpenTelemetry;
+using OpenTelemetry.Logs;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
 
 namespace MailInsights.Tests.Support;
 
@@ -52,13 +56,25 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// <summary>Model clients for the pipeline; rules-only (no model) when null.</summary>
     public AgentClients? Agents { get; set; }
 
+    /// <summary>Spans, metrics and logs exported by this API (in memory).</summary>
+    public TelemetryCapture Telemetry { get; } = new();
+
+    /// <summary>Extra configuration (e.g. App:LocalUserName, OTEL_EXPORTER_OTLP_ENDPOINT).</summary>
+    public Dictionary<string, string?> Settings { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Host environment name; "Testing" by default.</summary>
+    public string Environment { get; set; } = "Testing";
+
+    /// <summary>Collects the metrics recorded so far into <see cref="Telemetry"/>.</summary>
+    public void FlushMetrics() => Services.GetRequiredService<MeterProvider>().ForceFlush();
+
     /// <summary>Replaces the mail source factory (e.g. to fail or block a run).</summary>
     public IMailSourceFactory? MailSources { get; set; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(Environment);
         builder.UseSetting("Database:Path", DatabasePath);
         builder.UseSetting("Mail:DataPath", EmailsFolder);
         builder.UseSetting("App:ConfigFolder", Path.Combine(RepoPaths.Root, "config"));
@@ -90,8 +106,17 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             builder.UseSetting($"Llm:{key}", value);
         }
 
+        foreach (var (key, value) in Settings)
+        {
+            builder.UseSetting(key, value);
+        }
+
         builder.ConfigureTestServices(services =>
         {
+            services.ConfigureOpenTelemetryTracerProvider(t => t.AddInMemoryExporter(Telemetry.SpanSink));
+            services.ConfigureOpenTelemetryMeterProvider(m => m.AddInMemoryExporter(Telemetry.MetricSink));
+            services.ConfigureOpenTelemetryLoggerProvider(l => l.AddProcessor(new SimpleLogRecordExportProcessor(Telemetry.LogExporter)));
+
             if (LlmSettings is null)
             {
                 services.RemoveAll<AgentClients>();
