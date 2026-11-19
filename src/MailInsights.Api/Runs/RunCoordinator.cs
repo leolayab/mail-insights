@@ -1,0 +1,51 @@
+using MailInsights.Data;
+using MailInsights.Data.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace MailInsights.Api.Runs;
+
+/// <summary>Result of asking for a run: the new run's id, or the id of the run that is already active.</summary>
+public sealed record RunRequest(Guid RunId, bool Started);
+
+/// <summary>Creates runs one at a time: a new run is refused while another is Queued or Running.</summary>
+public sealed class RunCoordinator(IServiceScopeFactory scopes, RunQueue queue, TimeProvider time) : IDisposable
+{
+    private readonly SemaphoreSlim _lock = new(1, 1);
+
+    public async Task<RunRequest> RequestAsync(CancellationToken ct)
+    {
+        await _lock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var active = await db.Runs
+                .Where(r => r.Status == RunStatus.Queued || r.Status == RunStatus.Running)
+                .OrderBy(r => r.StartedAt)
+                .Select(r => (Guid?)r.Id)
+                .FirstOrDefaultAsync(ct)
+                .ConfigureAwait(false);
+            if (active is { } activeId)
+            {
+                return new RunRequest(activeId, Started: false);
+            }
+
+            var run = new PipelineRun
+            {
+                Id = Guid.NewGuid(),
+                Status = RunStatus.Queued,
+                StartedAt = time.GetUtcNow().UtcDateTime,
+            };
+            db.Runs.Add(run);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            await queue.EnqueueAsync(run.Id, ct).ConfigureAwait(false);
+            return new RunRequest(run.Id, Started: true);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    public void Dispose() => _lock.Dispose();
+}

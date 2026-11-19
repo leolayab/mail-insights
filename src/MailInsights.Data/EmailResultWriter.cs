@@ -1,0 +1,187 @@
+using MailInsights.Core;
+using MailInsights.Core.Extraction;
+using MailInsights.Core.Pipeline;
+using MailInsights.Core.Validation;
+using MailInsights.Data.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace MailInsights.Data;
+
+/// <summary>What the writer needs besides the result: when, which prompt version, and which model each agent used.</summary>
+public sealed record SaveContext(DateTime ClassifiedAt, string? PromptVersion, IReadOnlyDictionary<string, string> AgentModels);
+
+/// <param name="NeedsReview">The saved row needs review (including a duplicate order found in the database).</param>
+/// <param name="KeptReview">A human decision already existed, so only the metadata was refreshed.</param>
+public sealed record SaveOutcome(bool NeedsReview, bool KeptReview);
+
+/// <summary>
+/// Saves one email's pipeline result in its own transaction, idempotent by EmailId: reprocessing updates rows and
+/// never duplicates them. Stores metadata and extracted values only; never the body or evidence text.
+/// A row a person already reviewed (approved, corrected or rejected) is never overwritten.
+/// </summary>
+public sealed class EmailResultWriter(AppDbContext db)
+{
+    public async Task<SaveOutcome> SaveAsync(EmailMessage message, PipelineResult result, SaveContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using (transaction.ConfigureAwait(false))
+        {
+            var email = await db.Emails
+                .Include(e => e.Classification)
+                .Include(e => e.Purchase)
+                .Include(e => e.Statement)
+                .SingleOrDefaultAsync(e => e.Id == message.Id, ct)
+                .ConfigureAwait(false);
+            if (email is null)
+            {
+                email = new Email { Id = message.Id };
+                db.Emails.Add(email);
+            }
+
+            SetMetadata(email, message);
+
+            if (email.Classification is { ReviewStatus: not (ReviewStatus.Pending or ReviewStatus.NotRequired) } reviewed)
+            {
+                await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                await transaction.CommitAsync(ct).ConfigureAwait(false);
+                return new SaveOutcome(reviewed.ReviewStatus == ReviewStatus.Pending, KeptReview: true);
+            }
+
+            var reasons = result.ReviewReasons.ToList();
+            SetPurchase(email, result, reasons);
+            await MarkDuplicateAsync(email, reasons, ct).ConfigureAwait(false);
+            SetStatement(email, result);
+
+            var needsReview = reasons.Count > 0;
+            var classification = email.Classification ??= new Classification { EmailId = email.Id };
+            classification.Category = result.Category;
+            classification.OriginalCategory = null;
+            classification.Source = result.Source;
+            classification.Confidence = result.Confidence;
+            classification.MatchedRules = [.. result.MatchedRules];
+            classification.ReviewReasons = reasons;
+            classification.NeedsReview = needsReview;
+            classification.ReviewStatus = needsReview ? ReviewStatus.Pending : ReviewStatus.NotRequired;
+            classification.ReviewedAt = null;
+            classification.ClassifiedAt = context.ClassifiedAt;
+
+            var calls = result.AgentCalls ?? [];
+            classification.PromptVersion = calls.Count > 0 ? context.PromptVersion : null;
+            var models = calls
+                .Select(c => context.AgentModels.GetValueOrDefault(c.Agent))
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            classification.ModelName = models.Count > 0 ? string.Join("+", models) : null;
+
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+            return new SaveOutcome(needsReview, KeptReview: false);
+        }
+    }
+
+    private static void SetMetadata(Email email, EmailMessage message)
+    {
+        var address = (message.Sender?.Address ?? ExtractAddress(message.From)).Trim().ToLowerInvariant();
+        email.FromAddress = address;
+        email.FromDomain = DomainOf(address);
+        email.FromName = message.Sender?.Name.Trim() ?? string.Empty;
+        email.Subject = message.Subject;
+        email.ReceivedAt = message.ReceivedAt.UtcDateTime;
+    }
+
+    private void SetPurchase(Email email, PipelineResult result, List<string> reasons)
+    {
+        if (result.Category != EmailCategory.Purchases || result.Extraction is not PurchaseData data)
+        {
+            if (email.Purchase is not null)
+            {
+                db.Purchases.Remove(email.Purchase);
+                email.Purchase = null;
+            }
+
+            return;
+        }
+
+        var purchase = email.Purchase ??= new Purchase { EmailId = email.Id };
+        var currency = MoneyUnits.NormalizeCurrency(data.Currency?.Value);
+        purchase.Merchant = Clean(data.Merchant?.Value);
+        purchase.Currency = currency;
+        purchase.AmountMinor = data.Amount is { } amount && MoneyUnits.TryToMinor(amount.Value, currency, out var minor) ? minor : null;
+        purchase.Date = data.Date?.Value;
+
+        // The order id is the dedup key: an unverified one could collide with a real order, so it is not stored.
+        var orderIdFailed = result.Validation?.Issues.Any(i => i.Field == "OrderId" && i.Severity == IssueSeverity.Error) == true;
+        purchase.OrderId = orderIdFailed ? null : Clean(data.OrderId?.Value);
+        purchase.IsDuplicate = reasons.Contains(ReviewReasons.DuplicateOrder, StringComparer.Ordinal);
+    }
+
+    /// <summary>Same (Merchant, OrderId) already held by another email: flag this one and send it to review.</summary>
+    private async Task MarkDuplicateAsync(Email email, List<string> reasons, CancellationToken ct)
+    {
+        if (email.Purchase is not { OrderId: { } orderId, Merchant: { } merchant } purchase || purchase.IsDuplicate)
+        {
+            return;
+        }
+
+        var taken = await db.Purchases
+            .AnyAsync(p => p.EmailId != email.Id && !p.IsDuplicate && p.OrderId == orderId && p.Merchant == merchant, ct)
+            .ConfigureAwait(false);
+        if (taken)
+        {
+            purchase.IsDuplicate = true;
+            reasons.Add(ReviewReasons.DuplicateOrder);
+        }
+    }
+
+    private void SetStatement(Email email, PipelineResult result)
+    {
+        if (result.Category != EmailCategory.Financial || result.Extraction is not StatementData data)
+        {
+            if (email.Statement is not null)
+            {
+                db.Statements.Remove(email.Statement);
+                email.Statement = null;
+            }
+
+            return;
+        }
+
+        var statement = email.Statement ??= new Statement { EmailId = email.Id };
+        statement.Institution = Clean(data.Institution?.Value);
+        statement.Type = Clean(data.Type?.Value)?.ToLowerInvariant();
+        statement.Period = Clean(data.Period?.Value);
+
+        // Statements carry no currency field: read it deterministically from the amount's evidence (kept in memory only).
+        string? currency = null;
+        long? amountMinor = null;
+        if (data.Amount is { } amount && MoneyParser.TryParse(amount.Evidence, out var money))
+        {
+            currency = MoneyUnits.NormalizeCurrency(money.Currency);
+            amountMinor = MoneyUnits.TryToMinor(amount.Value, currency, out var minor) ? minor : null;
+        }
+
+        statement.Currency = amountMinor is null ? null : currency;
+        statement.AmountMinor = amountMinor;
+    }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string ExtractAddress(string from)
+    {
+        var start = from.LastIndexOf('<');
+        var end = from.LastIndexOf('>');
+        return start >= 0 && end > start ? from[(start + 1)..end] : from;
+    }
+
+    public static string DomainOf(string address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        var at = address.LastIndexOf('@');
+        return at >= 0 ? address[(at + 1)..].Trim().ToLowerInvariant() : string.Empty;
+    }
+}

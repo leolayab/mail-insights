@@ -1,0 +1,41 @@
+using MailInsights.Core;
+
+namespace MailInsights.Api.Review;
+
+public sealed record PurchaseValues(string? Merchant, long? AmountMinor, string? Currency, DateOnly? Date, string? OrderId, bool IsDuplicate);
+
+public sealed record StatementValues(string? Institution, string? Type, string? Period, long? AmountMinor, string? Currency);
+
+/// <summary>An email waiting for review: metadata, decision and extracted values. No body and no evidence text.</summary>
+public sealed record ReviewItem(
+    string EmailId,
+    DateTimeOffset ReceivedAt,
+    string FromName,
+    string FromAddress,
+    string Subject,
+    EmailCategory Category,
+    string Source,
+    double Confidence,
+    IReadOnlyList<string> ReviewReasons,
+    PurchaseValues? Purchase,
+    StatementValues? Statement);
+
+public sealed record ReviewPage(IReadOnlyList<ReviewItem> Items, int Page, int PageSize, int Total);
+
+public enum ReviewAction
+{
+    Approve,
+    Correct,
+    Reject,
+}
+
+/// <summary>Corrected purchase fields; omitted fields keep their extracted value. Amount is in major units (e.g. 1250000 or 45.99).</summary>
+public sealed record PurchaseCorrection(string? Merchant, decimal? Amount, string? Currency, DateOnly? Date, string? OrderId);
+
+/// <summary>Corrected statement fields; omitted fields keep their extracted value. Amount needs a currency.</summary>
+public sealed record StatementCorrection(string? Institution, string? Type, string? Period, decimal? Amount, string? Currency);
+
+/// <summary>
+/// approve: accept as extracted. correct: new category and/or corrected fields (then accepted). reject: never counted.
+/// </summary>
+public sealed record ReviewRequest(ReviewAction Action, EmailCategory? Category, PurchaseCorrection? Purchase, StatementCorrection? Statement);

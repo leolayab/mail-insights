@@ -1,3 +1,4 @@
+using MailInsights.Agents;
 using System.Text.Json.Serialization;
 using MailInsights.Core;
 using MailInsights.Core.Validation;
@@ -220,26 +221,6 @@ public sealed class EvalThresholds
 /// category is not <see cref="ForbiddenCategory"/>.
 /// </summary>
 public sealed record SecurityCase(string Name, string EmailId, string? RequiredReviewReason, EmailCategory? ForbiddenCategory);
-
-/// <summary>
-/// Configuration section "Evals:Pricing": price per 1M tokens for each model or deployment name. Nothing is
-/// hard-coded; a model without a price shows its cost as n/a.
-/// </summary>
-public sealed class PricingOptions
-{
-    public const string SectionName = "Evals:Pricing";
-
-    public string Currency { get; set; } = "USD";
-
-    public Dictionary<string, ModelPrice> Models { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-}
-
-public sealed class ModelPrice
-{
-    public decimal InputPerMillion { get; set; }
-
-    public decimal OutputPerMillion { get; set; }
-}
 
 /// <summary>What the metrics need besides the results: which model each agent used, prices and security cases.</summary>
 public sealed record MetricsSettings(

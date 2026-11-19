@@ -18,11 +18,11 @@ data/
 config/
 evals/
 
-# Not part of the .NET images
+# Not part of any image (the dashboard image needs only its sources)
 tests/
 docs/
-dashboard/
 **/node_modules/
+dashboard/dist/
 
 # Secrets and local settings
 .env

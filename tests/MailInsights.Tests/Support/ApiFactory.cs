@@ -1,0 +1,140 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using MailInsights.Api.Pipeline;
+using MailInsights.Api.Runs;
+using MailInsights.Data;
+using MailInsights.Data.Entities;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace MailInsights.Tests.Support;
+
+/// <summary>
+/// The API on a temp SQLite file and a temp email folder, rules-only (no model), so tests never touch /data or a
+/// real model. Configure before the first CreateClient.
+/// </summary>
+public sealed class ApiFactory : WebApplicationFactory<Program>
+{
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
+    public ApiFactory()
+    {
+        Folder = Path.Combine(Path.GetTempPath(), "mail-insights-api-" + Guid.NewGuid().ToString("N"));
+        EmailsFolder = Path.Combine(Folder, "emails");
+        Directory.CreateDirectory(EmailsFolder);
+        DatabasePath = Path.Combine(Folder, "db", "mailinsights.db");
+    }
+
+    public string Folder { get; }
+
+    public string EmailsFolder { get; set; }
+
+    public string DatabasePath { get; }
+
+    public DateTimeOffset? InitialSince { get; set; }
+
+    public int? MaxEmailsPerRun { get; set; }
+
+    /// <summary>Replaces the mail source factory (e.g. to fail or block a run).</summary>
+    public IMailSourceFactory? MailSources { get; set; }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.UseEnvironment("Testing");
+        builder.UseSetting("Database:Path", DatabasePath);
+        builder.UseSetting("Mail:DataPath", EmailsFolder);
+        builder.UseSetting("App:ConfigFolder", Path.Combine(RepoPaths.Root, "config"));
+        builder.UseSetting("App:TimeZone", "America/Bogota");
+        builder.UseSetting("Dashboard:Origin", "http://dashboard.test");
+        if (InitialSince is { } since)
+        {
+            builder.UseSetting("Runs:InitialSince", since.ToString("O"));
+        }
+
+        if (MaxEmailsPerRun is { } max)
+        {
+            builder.UseSetting("Pipeline:MaxEmailsPerRun", max.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<AgentClients>();
+            services.AddSingleton(_ => AgentClients.RulesOnly());
+            if (MailSources is { } sources)
+            {
+                services.RemoveAll<IMailSourceFactory>();
+                services.AddSingleton(sources);
+            }
+        });
+    }
+
+    public AppDbContext CreateDbContext() => Services.CreateScope().ServiceProvider.GetRequiredService<AppDbContext>();
+
+    public async Task<T> WithDbAsync<T>(Func<AppDbContext, Task<T>> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        using var scope = Services.CreateScope();
+        return await action(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
+
+    public async Task WithDbAsync(Func<AppDbContext, Task> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        using var scope = Services.CreateScope();
+        await action(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
+
+    /// <summary>POST /api/runs and wait until the run is Completed or Failed.</summary>
+    public async Task<RunDto> RunAndWaitAsync(HttpClient client)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        var response = await client.PostAsync(new Uri("/api/runs", UriKind.Relative), null);
+        response.EnsureSuccessStatusCode();
+        var accepted = await response.Content.ReadFromJsonAsync<RunAccepted>(Json);
+        return await WaitAsync(client, accepted!.Id);
+    }
+
+    public static async Task<RunDto> WaitAsync(HttpClient client, Guid id)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            var run = await client.GetFromJsonAsync<RunDto>(new Uri($"/api/runs/{id}", UriKind.Relative), Json);
+            if (run!.Status is RunStatus.Completed or RunStatus.Failed)
+            {
+                return run;
+            }
+
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException($"Run {id} still {run.Status}.");
+            }
+
+            await Task.Delay(50);
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing)
+        {
+            SqliteConnection.ClearAllPools();
+            try
+            {
+                Directory.Delete(Folder, recursive: true);
+            }
+            catch (IOException)
+            {
+                // Best effort.
+            }
+        }
+    }
+}

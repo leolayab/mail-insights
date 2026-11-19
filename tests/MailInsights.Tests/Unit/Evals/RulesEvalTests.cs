@@ -67,6 +67,9 @@ public class RulesEvalTests
                 .Select(m => new EmailSummary(m.Id, new EmailAddress("Tienda", "x@tienda.example"), m.Subject, m.ReceivedAt, m.Body))
                 .ToList());
 
+        public Task<IReadOnlyList<EmailSummary>> ListMessagesAfterAsync(DateTimeOffset? since, MailCursor? after, int limit, CancellationToken ct) =>
+            throw new NotSupportedException();
+
         public Task<EmailMessage?> GetMessageAsync(string id, CancellationToken ct) =>
             Task.FromResult(_messages.GetValueOrDefault(id));
     }

@@ -1,3 +1,4 @@
+using MailInsights.Agents;
 using FluentAssertions;
 using MailInsights.Core;
 using MailInsights.Core.Extraction;

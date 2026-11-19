@@ -1,4 +1,5 @@
-# docker compose up -d api                       Api on http://localhost:8080 (GET /health -> "ok")
+# docker compose up -d --build                   Dashboard on http://localhost:8081, API on http://localhost:8080 (localhost only)
+# docker compose down                            Stop. Keeps the data volume; NEVER add -v unless you want to delete the database.
 # docker compose run --rm evals                  Rules report; writes evals/rules-*.json
 # docker compose run --rm evals pipeline         Pipeline smoke run with the real model (Llm__* from .env; skips if unset)
 # docker compose run --rm evals pipeline --details   Same, plus one line per email (categories, reasons, field issues)
@@ -15,11 +16,46 @@ services:
       context: .
       target: api
     image: mail-insights-api
+    # Localhost only: the API has no authentication (personal local app).
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-    # No Docker health check yet (Phase 5); restart only if the process exits.
+      # The SQLite file lives in the named volume below (never a bind mount to a Windows folder).
+      Database__Path: /data/mailinsights.db
+      Mail__DataPath: /mail/emails
+      App__ConfigFolder: /config
+      App__TimeZone: ${App__TimeZone:-America/Bogota}
+      Runs__InitialSince: ${Runs__InitialSince:-}
+      Pipeline__MaxEmailsPerRun: ${Pipeline__MaxEmailsPerRun:-100}
+      Dashboard__Origin: ${Dashboard__Origin:-http://localhost:8081}
+      # Model settings from .env; empty means rules-only runs (undecided emails go to review).
+      # Llm__ApiKey and ANTHROPIC_API_KEY are secrets: only ever set them in .env or the shell, never in this file.
+      Llm__Provider: ${Llm__Provider:-AzureOpenAI}
+      Llm__Endpoint: ${Llm__Endpoint:-}
+      Llm__ClassifierDeployment: ${Llm__ClassifierDeployment:-}
+      Llm__ExtractorDeployment: ${Llm__ExtractorDeployment:-}
+      Llm__MaxOutputTokens: ${Llm__MaxOutputTokens:-}
+      Llm__ReasoningEffort: ${Llm__ReasoningEffort:-Low}
+      Llm__TimeoutSeconds: ${Llm__TimeoutSeconds:-30}
+      Llm__ApiKey: ${Llm__ApiKey:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - mailinsights-data:/data
+      - ./data/emails:/mail/emails:ro
+      - ./config:/config:ro
+    # No Docker health check (needs confirmation, see CLAUDE.md); restart only if the process exits.
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: .
+      target: dashboard
+    image: mail-insights-dashboard
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on:
+      - api
     restart: unless-stopped
 
   evals:
@@ -59,3 +95,8 @@ services:
     stdin_open: true
     volumes:
       - ./data/emails:/data/emails:ro
+
+volumes:
+  # All app data (one SQLite file). Survives `docker compose down`; deleted only by `docker compose down -v`.
+  mailinsights-data:
+    name: mailinsights-data

@@ -1,26 +1,90 @@
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
+using System.Text.Json.Serialization;
+using MailInsights.Agents;
+using MailInsights.Api;
+using MailInsights.Api.Health;
+using MailInsights.Api.Pipeline;
+using MailInsights.Api.Review;
+using MailInsights.Api.Runs;
+using MailInsights.Api.Stats;
+using MailInsights.Core.Rules;
+using MailInsights.Data;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Later phases add dependency checks here (SQLite, mailbox, Azure OpenAI).
-builder.Services.AddHealthChecks()
-    .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"]);
+var appOptions = builder.Configuration.GetSection(AppOptions.SectionName).Get<AppOptions>() ?? new AppOptions();
+var configFolder = Path.GetFullPath(appOptions.ConfigFolder, builder.Environment.ContentRootPath);
+
+// Prices per 1M tokens (section Evals:Pricing), shared with the evals runner; optional.
+builder.Configuration.AddJsonFile(Path.Combine(configFolder, "pricing.json"), optional: true, reloadOnChange: false);
+builder.Configuration.AddEnvironmentVariables();
+
+builder.Services.Configure<AppOptions>(builder.Configuration.GetSection(AppOptions.SectionName));
+builder.Services.Configure<RunsOptions>(builder.Configuration.GetSection(RunsOptions.SectionName));
+builder.Services.Configure<MailOptions>(builder.Configuration.GetSection(MailOptions.SectionName));
+builder.Services.Configure<DashboardOptions>(builder.Configuration.GetSection(DashboardOptions.SectionName));
+builder.Services.Configure<PipelineOptions>(builder.Configuration.GetSection(PipelineOptions.SectionName));
+builder.Services.Configure<PricingOptions>(builder.Configuration.GetSection(PricingOptions.SectionName));
+
+// SQLite (WAL + busy timeout on every connection). Relative paths resolve from the content root.
+builder.Services.Configure<DatabaseOptions>(builder.Configuration.GetSection(DatabaseOptions.SectionName));
+builder.Services.AddMailInsightsData(sp => Path.GetFullPath(
+    sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.Path,
+    sp.GetRequiredService<IHostEnvironment>().ContentRootPath));
+
+// Pipeline: rules, model clients (rules-only without Llm settings), a fresh read-only mail source per run.
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(sp => RulesConfigLoader.Load(Path.Combine(
+    Path.GetFullPath(sp.GetRequiredService<IOptions<AppOptions>>().Value.ConfigFolder, sp.GetRequiredService<IHostEnvironment>().ContentRootPath),
+    "rules.json")));
+builder.Services.AddSingleton(sp => AgentClients.FromConfiguration(
+    sp.GetRequiredService<IConfiguration>(),
+    sp.GetRequiredService<ILoggerFactory>().CreateLogger<AgentClients>()));
+builder.Services.AddSingleton<IMailSourceFactory, JsonFolderMailSourceFactory>();
+builder.Services.AddSingleton<PipelineFactory>();
+
+// Runs: one at a time, processed in the background.
+builder.Services.AddSingleton<RunQueue>();
+builder.Services.AddSingleton<RunCoordinator>();
+builder.Services.AddScoped<RunExecutor>();
+builder.Services.AddHostedService<RunProcessor>();
+
+// Stats and review.
+builder.Services.AddSingleton(sp => AppTime.ResolveZone(sp.GetRequiredService<IOptions<AppOptions>>().Value.TimeZone));
+builder.Services.AddScoped<StatsService>();
+builder.Services.AddScoped<ReviewService>();
+
+builder.Services.ConfigureHttpJsonOptions(o =>
+{
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    o.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+});
+builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
+builder.Services.AddCors();
+builder.Services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>()
+    .Configure<IOptions<DashboardOptions>>((cors, dashboard) => cors.AddDefaultPolicy(policy => policy
+        .WithOrigins(dashboard.Value.Origin)
+        .WithMethods("GET", "POST", "PATCH")
+        .WithHeaders("Content-Type")));
+
+builder.Services.AddMailInsightsHealthChecks();
 
 var app = builder.Build();
 
-app.MapHealthChecks("/health", new HealthCheckOptions
-{
-    ResponseWriter = (context, report) =>
-    {
-        context.Response.ContentType = "text/plain";
-        return context.Response.WriteAsync(
-            report.Status == HealthStatus.Healthy ? "ok" : "unhealthy",
-            context.RequestAborted);
-    },
-});
+await RunStartup.InitializeDatabaseAsync(app.Services, app.Lifetime.ApplicationStopping);
 
-app.Run();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseCors();
+
+app.MapOpenApi();
+app.MapMailInsightsHealthChecks();
+app.MapRunEndpoints();
+app.MapStatsEndpoints();
+app.MapReviewEndpoints();
+
+await app.RunAsync();
 
 // Exposes Program to WebApplicationFactory in integration tests.
 public partial class Program;

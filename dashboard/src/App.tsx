@@ -1,0 +1,50 @@
+import { NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { FilterBar } from './components/FilterBar';
+import { RunButton } from './components/RunButton';
+import { EmailsPage } from './pages/Emails';
+import { OverviewPage } from './pages/Overview';
+import { ReviewQueuePage } from './pages/ReviewQueue';
+import { RunsPage } from './pages/Runs';
+
+function Layout() {
+  const { search, pathname } = useLocation();
+  // Keep the filters when moving between pages; paging is per page.
+  const keep = new URLSearchParams(search);
+  keep.delete('page');
+  keep.delete('reviewStatus');
+  const qs = keep.toString() ? `?${keep.toString()}` : '';
+  return (
+    <div className="app">
+      <header className="app-header">
+        <div className="brand">MailInsights</div>
+        <nav className="nav" aria-label="Main">
+          <NavLink to={`/${qs}`} end>
+            Overview
+          </NavLink>
+          <NavLink to={`/emails${qs}`}>Emails</NavLink>
+          <NavLink to={`/review${qs}`}>Review queue</NavLink>
+          <NavLink to={`/runs${qs}`}>Runs</NavLink>
+        </nav>
+        <RunButton />
+      </header>
+      {pathname !== '/runs' && <FilterBar />}
+      <main className="content">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
+export function App() {
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<OverviewPage />} />
+        <Route path="emails" element={<EmailsPage />} />
+        <Route path="review" element={<ReviewQueuePage />} />
+        <Route path="runs" element={<RunsPage />} />
+        <Route path="*" element={<p className="state state-empty">Page not found.</p>} />
+      </Route>
+    </Routes>
+  );
+}
