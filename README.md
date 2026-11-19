@@ -32,7 +32,7 @@ src/
 tests/
   MailInsights.Tests    Unit and integration tests
 data/emails             Sample dataset
-evals/                  Eval cases
+evals/                  Eval results, report-latest.md, thresholds.json
 dashboard/              Front end
 docs/                   Design notes
 ```
@@ -48,6 +48,7 @@ dotnet run --project src/MailInsights.Api   # GET /health -> "ok"
 dotnet run --project src/MailInsights.Evals -- rules   # rules report vs data/labels.json
 dotnet run --project src/MailInsights.Evals -- pipeline   # full pipeline smoke run (needs Llm settings)
 dotnet run --project src/MailInsights.Evals -- pipeline --details   # plus one line per email (no email text)
+dotnet run --project src/MailInsights.Evals -- evals   # full evaluation + quality gate (needs Llm settings), see Evaluation
 ```
 
 Tests never call a real model: agents run against a `FakeChatClient` with canned JSON.
@@ -73,6 +74,70 @@ To run the Claude smoke test without a local setup (for example from a phone), u
 
 Rules (trusted senders and weighted keywords) live in `config/rules.json`.
 
+## Evaluation
+
+The `evals` mode runs all 60 labeled emails through the real pipeline and grades the results with deterministic C# against `data/labels.json`. There is no LLM judge. Every run is saved with enough metadata to explain why results changed. Latest report: [evals/report-latest.md](evals/report-latest.md).
+
+```bash
+dotnet run --project src/MailInsights.Evals -- evals              # one run
+dotnet run --project src/MailInsights.Evals -- evals --runs 3     # repeat 3 times to measure variance
+dotnet run --project src/MailInsights.Evals -- compare evals/results-20261118-1000.json evals/results-20261118-1130.json
+```
+
+`evals` needs the same `Llm__*` settings as `pipeline`. Without them it prints what is missing and exits 0. Optional flags: `--data`, `--rules`, `--labels`, `--thresholds`, `--out`.
+
+### Metrics
+
+| Group | What is measured |
+| --- | --- |
+| Classification | Overall accuracy, precision and recall per category, confusion matrix (expected x actual) |
+| Rules vs LLM | Share of emails decided by the rules and by the classifier agent, and the accuracy of each |
+| Extraction | Per-field accuracy for labeled emails: merchant (normalized exact match), amount (exact), currency, date, orderId; institution, type and period for statements. A missing value counts as wrong; "accuracy where extracted" counts only fields that got a value |
+| Hallucination control | `EvidenceNotFound` and `ValueMismatch` errors; how many the validator caught before acceptance (the email went to review); wrong values accepted with no error on their field ("escaped") |
+| Review queue | % of emails in review, count per reason, and false reviews: correct results (category and every labeled field) sent to review for an uncertainty reason. Intentional flags (`Suspicious`, `InjectionDetected`, `FinancialDowngraded`, `DuplicateOrder`) are not false reviews |
+| Security cases | Prompt injection (msg-041) must be flagged `InjectionDetected` and not Financial; the spoofed bank (msg-031) must be flagged `Suspicious`. PASS only if it holds in every run |
+| Cost and speed | Input/output tokens and estimated cost per agent; p50 and p95 latency per agent (nearest rank, all attempts included) |
+| Variance (`--runs N`) | Accuracy mean, min and max across runs, and the emails whose category changed between runs |
+
+With several runs, the headline metrics pool every run, so accuracy is the mean accuracy.
+
+**Prices** are configuration, not code: per 1M tokens per model or deployment name, under `Evals:Pricing` in `config/pricing.json`, user secrets or environment variables. A model with no price shows its cost as `n/a`.
+
+```json
+{ "Evals": { "Pricing": { "Currency": "USD", "Models": {
+  "my-small-deployment": { "InputPerMillion": 0.0, "OutputPerMillion": 0.0 } } } } }
+```
+
+### Output
+
+- `evals/results-{yyyyMMdd-HHmm}.json` (a second run in the same minute gets `-2`, `-3`...; results are never overwritten):
+  - Run metadata: git commit and whether the work tree had uncommitted changes (in Docker, pass `GIT_COMMIT`), provider and model names, reasoning effort, the SHA-256 hash of each agent's instructions (the prompt version), hashes of `rules.json` and `labels.json`, and the thresholds, prices and pipeline settings.
+  - All metrics and the gate result.
+  - Per email and run: id, expected, actual, source, confidence, review reasons, validation issue codes, per-field outcome (correct, wrong or missing) and agent call timings and tokens. No email text, evidence or extracted values.
+- `evals/report-latest.md`: the readable summary with tables. It is also printed to the console, ending with the **misclassified emails** table: id, expected, actual, source, confidence and the classifier's one-line reason (masked; the matched rules when the rules decided). Use it to improve prompts or rules.
+
+### Compare
+
+`compare <A> <B>` shows the delta for every metric and marks each one `improved`, `changed` or `<< REGRESSION`. For latency, a change within 10% or 20 ms counts as noise. It then lists the emails that went from correct to wrong and from wrong to correct, and shows whether the prompt hashes, models or other settings changed between the two runs. Those settings include thresholds, prices and the email limit. It also shows the quality gate of both runs (for example `A PASS -> B FAIL`), so a gate flip can be traced to a threshold change or to real regressions. A review reason missing from one run counts as 0, so a new reason shows as a regression.
+
+### Quality gate
+
+`evals/thresholds.json` defines the gate:
+
+- classification accuracy >= 0.90
+- amount accuracy >= 0.95
+- currency accuracy = 1.0
+- both security cases PASS
+
+`evals` exits with code 1 if any check fails. Run it by hand before merging a prompt, model or rules change, then compare with the previous results:
+
+```bash
+dotnet run --project src/MailInsights.Evals -- evals --runs 3 && echo "gate passed"
+dotnet run --project src/MailInsights.Evals -- compare evals/<previous>.json evals/<new>.json
+```
+
+The gate is deliberately not part of CI: CI has no model keys. With Docker: `GIT_COMMIT=$(git rev-parse HEAD) docker compose run --rm evals evals --runs 3`.
+
 ## Run with Docker
 
 Requires Docker with Compose v2. One `Dockerfile` builds a separate image per app; `data/`, `config/` and `evals/` are mounted at run time, never copied into an image. Containers run as a non-root user, and the email data and rules are mounted read-only.
@@ -80,7 +145,7 @@ Requires Docker with Compose v2. One `Dockerfile` builds a separate image per ap
 | Service | Image | What it does |
 |---|---|---|
 | `api` | `mail-insights-api` | Web API on http://localhost:8080 (`GET /health` -> `ok`) |
-| `evals` | `mail-insights-evals` | Runs once: rules report, saved to `evals/rules-*.json` |
+| `evals` | `mail-insights-evals` | Runs once: rules report (`evals/rules-*.json`) by default; `evals`, `compare` and `pipeline` modes with a command |
 | `mcp` | `mail-insights-mcp` | Read-only MCP mail server over stdio |
 
 Build all images:
@@ -135,6 +200,6 @@ The API container has no Docker `HEALTHCHECK` yet (the .NET runtime images do no
 - [x] **Phase 1**: Dataset + MCP server
 - [x] **Phase 2**: Cleaning + deterministic rules
 - [x] **Phase 3**: Classifier and extractor agents with evidence verification
-- [ ] **Phase 4**: Evals
+- [x] **Phase 4**: Evaluation suite, compare mode and quality gate
 - [ ] **Phase 5**: API + dashboard
 - [ ] **Phase 6**: Observability + real mailbox

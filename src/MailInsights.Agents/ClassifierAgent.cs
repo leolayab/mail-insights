@@ -16,12 +16,12 @@ public sealed class ClassifierAgent
     private readonly ChatClientAgent _agent;
     private readonly ResilientAgentCall _call;
 
-    public ClassifierAgent(IChatClient chatClient, LlmOptions options, ILoggerFactory? loggerFactory = null)
+    public ClassifierAgent(IChatClient chatClient, LlmOptions options, ILoggerFactory? loggerFactory = null, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(chatClient);
         ArgumentNullException.ThrowIfNull(options);
         _agent = new ChatClientAgent(chatClient, AgentSetup.Options(Name, AgentInstructions.Classifier, options), loggerFactory);
-        _call = new ResilientAgentCall(options, loggerFactory?.CreateLogger<ClassifierAgent>());
+        _call = new ResilientAgentCall(options, loggerFactory?.CreateLogger<ClassifierAgent>(), timeProvider);
     }
 
     public Task<AgentOutcome<ClassificationResult>> ClassifyAsync(

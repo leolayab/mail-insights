@@ -2,6 +2,8 @@
 # docker compose run --rm evals                  Rules report; writes evals/rules-*.json
 # docker compose run --rm evals pipeline         Pipeline smoke run with the real model (Llm__* from .env; skips if unset)
 # docker compose run --rm evals pipeline --details   Same, plus one line per email (categories, reasons, field issues)
+# GIT_COMMIT=$(git rev-parse HEAD) docker compose run --rm evals evals --runs 3   Full evaluation + quality gate (exit 1 on failure)
+# docker compose run --rm evals compare evals/results-A.json evals/results-B.json   Compare two eval runs
 # docker compose run --rm -T mcp                 MCP mail server over stdio (for MCP clients)
 #
 # evals writes to ./evals as UID/GID 1000 by default. On Linux, if your user has another id:
@@ -44,6 +46,8 @@ services:
       Llm__ApiKey: ${Llm__ApiKey:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       Pipeline__MaxEmailsPerRun: ${Pipeline__MaxEmailsPerRun:-100}
+      # No git inside the image: pass the commit so evals results record it.
+      GIT_COMMIT: ${GIT_COMMIT:-}
     command: ["rules"]
 
   mcp:

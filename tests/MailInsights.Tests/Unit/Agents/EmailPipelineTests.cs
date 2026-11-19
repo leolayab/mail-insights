@@ -379,4 +379,44 @@ public sealed class EmailPipelineTests : IDisposable
         await act.Should().ThrowAsync<OperationCanceledException>();
         _classifier.CallCount.Should().Be(0);
     }
+
+    [Fact]
+    public async Task Records_the_classifier_reason_and_one_agent_call_per_model_call()
+    {
+        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Purchases, 0.9, "Receipt for an order.", false), 300, 25);
+        _extractor.ReturnsJson(TiendaMax, 900, 120);
+
+        // msg-004 leaves the rules unsure, so the classifier runs; its validation result does not matter here.
+        var result = await Run(await Load("msg-004"));
+
+        result.Source.Should().Be(PipelineSources.Llm);
+        result.ClassifierReason.Should().Be("Receipt for an order.");
+        result.AgentCalls.Should().HaveCount(2);
+        result.AgentCalls![0].Agent.Should().Be(ClassifierAgent.Name);
+        result.AgentCalls[0].Tokens.Should().Be(new TokenUsage(300, 25, 325));
+        result.AgentCalls[0].Succeeded.Should().BeTrue();
+        result.AgentCalls[1].Agent.Should().Be(ExtractorAgent.PurchaseName);
+        result.AgentCalls[1].Tokens.Should().Be(new TokenUsage(900, 120, 1020));
+    }
+
+    [Fact]
+    public async Task Rules_decided_email_has_no_reason_and_no_agent_calls()
+    {
+        var result = await Run(await Load("msg-001"));
+
+        result.Source.Should().Be(PipelineSources.Rules);
+        result.ClassifierReason.Should().BeNull();
+        result.AgentCalls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Failed_classifier_call_is_recorded_as_not_succeeded()
+    {
+        _classifier.Returns("not json").Returns("not json");
+
+        var result = await Run(await Load("msg-004"));
+
+        result.ClassifierReason.Should().BeNull();
+        result.AgentCalls.Should().ContainSingle().Which.Succeeded.Should().BeFalse();
+    }
 }

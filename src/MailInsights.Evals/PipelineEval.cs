@@ -13,7 +13,7 @@ namespace MailInsights.Evals;
 /// <summary>
 /// `pipeline` mode: a smoke run of the full EmailPipeline against a real model. Prints category counts, rules vs
 /// LLM share, review reasons and tokens. Exits 0 with a message when the Llm settings are missing, so CI never
-/// needs a key. Accuracy against labels.json comes in Phase 4.
+/// needs a key. Graded accuracy against labels.json is the `evals` mode (EvalsMode).
 /// </summary>
 public static class PipelineEval
 {
@@ -36,37 +36,10 @@ public static class PipelineEval
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(report);
 
-        var llm = new LlmOptions();
-        IReadOnlyList<string> missing;
-        try
+        var (llm, exitCode) = await LlmSettingsCheck.LoadAsync(configuration, "Pipeline smoke run", output).ConfigureAwait(false);
+        if (llm is null)
         {
-            configuration.GetSection(LlmOptions.SectionName).Bind(llm);
-            missing = llm.MissingSettings();
-        }
-        catch (InvalidOperationException ex)
-        {
-            await output.WriteLineAsync("Pipeline smoke run: invalid Llm settings. " + ex.Message).ConfigureAwait(false);
-            return 2;
-        }
-
-        if (missing.Count > 0)
-        {
-            await output.WriteLineAsync(
-                $"Pipeline smoke run skipped: missing {string.Join(", ", missing)} for provider {llm.Provider}.\n" +
-                "Set them as environment variables (Llm__Provider, Llm__Endpoint, Llm__ClassifierDeployment, " +
-                "Llm__ExtractorDeployment, Llm__ApiKey) or user secrets. See .env.example.")
-                .ConfigureAwait(false);
-            return 0;
-        }
-
-        try
-        {
-            llm.Validate();
-        }
-        catch (InvalidOperationException ex)
-        {
-            await output.WriteLineAsync("Pipeline smoke run: invalid Llm settings. " + ex.Message).ConfigureAwait(false);
-            return 2;
+            return exitCode;
         }
 
         var pipelineOptions = new PipelineOptions();

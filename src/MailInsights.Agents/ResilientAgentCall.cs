@@ -19,18 +19,33 @@ public sealed partial class ResilientAgentCall
     private readonly TimeSpan _retryDelay;
     private readonly ILogger _logger;
     private readonly ILlmProviderStrategy _provider;
+    private readonly TimeProvider _time;
 
-    public ResilientAgentCall(LlmOptions options, ILogger? logger = null)
+    public ResilientAgentCall(LlmOptions options, ILogger? logger = null, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         _provider = LlmProviders.For(options);
         _timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
         _retryDelay = TimeSpan.FromMilliseconds(options.RetryDelayMilliseconds);
         _logger = logger ?? NullLogger.Instance;
+        _time = timeProvider ?? TimeProvider.System;
     }
 
     /// <param name="validate">Extra check of the parsed value; false counts as invalid output (ParseError).</param>
     public async Task<AgentOutcome<T>> RunAsync<T>(
+        string emailId,
+        string agentName,
+        Func<CancellationToken, Task<AgentResponse<T>>> call,
+        Func<T, bool>? validate,
+        CancellationToken ct)
+        where T : class
+    {
+        var started = _time.GetTimestamp();
+        var outcome = await RunAttemptsAsync(emailId, agentName, call, validate, ct).ConfigureAwait(false);
+        return outcome with { Duration = _time.GetElapsedTime(started) };
+    }
+
+    private async Task<AgentOutcome<T>> RunAttemptsAsync<T>(
         string emailId,
         string agentName,
         Func<CancellationToken, Task<AgentResponse<T>>> call,

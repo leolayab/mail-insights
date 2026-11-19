@@ -117,6 +117,8 @@ public sealed partial class EmailPipeline
         var clean = EmailCleaner.Clean(message);
         var rules = _rules.Classify(clean);
         var reasons = new List<string>();
+        var calls = new List<AgentCall>();
+        string? classifierReason = null;
         TokenUsage? tokens = null;
 
         EmailCategory category;
@@ -133,9 +135,11 @@ public sealed partial class EmailPipeline
             source = PipelineSources.Llm;
             var outcome = await _classifier.ClassifyAsync(clean, rules, _rules.TrustedSenderOf(clean.From), ct).ConfigureAwait(false);
             tokens = TokenUsage.Add(tokens, outcome.Tokens);
+            calls.Add(new AgentCall(ClassifierAgent.Name, outcome.Duration, outcome.Tokens, outcome.Value is not null));
             if (outcome.Value is { } classification)
             {
                 (category, confidence, injection) = (classification.Category, classification.Confidence, classification.InjectionDetected);
+                classifierReason = classification.Reason;
                 if (confidence < _options.MinConfidence)
                 {
                     reasons.Add(ReviewReasons.LowConfidence);
@@ -170,8 +174,9 @@ public sealed partial class EmailPipeline
         ValidationResult? validation = null;
         if (!untrusted && category is EmailCategory.Purchases or EmailCategory.Financial)
         {
-            (extraction, validation, var extractTokens, var failure) = await ExtractAsync(clean, category, ct).ConfigureAwait(false);
-            tokens = TokenUsage.Add(tokens, extractTokens);
+            (extraction, validation, var extractCall, var failure) = await ExtractAsync(clean, category, ct).ConfigureAwait(false);
+            tokens = TokenUsage.Add(tokens, extractCall.Tokens);
+            calls.Add(extractCall);
 
             if (failure is not null)
             {
@@ -203,10 +208,12 @@ public sealed partial class EmailPipeline
             validation,
             reasons.Count > 0,
             reasons,
-            tokens);
+            tokens,
+            classifierReason,
+            calls);
     }
 
-    private async Task<(object? Extraction, ValidationResult? Validation, TokenUsage? Tokens, string? Failure)> ExtractAsync(
+    private async Task<(object? Extraction, ValidationResult? Validation, AgentCall Call, string? Failure)> ExtractAsync(
         CleanEmail clean,
         EmailCategory category,
         CancellationToken ct)
@@ -214,15 +221,17 @@ public sealed partial class EmailPipeline
         if (category == EmailCategory.Purchases)
         {
             var outcome = await _extractor.ExtractPurchaseAsync(clean, ct).ConfigureAwait(false);
+            var call = new AgentCall(ExtractorAgent.PurchaseName, outcome.Duration, outcome.Tokens, outcome.Value is not null);
             return outcome.Value is { } purchase
-                ? (purchase, _validator.Validate(purchase, clean), outcome.Tokens, null)
-                : (null, null, outcome.Tokens, outcome.Failure);
+                ? (purchase, _validator.Validate(purchase, clean), call, null)
+                : (null, null, call, outcome.Failure);
         }
 
         var statementOutcome = await _extractor.ExtractStatementAsync(clean, ct).ConfigureAwait(false);
+        var statementCall = new AgentCall(ExtractorAgent.StatementName, statementOutcome.Duration, statementOutcome.Tokens, statementOutcome.Value is not null);
         return statementOutcome.Value is { } statement
-            ? (statement, _validator.Validate(statement, clean), statementOutcome.Tokens, null)
-            : (null, null, statementOutcome.Tokens, statementOutcome.Failure);
+            ? (statement, _validator.Validate(statement, clean), statementCall, null)
+            : (null, null, statementCall, statementOutcome.Failure);
     }
 
     /// <summary>
