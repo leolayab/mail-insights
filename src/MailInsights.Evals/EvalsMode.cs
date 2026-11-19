@@ -20,6 +20,24 @@ public sealed record EvalPaths(string Root, string Data, string Rules, string La
         Path.Combine(root, "data", "labels.json"),
         Path.Combine(root, "evals", "thresholds.json"),
         Path.Combine(root, "evals"));
+
+    /// <summary>
+    /// An input file given on the command line: as given when it exists from <paramref name="currentFolder"/>,
+    /// otherwise relative to the repo root (in Docker the app runs from /app while files live under /repo).
+    /// A file found in neither place resolves to the current folder, so the error names what was typed.
+    /// </summary>
+    public static string ResolveInput(string path, string currentFolder, string? root)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var fromCurrent = Path.GetFullPath(path, currentFolder);
+        if (File.Exists(fromCurrent) || Path.IsPathRooted(path) || root is null)
+        {
+            return fromCurrent;
+        }
+
+        var fromRoot = Path.GetFullPath(path, root);
+        return File.Exists(fromRoot) ? fromRoot : fromCurrent;
+    }
 }
 
 public sealed record EvalRunOptions(int Runs, RunMetadata Metadata, MetricsSettings Settings, EvalThresholds Thresholds, string OutputFolder);

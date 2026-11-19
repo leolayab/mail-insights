@@ -92,7 +92,18 @@ switch (mode)
             return 2;
         }
 
-        var (fileA, fileB) = (Path.GetFullPath(args[1]), Path.GetFullPath(args[2]));
+        string? root = null;
+        try
+        {
+            root = RepoRoot.Find();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DirectoryNotFoundException)
+        {
+            // No repo root: paths resolve from the current folder only.
+        }
+
+        var cwd = Directory.GetCurrentDirectory();
+        var (fileA, fileB) = (EvalPaths.ResolveInput(args[1], cwd, root), EvalPaths.ResolveInput(args[2], cwd, root));
         foreach (var file in new[] { fileA, fileB }.Where(f => !File.Exists(f)))
         {
             Console.Error.WriteLine($"File not found: {file}");
