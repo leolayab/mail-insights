@@ -88,6 +88,42 @@ public class LlmProviderStrategyTests
         options.Invoking(o => o.Validate()).Should().Throw<InvalidOperationException>().WithMessage("*https*");
     }
 
+    [Theory]
+    [InlineData("https://your-resource.openai.azure.com/")]
+    [InlineData("https://myco.openai.azure.com/")]
+    [InlineData("https://myco.cognitiveservices.azure.com/")]
+    public void Anthropic_rejects_an_azure_endpoint_with_a_clear_message(string endpoint)
+    {
+        var options = Claude();
+        options.Endpoint = endpoint;
+
+        options.Invoking(o => o.Validate()).Should().Throw<InvalidOperationException>()
+            .WithMessage("*Azure OpenAI URL*leave it empty for Anthropic*");
+    }
+
+    [Fact]
+    public void Anthropic_accepts_a_custom_base_url()
+    {
+        var options = Claude();
+        options.Endpoint = "https://llm-gateway.example.com/";
+
+        options.Invoking(o => o.Validate()).Should().NotThrow();
+    }
+
+    [Theory]
+    [InlineData(LlmProvider.AzureOpenAI, "Endpoint", "https://your-resource.openai.azure.com/")]
+    [InlineData(LlmProvider.AzureOpenAI, "ClassifierDeployment", "your-small-model-deployment")]
+    [InlineData(LlmProvider.AzureOpenAI, "ExtractorDeployment", "your-medium-model-deployment")]
+    [InlineData(LlmProvider.Anthropic, "ClassifierDeployment", "your-small-model-deployment")]
+    public void Unedited_env_example_placeholders_are_rejected(LlmProvider provider, string setting, string value)
+    {
+        var options = provider == LlmProvider.Anthropic ? Claude() : Azure();
+        typeof(LlmOptions).GetProperty(setting)!.SetValue(options, value);
+
+        options.Invoking(o => o.Validate()).Should().Throw<InvalidOperationException>()
+            .WithMessage($"*Llm:{setting}*placeholder*");
+    }
+
     [Fact]
     public void Non_positive_limits_are_rejected()
     {

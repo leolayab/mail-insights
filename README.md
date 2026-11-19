@@ -9,15 +9,15 @@ Reads a mailbox (read-only), classifies emails into **Advertising, Education, Pu
 3. **Classifier agent**: runs only when the rules are unsure.
 4. **Extractor agent**: runs only for Purchases and Financial emails (orders, amounts, statements).
 5. **Validation**: C# checks amounts, dates and duplicates. The model never owns facts.
-6. **Store**: results are saved to SQLite and served to the dashboard.
+6. **Store**: results are saved to SQLite (metadata and extracted values only, never bodies) and served to the dashboard.
 
 ## Tech stack
 
-- **.NET 10 / C#**: ASP.NET Core minimal API, EF Core + SQLite
+- **.NET 10 / C#**: ASP.NET Core minimal API with a background run processor, EF Core + SQLite (WAL)
 - **Microsoft Agent Framework** + Azure OpenAI (structured output, temperature 0)
 - **Model Context Protocol (MCP)** server for read-only mailbox access
 - **xUnit, FluentAssertions, Moq** for tests, plus a custom evals runner
-- **Dashboard**: Node-based front end (Phase 5)
+- **Dashboard**: React + Vite + TypeScript, TanStack Query, Recharts, types generated from the OpenAPI document (openapi-typescript), Vitest + React Testing Library
 - **GitHub Actions** CI
 
 ## Repository layout
@@ -27,13 +27,14 @@ src/
   MailInsights.Core     Domain records and deterministic rules (no AI dependencies)
   MailInsights.Agents   Classifier and extractor agents
   MailInsights.Mcp      MCP server exposing read-only mail tools
-  MailInsights.Api      Minimal API (+ /health)
+  MailInsights.Data     EF Core + SQLite: AppDbContext, entities, migrations, result writer
+  MailInsights.Api      Minimal API: runs (background processor), stats, review queue, health
   MailInsights.Evals    Evals runner
 tests/
   MailInsights.Tests    Unit and integration tests
 data/emails             Sample dataset
 evals/                  Eval results, report-latest.md, thresholds.json
-dashboard/              Front end
+dashboard/              React dashboard (served by nginx in Docker)
 docs/                   Design notes
 ```
 
@@ -44,7 +45,7 @@ Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 ```bash
 dotnet build
 dotnet test
-dotnet run --project src/MailInsights.Api   # GET /health -> "ok"
+dotnet run --project src/MailInsights.Api   # http://localhost:5265, GET /health -> "ok" (see "Run the app")
 dotnet run --project src/MailInsights.Evals -- rules   # rules report vs data/labels.json
 dotnet run --project src/MailInsights.Evals -- pipeline   # full pipeline smoke run (needs Llm settings)
 dotnet run --project src/MailInsights.Evals -- pipeline --details   # plus one line per email (no email text)
@@ -138,13 +139,127 @@ dotnet run --project src/MailInsights.Evals -- compare evals/<previous>.json eva
 
 The gate is deliberately not part of CI: CI has no model keys. With Docker: `GIT_COMMIT=$(git rev-parse HEAD) docker compose run --rm evals evals --runs 3`.
 
+## Run the app (Phase 5)
+
+### Architecture
+
+```
+ browser ──> dashboard (nginx :8081) ──/api──> api (:8080) ──> SQLite file in volume mailinsights-data (/data)
+                                                 │
+                                                 ├─ POST /api/runs ─> Channel ─> RunProcessor (BackgroundService)
+                                                 │                     reads new emails (read-only) ─> EmailPipeline ─> save each email
+                                                 └─ stats, emails, review queue (read-only queries + review PATCH)
+```
+
+- **Manual runs.** "Run now" in the dashboard calls `POST /api/runs`. The API queues the run and a background service processes it: it reads the emails received after the last **completed** run (oldest first, paged, at most `Pipeline:MaxEmailsPerRun`), classifies each with `EmailPipeline` and saves it in its own transaction. The dashboard polls `GET /api/runs/{id}` every 2 seconds for live counters.
+- **One run at a time.** A second `POST /api/runs` while one is queued or running returns `409` with the active run's id.
+- **Watermark.** A run is marked Completed and records `ProcessedTo` (plus the last email id, so emails sharing a timestamp are never skipped) only if every email was saved. A failed run does not advance the watermark, so the next run retries the same emails. Saving is idempotent by email id: reprocessing updates rows, never duplicates them, and never overwrites a review decision. The first run starts at `Runs:InitialSince` (2026-08-01 in `.env.example` and `launchSettings.json`, so the fake dataset is included; empty reads everything). A date without an offset is midnight in `App:TimeZone`; a value with an offset or `Z` is used as is. A capped run continues where it stopped on the next run.
+- **Restarts.** Stopping the API cancels the active run cleanly (Failed, "Cancelled"). At startup, any run left Queued or Running is marked Failed with "Interrupted".
+- **Storage.** One SQLite file (`Database:Path`, default `/data/mailinsights.db`) in the named Docker volume `mailinsights-data`. WAL mode and a busy timeout are set on every connection, so the dashboard reads while a run writes. Migrations are applied at startup. Only metadata (sender, subject, date) and extracted values are stored; email bodies and evidence text are never stored or logged. Runs log summaries only (counts, tokens, estimated cost, duration).
+- **Reprocess review items.** "Reprocess with model" on the Review queue page (`POST /api/runs/reprocess-review`) sends every email still waiting for review back through the pipeline, oldest first and up to `Pipeline:MaxEmailsPerRun`, and updates it in place. Approved, corrected and rejected emails are never touched, and the watermark does not move. It needs a model, follows the same one-run-at-a-time rule, and shows on the Runs page as a "Reprocess review" run with its own tokens and cost. Use it after configuring or fixing the model, instead of deleting the database.
+- **Without model settings** the API runs **rules-only**: emails the rules cannot decide (and purchase/statement extraction) go to the review queue with `ModelError`. Set the `Llm__*` values in `.env` for the full pipeline. **Invalid** settings (an unedited `.env.example` placeholder, or an Azure OpenAI endpoint with `Llm__Provider=Anthropic`; leave `Llm__Endpoint` empty for Anthropic) are logged as an error at startup, and every run fails at once with "Invalid model settings: ..." instead of sending every email to review. The estimated cost uses the prices in `config/pricing.json` (same as the evals).
+
+### Trusted data only
+
+Totals only include **trusted** results: accepted by validation, or approved/corrected by you in the review queue. Items that need review are excluded from every count and total until you resolve them; rejected items never count unless you later assign them the right category (they then become corrected); duplicate orders (same merchant and order id as another email) never count. Amounts are stored in minor units per currency, and COP and USD are never added together or converted: every total and chart is per currency. Order ids are compared case-insensitively (`TM-1` and `tm-1` are the same order), within a run and across runs.
+
+The share of emails decided by rules vs the LLM and the share in review are computed over all classified emails in the filter.
+
+### Start, use and stop (Docker)
+
+```bash
+cp .env.example .env          # optional: fill in Llm__* for the full pipeline
+docker compose up -d --build api dashboard
+```
+
+Open http://localhost:8081, press **Run now**, and watch the progress in the header. When the run completes, every card refreshes and a short summary shows how many new emails were processed and how many went to review. Approve, correct or reject items on the **Review queue** page; approved and corrected items then enter the totals. A rejected item can still be fixed later in the **Rejected** tab: assign the right category (and values for purchases and statements) and it becomes corrected and counts.
+
+Stop the app **without losing data**:
+
+```bash
+docker compose down
+```
+
+The database lives in the named volume `mailinsights-data`, which survives `docker compose down` and image rebuilds. `docker compose down -v` deletes it, so do not use `-v` unless you want to start over. The live database is never bind-mounted to a host (Windows) folder. Backups are Phase 7.
+
+### Run locally (without Docker)
+
+```bash
+dotnet run --project src/MailInsights.Api        # http://localhost:5265; database in .local/mailinsights.db
+cd dashboard && npm install && npm run dev       # http://localhost:5173, proxies /api to the API
+```
+
+### Dashboard
+
+| Page | What it shows |
+| --- | --- |
+| Overview | Summary cards (emails, in review, rules vs LLM, purchase totals per currency, trusted counts per category), purchases over time (one chart per currency, per day for short ranges and per month otherwise), top merchants per currency, ads by sender, education by month, statements |
+| Emails | Filterable, paged table: date, sender, subject, category, amount and currency, review status, classified at |
+| Review queue | **Reprocess with model** for everything waiting. **Waiting for review**: confidence, reasons and extracted values; approve, correct (category and/or fields) or reject. **Rejected**: rejected items, where you can assign the right category (and values) to accept one as corrected |
+| Runs | History with status, processed date range, processed/read, rules vs LLM, items to review, tokens, estimated cost and error |
+
+The filter bar (Today, Last 7 days, This month, All time or a custom range, plus category, sender address or domain, and currency) applies to every card and table and is kept in the URL, so a view can be bookmarked. COP is formatted with `es-CO` and no decimals, USD with `en-US`. Every email-derived value is rendered as plain text. Each chart has a "Show as table" view. The layout works on a phone.
+
+Screenshots (placeholders):
+
+- Overview: `docs/screenshots/overview.png`
+- Review queue: `docs/screenshots/review-queue.png`
+- Runs: `docs/screenshots/runs.png`
+
+API types for the dashboard come from `dashboard/openapi.json`. After an API change, refresh both:
+
+```bash
+UPDATE_OPENAPI=1 dotnet test --filter OpenApiSnapshotTests
+cd dashboard && npm run gen:api
+```
+
+### API
+
+All endpoints are read-only except the run POSTs and `PATCH /api/review-queue/{emailId}`. Invalid input returns `400` ProblemDetails. The OpenAPI document is at `/openapi/v1.json`.
+
+**Writes need the `X-MailInsights-Client` header** (any non-empty value; the dashboard sends it). Without it a POST or PATCH returns `403`. This stops another website from starting a run, and spending model tokens, with a hidden form posted to localhost. For example:
+
+```bash
+curl -X POST -H "X-MailInsights-Client: cli" http://localhost:8080/api/runs
+```
+
+Review decisions carry the item's `version` (from the queue). If the item changed since it was loaded (for example, a reprocess run updated it), the PATCH returns `409` and the dashboard asks you to reload, so a value you never saw is never accepted.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/runs` | Start a run: `202` with its id, or `409` with the active run's id |
+| `POST /api/runs/reprocess-review` | Reprocess the emails waiting for review with the model: `202`, `409` while a run is active, or `400` without a model |
+| `GET /api/runs/{id}` | Status and live counters (read, processed, rules, LLM, in review, tokens, cost) |
+| `GET /api/runs` | Run history, latest first |
+| `GET /api/settings` | `{ "timeZone": "America/Bogota" }`: the zone the dashboard uses for Today, Last 7 days and This month |
+| `GET /api/stats/summary` | Trusted counts per category, totals per currency, % rules vs LLM, % in review |
+| `GET /api/stats/purchases-by-day`, `/purchases-by-month` | Trusted purchase totals per currency |
+| `GET /api/stats/top-merchants?limit=10` | Top merchants within each currency |
+| `GET /api/stats/education-by-month` | Count per month, plus count per sender |
+| `GET /api/stats/ads-by-sender?limit=10` | Advertising emails per sender |
+| `GET /api/stats/statements` | Trusted statements and alerts |
+| `GET /api/emails` | Paged email list; adds `reviewStatus`, `page`, `pageSize` |
+| `GET /api/review-queue` | Paged items waiting for review (`status=Pending`, default) or rejected ones (`status=Rejected`): metadata, reasons, extracted values; no body, no evidence |
+| `PATCH /api/review-queue/{emailId}` | `{"action":"Approve"}`, `{"action":"Reject"}` or `{"action":"Correct","category":"Purchases","purchase":{"amount":45.99,"currency":"USD"}}`. A rejected email accepts only `Correct` (`409` otherwise) |
+
+Common filters on every stats endpoint and the lists: `from`, `to` (dates between 2000-01-01 and 2100-12-31, inclusive, in `App:TimeZone`, default America/Bogota, applied to the received date), `category`, `sender` (an address, or a domain that also matches subdomains), `currency` (`COP` or `USD`).
+
+**Health checks.** `GET /health` runs every check, `GET /health/live` only the process check, and `GET /health/ready` only the SQLite check. Each returns `200 ok` or `503 unhealthy`.
+
+### Known limitations
+
+- **No authentication.** This is a local personal app. The API and dashboard ports are published on `127.0.0.1` only; do not expose them beyond localhost. CORS allows only the dashboard origin (`Dashboard:Origin`).
+- The mail source is the JSON dataset in `data/emails` (mounted read-only). A real mailbox is Phase 6.
+- No backups yet (Phase 7).
+
 ## Run with Docker
 
-Requires Docker with Compose v2. One `Dockerfile` builds a separate image per app; `data/`, `config/` and `evals/` are mounted at run time, never copied into an image. Containers run as a non-root user, and the email data and rules are mounted read-only.
+Requires Docker with Compose v2. One `Dockerfile` builds a separate image per app; `data/`, `config/` and `evals/` are mounted at run time, never copied into an image. Containers run as a non-root user, and the email data and rules are mounted read-only. The database lives in the named volume `mailinsights-data`.
 
 | Service | Image | What it does |
 |---|---|---|
-| `api` | `mail-insights-api` | Web API on http://localhost:8080 (`GET /health` -> `ok`) |
+| `api` | `mail-insights-api` | Web API on http://localhost:8080 (localhost only), runs and SQLite in the `mailinsights-data` volume |
+| `dashboard` | `mail-insights-dashboard` | Dashboard on http://localhost:8081 (nginx, proxies `/api` to `api`) |
 | `evals` | `mail-insights-evals` | Runs once: rules report (`evals/rules-*.json`) by default; `evals`, `compare` and `pipeline` modes with a command |
 | `mcp` | `mail-insights-mcp` | Read-only MCP mail server over stdio |
 
@@ -154,10 +269,10 @@ Build all images:
 docker compose --profile tools build
 ```
 
-Start the API and check it:
+Start the app and check the API:
 
 ```bash
-docker compose up -d api
+docker compose up -d --build api dashboard
 curl http://localhost:8080/health
 ```
 
@@ -186,13 +301,13 @@ To use the MCP server from a client through Docker, build the images first, then
 }
 ```
 
-Stop everything:
+Stop everything (keeps the data volume):
 
 ```bash
 docker compose down
 ```
 
-The API container has no Docker `HEALTHCHECK` yet (the .NET runtime images do not include `curl`); Compose restarts it only if the process exits. A health check is planned for Phase 5, when the dashboard needs to wait for the API.
+The containers have no Docker `HEALTHCHECK` (the .NET runtime images do not include `curl`, and health check changes need confirmation). Compose restarts a container only if its process exits. nginx resolves the API per request, so the dashboard starts even before the API is ready.
 
 ## Roadmap
 
@@ -201,5 +316,6 @@ The API container has no Docker `HEALTHCHECK` yet (the .NET runtime images do no
 - [x] **Phase 2**: Cleaning + deterministic rules
 - [x] **Phase 3**: Classifier and extractor agents with evidence verification
 - [x] **Phase 4**: Evaluation suite, compare mode and quality gate
-- [ ] **Phase 5**: API + dashboard
+- [x] **Phase 5**: Manual runs, SQLite persistence, stats API and dashboard
 - [ ] **Phase 6**: Observability + real mailbox
+- [ ] **Phase 7**: Backup and recovery for the SQLite database (dated backups outside Docker, retention, documented restore)

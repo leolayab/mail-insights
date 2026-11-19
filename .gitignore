@@ -22,6 +22,7 @@ pnpm-debug.log*
 dist/
 .next/
 .vite/
+*.tsbuildinfo
 
 # Secrets and local data
 .env
@@ -29,6 +30,7 @@ dist/
 !.env.example
 appsettings.Development.json
 appsettings.*.local.json
+.local/
 *.db
 *.db-shm
 *.db-wal

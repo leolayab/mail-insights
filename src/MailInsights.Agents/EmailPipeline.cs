@@ -86,6 +86,23 @@ public sealed partial class EmailPipeline
     /// </summary>
     public async Task<IReadOnlyList<PipelineResult>> ProcessAsync(IEnumerable<EmailMessage> messages, CancellationToken ct)
     {
+        var results = new List<PipelineResult>();
+        await foreach (var result in ProcessStreamAsync(messages, ct).ConfigureAwait(false))
+        {
+            results.Add(result);
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// Same as <see cref="ProcessAsync"/>, but yields each result as soon as it is ready, so a caller can save it
+    /// (and report progress) before the next email is processed. In-run duplicate detection is kept across the stream.
+    /// </summary>
+    public async IAsyncEnumerable<PipelineResult> ProcessStreamAsync(
+        IEnumerable<EmailMessage> messages,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(messages);
 
         var ordered = messages
@@ -95,7 +112,6 @@ public sealed partial class EmailPipeline
             .ToList();
 
         var seenOrders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var results = new List<PipelineResult>(ordered.Count);
         foreach (var message in ordered)
         {
             ct.ThrowIfCancellationRequested();
@@ -106,10 +122,8 @@ public sealed partial class EmailPipeline
                 result.Source,
                 result.NeedsReview ? string.Join(",", result.ReviewReasons) : "none",
                 result.Tokens?.TotalTokens ?? 0);
-            results.Add(result);
+            yield return result;
         }
-
-        return results;
     }
 
     private async Task<PipelineResult> ProcessOneAsync(EmailMessage message, HashSet<string> seenOrders, CancellationToken ct)

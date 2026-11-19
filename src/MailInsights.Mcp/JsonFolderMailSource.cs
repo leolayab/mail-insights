@@ -35,13 +35,34 @@ public sealed class JsonFolderMailSource : IMailSource
         return messages
             .Where(m => since is null || m.ReceivedAt >= since.Value)
             .Take(take)
-            .Select(m => new EmailSummary(
-                m.Id,
-                m.Sender ?? new EmailAddress(string.Empty, m.From),
-                m.Subject,
-                m.ReceivedAt,
-                // Mask before truncating so a number crossing the cutoff never leaks partially.
-                Snippet.From(SensitiveDataMasker.Mask(m.Body))))
+            .Select(ToSummary)
+            .ToList();
+    }
+
+    private static EmailSummary ToSummary(EmailMessage m) => new(
+        m.Id,
+        m.Sender ?? new EmailAddress(string.Empty, m.From),
+        m.Subject,
+        m.ReceivedAt,
+        // Mask before truncating so a number crossing the cutoff never leaks partially.
+        Snippet.From(SensitiveDataMasker.Mask(m.Body)));
+
+    public async Task<IReadOnlyList<EmailSummary>> ListMessagesAfterAsync(
+        DateTimeOffset? since,
+        MailCursor? after,
+        int limit,
+        CancellationToken ct)
+    {
+        var messages = await LoadAsync(ct).ConfigureAwait(false);
+        var take = MailLimits.ClampListLimit(limit);
+
+        return messages
+            .Where(m => since is null || m.ReceivedAt >= since.Value)
+            .Where(m => after is null || after.IsBefore(m.ReceivedAt, m.Id))
+            .OrderBy(m => m.ReceivedAt.UtcDateTime)
+            .ThenBy(m => m.Id, StringComparer.Ordinal)
+            .Take(take)
+            .Select(ToSummary)
             .ToList();
     }
 

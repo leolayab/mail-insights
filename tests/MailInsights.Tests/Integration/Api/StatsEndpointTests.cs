@@ -1,0 +1,251 @@
+using System.Net;
+using System.Net.Http.Json;
+using FluentAssertions;
+using MailInsights.Api.Stats;
+using MailInsights.Core;
+using MailInsights.Data.Entities;
+using Microsoft.AspNetCore.Mvc;
+
+namespace MailInsights.Tests.Integration.Api;
+
+[Trait("Category", "Integration")]
+public sealed class StatsEndpointTests : IAsyncLifetime, IDisposable
+{
+    private static readonly TimeSpan Bogota = TimeSpan.FromHours(-5);
+    private static readonly DateTimeOffset Aug10 = new(2026, 8, 10, 10, 0, 0, Bogota);
+    private static readonly DateTimeOffset Sep05 = new(2026, 9, 5, 10, 0, 0, Bogota);
+
+    private readonly ApiFactory _factory = new();
+    private HttpClient _client = null!;
+
+    public async Task InitializeAsync()
+    {
+        _client = _factory.CreateClient();
+        await _factory.WithDbAsync(async db =>
+        {
+            SeedData.Purchase(db, "p1", Aug10, "TiendaMax", 125_000_000, "COP", orderId: "TM-1");
+            SeedData.Purchase(db, "p2", Aug10, "TiendaMax", 5_000_000, "COP");
+            SeedData.Purchase(db, "p3", Sep05, "ElectroCumbre", 125_000, "USD", from: "orders@electro.example");
+            SeedData.Purchase(db, "p4", Sep05, "TiendaMax", 99_900, "USD");
+            SeedData.Purchase(db, "pending", Sep05, "TiendaMax", 777_700, "COP", ReviewStatus.Pending);
+            SeedData.Purchase(db, "rejected", Sep05, "TiendaMax", 888_800, "COP", ReviewStatus.Rejected);
+            SeedData.Purchase(db, "approved", Sep05, "Libros", 1_000_000, "COP", ReviewStatus.Approved, from: "ventas@libros.example");
+            SeedData.Purchase(db, "dup", Aug10, "TiendaMax", 125_000_000, "COP", ReviewStatus.Approved, orderId: "TM-1", duplicate: true);
+            SeedData.Email(db, "ad1", EmailCategory.Advertising, Aug10, "news@promo.example");
+            SeedData.Email(db, "ad2", EmailCategory.Advertising, Sep05, "news@promo.example");
+            SeedData.Email(db, "ad3", EmailCategory.Advertising, Sep05, "deals@mail.otra.example", source: "Llm");
+            SeedData.Email(db, "ad-review", EmailCategory.Advertising, Sep05, "news@promo.example", ReviewStatus.Pending, "Llm");
+            SeedData.Email(db, "ed1", EmailCategory.Education, Aug10, "cursos@academia.example");
+            SeedData.Email(db, "ed2", EmailCategory.Education, Sep05, "cursos@academia.example");
+            SeedData.Email(db, "ed3", EmailCategory.Education, Sep05, "info@uni.example");
+            var fin = SeedData.Email(db, "fin1", EmailCategory.Financial, Sep05, "extractos@banco.example");
+            fin.Statement = new Statement { EmailId = "fin1", Institution = "Banco Andino", Type = "statement", Period = "2026-08", AmountMinor = 250_000_000, Currency = "COP" };
+            var finPending = SeedData.Email(db, "fin-pending", EmailCategory.Financial, Sep05, "extractos@banco.example", ReviewStatus.Pending);
+            finPending.Statement = new Statement { EmailId = "fin-pending", Institution = "Banco Falso", Type = "statement", Period = "2026-08" };
+            await db.SaveChangesAsync();
+        });
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    public void Dispose()
+    {
+        _client.Dispose();
+        _factory.Dispose();
+    }
+
+    private async Task<T> Get<T>(string url)
+    {
+        var response = await _client.GetAsync(new Uri(url, UriKind.Relative));
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<T>(ApiFactory.Json))!;
+    }
+
+    [Fact]
+    public async Task Summary_counts_trusted_data_only_and_keeps_currencies_apart()
+    {
+        var summary = await Get<SummaryDto>("/api/stats/summary");
+
+        summary.TotalEmails.Should().Be(17);
+        summary.InReview.Should().Be(3);
+        summary.Rejected.Should().Be(1);
+        summary.TrustedEmails.Should().Be(13);
+        summary.Categories.Should().ContainEquivalentOf(new CategoryCount(EmailCategory.Purchases, 6));
+        summary.Categories.Should().ContainEquivalentOf(new CategoryCount(EmailCategory.Advertising, 3));
+        summary.Totals.Should().BeEquivalentTo(
+            [
+                new CurrencyTotal("COP", 125_000_000 + 5_000_000 + 1_000_000, 3),
+                new CurrencyTotal("USD", 125_000 + 99_900, 2),
+            ],
+            "pending, rejected and duplicate purchases are excluded and COP and USD are never added together");
+        summary.InReviewPercent.Should().Be(Math.Round(100.0 * 3 / 17, 1));
+        summary.ByLlmPercent.Should().Be(Math.Round(100.0 * 2 / 17, 1));
+        (summary.ByRulesPercent + summary.ByLlmPercent).Should().BeApproximately(100, 0.1);
+    }
+
+    [Fact]
+    public async Task Purchases_by_day_and_month_are_per_currency()
+    {
+        var byDay = await Get<List<DayTotal>>("/api/stats/purchases-by-day");
+        var byMonth = await Get<List<MonthTotal>>("/api/stats/purchases-by-month");
+
+        byDay.Should().BeEquivalentTo(
+            [
+                new DayTotal(new DateOnly(2026, 8, 10), "COP", 130_000_000, 2),
+                new DayTotal(new DateOnly(2026, 9, 5), "COP", 1_000_000, 1),
+                new DayTotal(new DateOnly(2026, 9, 5), "USD", 224_900, 2),
+            ],
+            o => o.WithStrictOrdering());
+        byMonth.Should().BeEquivalentTo(
+            [
+                new MonthTotal("2026-08", "COP", 130_000_000, 2),
+                new MonthTotal("2026-09", "COP", 1_000_000, 1),
+                new MonthTotal("2026-09", "USD", 224_900, 2),
+            ],
+            o => o.WithStrictOrdering());
+    }
+
+    [Fact]
+    public async Task Top_merchants_are_ranked_within_each_currency()
+    {
+        var all = await Get<List<MerchantTotal>>("/api/stats/top-merchants");
+        var usd = await Get<List<MerchantTotal>>("/api/stats/top-merchants?currency=usd&limit=1");
+
+        all.Should().BeEquivalentTo(
+            [
+                new MerchantTotal("TiendaMax", "COP", 130_000_000, 2),
+                new MerchantTotal("Libros", "COP", 1_000_000, 1),
+                new MerchantTotal("ElectroCumbre", "USD", 125_000, 1),
+                new MerchantTotal("TiendaMax", "USD", 99_900, 1),
+            ],
+            o => o.WithStrictOrdering());
+        usd.Should().Equal(new MerchantTotal("ElectroCumbre", "USD", 125_000, 1));
+    }
+
+    [Fact]
+    public async Task Education_by_month_counts_per_sender()
+    {
+        var months = await Get<List<EducationMonth>>("/api/stats/education-by-month");
+
+        months.Select(m => (m.Month, m.Count)).Should().Equal(("2026-08", 1), ("2026-09", 2));
+        months[1].Senders.Select(s => (s.Sender, s.Count)).Should().BeEquivalentTo(new[] { ("cursos@academia.example", 1), ("info@uni.example", 1) });
+    }
+
+    [Fact]
+    public async Task Ads_by_sender_excludes_items_in_review()
+    {
+        var ads = await Get<List<SenderCount>>("/api/stats/ads-by-sender?limit=10");
+
+        ads.Select(a => (a.Sender, a.Count)).Should().Equal(("news@promo.example", 2), ("deals@mail.otra.example", 1));
+    }
+
+    [Fact]
+    public async Task Statements_lists_trusted_statements_only()
+    {
+        var statements = await Get<List<StatementItem>>("/api/stats/statements");
+
+        statements.Should().ContainSingle().Which.Should().Match<StatementItem>(s =>
+            s.EmailId == "fin1" && s.Institution == "Banco Andino" && s.AmountMinor == 250_000_000 && s.Currency == "COP");
+    }
+
+    [Fact]
+    public async Task Date_range_is_inclusive_in_the_app_time_zone()
+    {
+        // 2026-08-31 23:30 in Bogota is 2026-09-01 04:30 UTC: it belongs to August locally.
+        await _factory.WithDbAsync(async db =>
+        {
+            SeedData.Email(db, "late", EmailCategory.Other, new DateTimeOffset(2026, 8, 31, 23, 30, 0, Bogota));
+            await db.SaveChangesAsync();
+        });
+
+        var august = await Get<SummaryDto>("/api/stats/summary?from=2026-08-01&to=2026-08-31");
+        var sept = await Get<SummaryDto>("/api/stats/summary?from=2026-09-01&to=2026-09-30");
+
+        august.TotalEmails.Should().Be(6);
+        august.Categories.Single(c => c.Category == EmailCategory.Other).Count.Should().Be(1);
+        sept.TotalEmails.Should().Be(12);
+        sept.Totals.Should().BeEquivalentTo([new CurrencyTotal("COP", 1_000_000, 1), new CurrencyTotal("USD", 224_900, 2)]);
+    }
+
+    [Fact]
+    public async Task Sender_filter_accepts_an_address_or_a_domain()
+    {
+        var byAddress = await Get<List<SenderCount>>("/api/stats/ads-by-sender?sender=news@promo.example");
+        var byParentDomain = await Get<List<SenderCount>>("/api/stats/ads-by-sender?sender=otra.example");
+
+        byAddress.Should().ContainSingle().Which.Sender.Should().Be("news@promo.example");
+        byParentDomain.Should().ContainSingle().Which.Sender.Should().Be("deals@mail.otra.example");
+    }
+
+    [Fact]
+    public async Task Category_and_currency_filters_apply()
+    {
+        var ads = await Get<SummaryDto>("/api/stats/summary?category=advertising");
+        var cop = await Get<SummaryDto>("/api/stats/summary?currency=COP");
+        var adsPurchases = await Get<List<DayTotal>>("/api/stats/purchases-by-day?category=Advertising");
+
+        ads.TotalEmails.Should().Be(4);
+        ads.Totals.Should().BeEmpty();
+        cop.Totals.Should().ContainSingle().Which.Currency.Should().Be("COP");
+        adsPurchases.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("/api/stats/summary?from=2026-09-10&to=2026-09-01", "from")]
+    [InlineData("/api/stats/summary?category=Spam", "category")]
+    [InlineData("/api/stats/summary?category=1", "category")]
+    [InlineData("/api/stats/summary?currency=EUR", "currency")]
+    [InlineData("/api/stats/summary?sender=not%20a%20sender", "sender")]
+    [InlineData("/api/stats/top-merchants?limit=0", "limit")]
+    [InlineData("/api/stats/ads-by-sender?limit=1000", "limit")]
+    [InlineData("/api/emails?page=0", "page")]
+    [InlineData("/api/emails?pageSize=500", "pageSize")]
+    [InlineData("/api/emails?reviewStatus=Maybe", "reviewStatus")]
+    public async Task Invalid_filters_return_problem_details(string url, string field)
+    {
+        var response = await _client.GetAsync(new Uri(url, UriKind.Relative));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        problem!.Errors.Should().ContainKey(field);
+    }
+
+    [Fact]
+    public async Task Malformed_date_is_a_bad_request()
+    {
+        var response = await _client.GetAsync(new Uri("/api/stats/summary?from=yesterday", UriKind.Relative));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Emails_are_paged_newest_first_and_filter_by_review_status()
+    {
+        var first = await Get<EmailPage>("/api/emails?pageSize=5");
+        var pending = await Get<EmailPage>("/api/emails?reviewStatus=pending");
+        var usd = await Get<EmailPage>("/api/emails?currency=USD");
+
+        first.Total.Should().Be(17);
+        first.Items.Should().HaveCount(5);
+        first.Items.Select(i => i.ReceivedAt).Should().BeInDescendingOrder();
+        pending.Items.Select(i => i.Id).Should().BeEquivalentTo("pending", "ad-review", "fin-pending");
+        usd.Items.Select(i => i.Id).Should().BeEquivalentTo("p3", "p4");
+        usd.Items.Should().OnlyContain(i => i.Currency == "USD" && i.AmountMinor > 0);
+    }
+
+    [Fact]
+    public async Task Cors_allows_only_the_dashboard_origin()
+    {
+        using var allowed = new HttpRequestMessage(HttpMethod.Get, "/api/stats/summary");
+        allowed.Headers.Add("Origin", "http://dashboard.test");
+        using var other = new HttpRequestMessage(HttpMethod.Get, "/api/stats/summary");
+        other.Headers.Add("Origin", "http://evil.test");
+
+        var ok = await _client.SendAsync(allowed);
+        var denied = await _client.SendAsync(other);
+
+        ok.Headers.GetValues("Access-Control-Allow-Origin").Should().Equal("http://dashboard.test");
+        denied.Headers.Contains("Access-Control-Allow-Origin").Should().BeFalse();
+    }
+}

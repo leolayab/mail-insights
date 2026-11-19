@@ -36,6 +36,14 @@ public sealed class AnthropicStrategy : ILlmProviderStrategy
     {
         LlmSettings.RequireNoneMissing(this, options);
         LlmSettings.RequireHttps(options.Endpoint, required: false);
+        if (LlmSettings.IsAzureOpenAIHost(options.Endpoint))
+        {
+            // A leftover Azure endpoint would become Claude's base URL and every call would fail to connect.
+            throw new InvalidOperationException(
+                $"{LlmOptions.SectionName}:{nameof(LlmOptions.Endpoint)} is an Azure OpenAI URL ('{options.Endpoint}'); leave it empty for Anthropic (it is only for a custom Claude base URL).");
+        }
+
+        LlmSettings.RejectPlaceholders(options);
     }
 
     public LlmClients CreateClients(LlmOptions options, HttpClient? httpClient = null)

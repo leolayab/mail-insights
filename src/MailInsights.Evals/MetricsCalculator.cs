@@ -267,12 +267,8 @@ public static class MetricsCalculator
                 var model = settings.AgentModels.TryGetValue(g.Key, out var m) ? m : "unknown";
                 var input = g.Sum(c => c.InputTokens);
                 var output = g.Sum(c => c.OutputTokens);
-                decimal? cost = null;
-                if (settings.Pricing.Models.TryGetValue(model, out var price))
-                {
-                    cost = Math.Round((input * price.InputPerMillion + output * price.OutputPerMillion) / 1_000_000m, 6);
-                }
-                else
+                var cost = settings.Pricing.CostOf(model, input, output);
+                if (cost is null)
                 {
                     missing.Add(model);
                 }

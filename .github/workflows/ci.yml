@@ -24,13 +24,40 @@ jobs:
       - name: Test
         run: dotnet test --no-build --configuration Release --verbosity normal
 
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Generated API types are up to date
+        run: npm run gen:api && git diff --exit-code -- src/api/schema.d.ts
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
   docker:
     # Builds each image from the plain Dockerfile (no push), so a broken Dockerfile fails CI.
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        target: [api, mcp, evals]
+        target: [api, mcp, evals, dashboard]
     steps:
       - uses: actions/checkout@v4
 

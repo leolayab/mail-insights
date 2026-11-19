@@ -197,6 +197,12 @@ public sealed partial class EvidenceValidator(TimeProvider time)
     /// The amount the evidence states: the first amount after the last total keyword, else the last amount before
     /// it, else the first amount. So "Subtotal $80.000 Total $89.900" reads as 89.900.
     /// </summary>
+    /// <summary>
+    /// The amount (and its currency) the evidence states, chosen exactly as validation chooses it, so stored values
+    /// and validated values always come from the same match.
+    /// </summary>
+    public static Money? AmountStatedIn(string evidence) => AmountIn(evidence);
+
     private static Money? AmountIn(string evidence)
     {
         var all = MoneyParser.FindAll(evidence);
