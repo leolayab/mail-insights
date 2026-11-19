@@ -234,6 +234,37 @@ public sealed class RunTests : IDisposable
     }
 
     [Fact]
+    public async Task InitialSince_without_offset_starts_at_midnight_in_the_app_time_zone()
+    {
+        var bogota = TimeSpan.FromHours(-5);
+        _factory.InitialSince = null;
+        _factory.InitialSinceText = "2026-08-01";
+        Email("late-july", new DateTimeOffset(2026, 7, 31, 20, 0, 0, bogota));
+        Email("first-august", new DateTimeOffset(2026, 8, 1, 0, 30, 0, bogota));
+        using var client = _factory.CreateClient();
+
+        var run = await _factory.RunAndWaitAsync(client);
+
+        run.EmailsProcessed.Should().Be(1, "31 Jul 20:00 in Bogota is 1 Aug 01:00 UTC, but it is still July locally");
+        run.ProcessedFrom.Should().Be(new DateTimeOffset(2026, 8, 1, 0, 0, 0, bogota));
+        (await _factory.WithDbAsync(db => db.Emails.Select(e => e.Id).ToListAsync())).Should().Equal("first-august");
+    }
+
+    [Fact]
+    public async Task Invalid_InitialSince_fails_the_run_with_a_clear_message()
+    {
+        _factory.InitialSince = null;
+        _factory.InitialSinceText = "first of august";
+        Email("a", Initial.AddDays(1));
+        using var client = _factory.CreateClient();
+
+        var run = await _factory.RunAndWaitAsync(client);
+
+        run.Status.Should().Be(RunStatus.Failed);
+        run.ErrorMessage.Should().Contain("Runs:InitialSince");
+    }
+
+    [Fact]
     public async Task Unknown_run_is_404()
     {
         using var client = _factory.CreateClient();

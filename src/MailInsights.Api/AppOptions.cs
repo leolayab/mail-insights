@@ -17,8 +17,11 @@ public sealed class RunsOptions
 {
     public const string SectionName = "Runs";
 
-    /// <summary>Lower bound for the very first run; null reads the whole mailbox.</summary>
-    public DateTimeOffset? InitialSince { get; set; }
+    /// <summary>
+    /// Lower bound for the very first run; empty reads the whole mailbox. A date or time without an offset
+    /// ("2026-08-01") is local to App:TimeZone (midnight there); one with an offset or "Z" is used as is.
+    /// </summary>
+    public string? InitialSince { get; set; }
 
     /// <summary>Summaries requested per page from the mail source.</summary>
     public int PageSize { get; set; } = 50;
@@ -44,6 +47,29 @@ public sealed class DashboardOptions
 
 public static class AppTime
 {
+    /// <summary>
+    /// Parses a date or date-time. Without an offset it is local time in <paramref name="zone"/> (a bare date is
+    /// midnight there); with an offset or "Z" it is that instant.
+    /// </summary>
+    public static bool TryParseInstant(string text, TimeZoneInfo zone, out DateTimeOffset instant)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        instant = default;
+        if (!DateTime.TryParse(
+                text?.Trim(),
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind,
+                out var parsed))
+        {
+            return false;
+        }
+
+        instant = parsed.Kind == DateTimeKind.Unspecified
+            ? new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(parsed, zone))
+            : new DateTimeOffset(parsed.ToUniversalTime());
+        return true;
+    }
+
     /// <summary>The configured zone, or UTC-05:00 when the system has no tz database entry for it.</summary>
     public static TimeZoneInfo ResolveZone(string id) =>
         TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone)

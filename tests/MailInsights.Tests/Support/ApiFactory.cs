@@ -38,6 +38,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public DateTimeOffset? InitialSince { get; set; }
 
+    /// <summary>Raw Runs:InitialSince text (wins over <see cref="InitialSince"/>), e.g. "2026-08-01".</summary>
+    public string? InitialSinceText { get; set; }
+
     public int? MaxEmailsPerRun { get; set; }
 
     /// <summary>One model price (per 1M tokens) for cost tests.</summary>
@@ -61,7 +64,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("App:ConfigFolder", Path.Combine(RepoPaths.Root, "config"));
         builder.UseSetting("App:TimeZone", "America/Bogota");
         builder.UseSetting("Dashboard:Origin", "http://dashboard.test");
-        if (InitialSince is { } since)
+        if (InitialSinceText is { } sinceText)
+        {
+            builder.UseSetting("Runs:InitialSince", sinceText);
+        }
+        else if (InitialSince is { } since)
         {
             builder.UseSetting("Runs:InitialSince", since.ToString("O"));
         }

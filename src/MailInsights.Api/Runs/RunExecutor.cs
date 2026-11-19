@@ -25,6 +25,7 @@ public sealed partial class RunExecutor(
     IOptions<RunsOptions> runsOptions,
     IOptions<PricingOptions> pricing,
     TimeProvider time,
+    TimeZoneInfo zone,
     ILogger<RunExecutor> logger)
 {
     public const string CancelledMessage = "Cancelled";
@@ -194,7 +195,17 @@ public sealed partial class RunExecutor(
             .FirstOrDefaultAsync(ct)
             .ConfigureAwait(false);
 
-        var since = runsOptions.Value.InitialSince;
+        DateTimeOffset? since = null;
+        if (runsOptions.Value.InitialSince is { Length: > 0 } text && !string.IsNullOrWhiteSpace(text))
+        {
+            if (!AppTime.TryParseInstant(text, zone, out var parsed))
+            {
+                throw new InvalidOperationException($"Runs:InitialSince '{text}' is not a valid date (use yyyy-MM-dd).");
+            }
+
+            since = parsed;
+        }
+
         var after = last is { ProcessedTo: { } to, ProcessedToEmailId: { } id }
             ? new MailCursor(new DateTimeOffset(to, TimeSpan.Zero), id)
             : null;
