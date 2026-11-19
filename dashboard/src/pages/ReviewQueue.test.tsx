@@ -18,6 +18,7 @@ const item = (patch: Partial<ReviewItem>): ReviewItem => ({
   purchase: null,
   statement: null,
   reviewStatus: 'Pending',
+  version: 3,
   ...patch,
 });
 
@@ -58,7 +59,8 @@ describe('Review queue', () => {
     await user.click(within(row).getByRole('button', { name: 'Assign category' }));
 
     const patch = fetch.mock.calls.find(([, init]) => init?.method === 'PATCH');
-    expect(JSON.parse(String(patch![1]!.body))).toEqual({ action: 'Correct', category: 'Education', purchase: null, statement: null });
+    expect(JSON.parse(String(patch![1]!.body))).toEqual({ action: 'Correct', category: 'Education', purchase: null, statement: null, version: 3 });
+    expect(new Headers(patch![1]!.headers).get('X-MailInsights-Client')).toBe('dashboard');
   });
 });
 
@@ -109,5 +111,35 @@ describe('Reprocess with model', () => {
     await user.click(await screen.findByRole('button', { name: 'Reprocess with model' }));
 
     expect(await screen.findByText(/Reprocessing needs a model/)).toBeInTheDocument();
+  });
+});
+
+describe('Write requests', () => {
+  it('send the client header and the version the reviewer saw', async () => {
+    const fetch = mockFetch({
+      'GET /api/review-queue': () => json(page([item({ version: 7 })])),
+      'PATCH /api/review-queue/m1': () => new Response(null, { status: 204 }),
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<ReviewQueuePage />, { route: '/review' });
+
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+
+    const patch = fetch.mock.calls.find(([, init]) => init?.method === 'PATCH');
+    expect(JSON.parse(String(patch![1]!.body))).toMatchObject({ action: 'Approve', version: 7 });
+    expect(new Headers(patch![1]!.headers).get('X-MailInsights-Client')).toBe('dashboard');
+  });
+
+  it('shows the stale-item message on 409', async () => {
+    mockFetch({
+      'GET /api/review-queue': () => json(page([item({})])),
+      'PATCH /api/review-queue/m1': () => json({ title: 'Conflict', detail: 'This item changed since you loaded it. Reload and review it again.' }, 409),
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<ReviewQueuePage />, { route: '/review' });
+
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This item changed since you loaded it');
   });
 });

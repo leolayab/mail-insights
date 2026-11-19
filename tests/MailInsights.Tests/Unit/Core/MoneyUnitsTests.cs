@@ -43,4 +43,13 @@ public class MoneyUnitsTests
     {
         MoneyUnits.NormalizeCurrency(input).Should().Be(expected);
     }
+
+    [Fact]
+    public void ToMinor_rejects_amounts_too_large_for_minor_units_without_throwing()
+    {
+        MoneyUnits.TryToMinor(decimal.MaxValue, "USD", out _).Should().BeFalse();
+        MoneyUnits.TryToMinor((decimal)long.MaxValue, "COP", out _).Should().BeFalse();
+        MoneyUnits.TryToMinor(92_233_720_368_547_758.07m, "USD", out var max).Should().BeTrue();
+        max.Should().Be(long.MaxValue);
+    }
 }

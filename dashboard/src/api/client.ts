@@ -36,11 +36,18 @@ function messageOf(status: number, body: unknown): string {
   return `Request failed (${status})`;
 }
 
+/** Sent on every write; the API refuses POST/PATCH without it (cross-site request protection). */
+export const CLIENT_HEADER = 'X-MailInsights-Client';
+
 export async function request<T>(method: string, path: string, options: { query?: Query; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const response = await fetch(withQuery(path, options.query), {
     method,
     signal: options.signal,
-    headers: options.body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+    headers: {
+      Accept: 'application/json',
+      ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(method === 'GET' ? {} : { [CLIENT_HEADER]: 'dashboard' }),
+    },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const body = await parse(response);

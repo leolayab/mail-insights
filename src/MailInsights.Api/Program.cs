@@ -66,7 +66,7 @@ builder.Services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions
     .Configure<IOptions<DashboardOptions>>((cors, dashboard) => cors.AddDefaultPolicy(policy => policy
         .WithOrigins(dashboard.Value.Origin)
         .WithMethods("GET", "POST", "PATCH")
-        .WithHeaders("Content-Type")));
+        .WithHeaders("Content-Type", ClientHeader.Name)));
 
 builder.Services.AddMailInsightsHealthChecks();
 
@@ -80,12 +80,16 @@ _ = app.Services.GetRequiredService<AgentClients>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCors();
+app.UseClientHeaderForWrites();
 
 app.MapOpenApi();
 app.MapMailInsightsHealthChecks();
 app.MapRunEndpoints();
 app.MapStatsEndpoints();
 app.MapReviewEndpoints();
+app.MapGet("/api/settings", (IOptions<AppOptions> options) => TypedResults.Ok(new AppSettingsDto(options.Value.TimeZone)))
+    .WithTags("Settings")
+    .WithSummary("Settings the dashboard needs, such as the time zone that dates and presets use.");
 
 await app.RunAsync();
 

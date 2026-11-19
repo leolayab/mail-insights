@@ -51,13 +51,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(x => new { x.Category, x.NeedsReview });
             e.HasIndex(x => x.ReviewStatus);
             e.Property(x => x.Source).HasMaxLength(8);
+            e.Property(x => x.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<Purchase>(e =>
         {
             e.HasIndex(x => x.EmailId).IsUnique();
             e.HasIndex(x => new { x.Currency, x.Date });
+            // Merchant and order id compare case-insensitively everywhere (dedup check, review check, unique index),
+            // matching the pipeline's in-run dedup, so totals never depend on run boundaries.
             e.Property(x => x.Merchant).UseCollation("NOCASE");
+            e.Property(x => x.OrderId).UseCollation("NOCASE");
             e.Property(x => x.Currency).HasMaxLength(3);
             e.HasIndex(x => new { x.Merchant, x.OrderId })
                 .IsUnique()

@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CATEGORIES, CURRENCIES } from '../api/types';
 import type { Query } from '../api/client';
+import { useAppSettings } from './queries';
 
 export const PRESETS = [
   { id: 'today', label: 'Today' },
@@ -24,23 +25,37 @@ export interface Filters {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** Local calendar date as yyyy-MM-dd. */
-export function isoDate(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** A UTC calendar date as yyyy-MM-dd. */
+const iso = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+
+/** The browser's own zone, used until the app zone is known. */
+export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/**
+ * Today's date (yyyy-MM-dd) in an IANA time zone. The API reads from/to in App:TimeZone, so presets must use that
+ * zone, not the browser's. An unknown zone falls back to the browser's.
+ */
+export function todayIn(timeZone: string, now: Date = new Date()): string {
+  let format: Intl.DateTimeFormat;
+  try {
+    format = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  } catch {
+    format = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' });
+  }
+  const parts = Object.fromEntries(format.formatToParts(now).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-/** Date bounds for a preset, relative to `today` (local). */
-export function rangeFor(preset: Preset, today: Date, custom: { from?: string; to?: string } = {}): { from?: string; to?: string } {
+/** Date bounds for a preset, from today's date (yyyy-MM-dd) in the app zone. */
+export function rangeFor(preset: Preset, today: string, custom: { from?: string; to?: string } = {}): { from?: string; to?: string } {
+  const [y, m, d] = today.split('-').map(Number) as [number, number, number];
   switch (preset) {
     case 'today':
-      return { from: isoDate(today), to: isoDate(today) };
-    case '7d': {
-      const start = new Date(today);
-      start.setDate(start.getDate() - 6);
-      return { from: isoDate(start), to: isoDate(today) };
-    }
+      return { from: today, to: today };
+    case '7d':
+      return { from: iso(new Date(Date.UTC(y, m - 1, d - 6))), to: today };
     case 'month':
-      return { from: isoDate(new Date(today.getFullYear(), today.getMonth(), 1)), to: isoDate(today) };
+      return { from: iso(new Date(Date.UTC(y, m - 1, 1))), to: today };
     case 'custom':
       return { from: custom.from, to: custom.to };
     default:
@@ -67,8 +82,8 @@ export function readFilters(params: URLSearchParams): Filters {
   };
 }
 
-/** API query for the filters (dates resolved from the preset). */
-export function toQuery(filters: Filters, today = new Date()): Query {
+/** API query for the filters (dates resolved from the preset and today's date in the app zone). */
+export function toQuery(filters: Filters, today: string): Query {
   const { from, to } = rangeFor(filters.preset, today, filters);
   return { from, to, category: filters.category, sender: filters.sender, currency: filters.currency };
 }
@@ -77,6 +92,8 @@ export function toQuery(filters: Filters, today = new Date()): Query {
 export function useFilters() {
   const [params, setParams] = useSearchParams();
   const filters = useMemo(() => readFilters(params), [params]);
+  const settings = useAppSettings();
+  const today = todayIn(settings.data?.timeZone ?? browserZone());
 
   const update = useCallback(
     (patch: Partial<Filters>) => {
@@ -99,7 +116,7 @@ export function useFilters() {
 
   const reset = useCallback(() => setParams(new URLSearchParams()), [setParams]);
 
-  return { filters, query: toQuery(filters), update, reset };
+  return { filters, today, query: toQuery(filters, today), update, reset };
 }
 
 /** Page number kept in the URL (?page=). */

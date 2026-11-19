@@ -31,7 +31,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('Run now', () => {
   it('is disabled while the run is active and shows progress, then the summary', async () => {
     let status: RunDto = run({});
-    mockFetch({
+    const fetchSpy = mockFetch({
       'GET /api/runs': () => json([]),
       'POST /api/runs': () => json({ id: 'r1' }, 202),
       'GET /api/runs/r1': () => json(status),
@@ -42,6 +42,8 @@ describe('Run now', () => {
 
     await user.click(screen.getByRole('button', { name: 'Run now' }));
 
+    const post = fetchSpy.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(new Headers(post![1]!.headers).get('X-MailInsights-Client')).toBe('dashboard');
     expect(await screen.findByText(/4 of 10 emails/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Running…' })).toBeDisabled();
 

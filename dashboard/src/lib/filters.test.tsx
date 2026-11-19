@@ -3,7 +3,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FilterBar } from '../components/FilterBar';
 import { renderWithProviders } from '../test/utils';
-import { rangeFor, readFilters, toQuery } from './filters';
+import { rangeFor, readFilters, toQuery, todayIn } from './filters';
 
 const search = () => new URLSearchParams(screen.getByTestId('location').textContent ?? '');
 
@@ -49,12 +49,24 @@ describe('filter state in the URL', () => {
     expect(filters).toEqual({ preset: 'all', from: undefined, to: undefined, category: undefined, sender: undefined, currency: undefined });
   });
 
-  it('turns presets into date ranges', () => {
-    const today = new Date(2026, 10, 19);
+  it('turns presets into date ranges from the app date', () => {
+    const today = '2026-11-19';
     expect(rangeFor('today', today)).toEqual({ from: '2026-11-19', to: '2026-11-19' });
     expect(rangeFor('7d', today)).toEqual({ from: '2026-11-13', to: '2026-11-19' });
+    expect(rangeFor('7d', '2026-03-03')).toEqual({ from: '2026-02-25', to: '2026-03-03' });
     expect(rangeFor('month', today)).toEqual({ from: '2026-11-01', to: '2026-11-19' });
     expect(rangeFor('all', today)).toEqual({});
     expect(toQuery({ preset: 'month', currency: 'COP' }, today)).toEqual({ from: '2026-11-01', to: '2026-11-19', category: undefined, sender: undefined, currency: 'COP' });
+  });
+
+  it("uses the app time zone for today, not the browser's", () => {
+    const instant = new Date('2026-11-20T01:00:00Z');
+    expect(todayIn('America/Bogota', instant)).toBe('2026-11-19');
+    expect(todayIn('UTC', instant)).toBe('2026-11-20');
+    expect(todayIn('Asia/Tokyo', new Date('2026-11-19T16:00:00Z'))).toBe('2026-11-20');
+  });
+
+  it('falls back to the browser zone for an unknown zone', () => {
+    expect(todayIn('Not/AZone', new Date('2026-11-20T01:00:00Z'))).toMatch(/^2026-11-(19|20)$/);
   });
 });

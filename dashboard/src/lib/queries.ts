@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiGet, type Query } from '../api/client';
 import type {
+  AppSettingsDto,
   DayTotal,
   EducationMonth,
   EmailPage,
@@ -41,3 +42,12 @@ export const useReviewQueue = (q: Query) =>
 
 export const useRuns = () =>
   useQuery({ queryKey: ['data', 'runs'], queryFn: ({ signal }) => apiGet<RunDto[]>('/api/runs', { limit: 50 }, signal) });
+
+/** App settings (time zone). They never change while the app runs. */
+export const useAppSettings = () =>
+  useQuery({
+    queryKey: ['settings'],
+    queryFn: ({ signal }) => apiGet<AppSettingsDto>('/api/settings', undefined, signal),
+    staleTime: Infinity,
+    retry: false,
+  });

@@ -87,7 +87,8 @@ public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
             e.Classification.ReviewReasons,
             e.Purchase is { } p ? new PurchaseValues(p.Merchant, p.AmountMinor, p.Currency, p.Date, p.OrderId, p.IsDuplicate) : null,
             e.Statement is { } s ? new StatementValues(s.Institution, s.Type, s.Period, s.AmountMinor, s.Currency) : null,
-            e.Classification.ReviewStatus)).ToList();
+            e.Classification.ReviewStatus,
+            e.Classification.Version)).ToList();
         return new ReviewPage(items, page, pageSize, total);
     }
 
@@ -108,6 +109,11 @@ public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
         if (classification.ReviewStatus is not (ReviewStatus.Pending or ReviewStatus.Rejected))
         {
             return new ReviewOutcome(ReviewOutcomeKind.Conflict, Message: $"Email is not waiting for review (status {classification.ReviewStatus}).");
+        }
+
+        if (request.Version is { } seen && seen != classification.Version)
+        {
+            return new ReviewOutcome(ReviewOutcomeKind.Conflict, Message: StaleMessage);
         }
 
         if (classification.ReviewStatus == ReviewStatus.Rejected && request.Action != ReviewAction.Correct)
@@ -228,11 +234,23 @@ public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
         return await FinishAsync(classification, status, ct).ConfigureAwait(false);
     }
 
+    private const string StaleMessage = "This item changed since you loaded it (for example, a reprocess run updated it). Reload and review it again.";
+
     private async Task<ReviewOutcome> FinishAsync(Classification classification, ReviewStatus status, CancellationToken ct)
     {
         classification.ReviewStatus = status;
         classification.ReviewedAt = time.GetUtcNow().UtcDateTime;
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        classification.Version++;
+        try
+        {
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A run rewrote the row between our read and our save: never accept values the reviewer did not see.
+            return new ReviewOutcome(ReviewOutcomeKind.Conflict, Message: StaleMessage);
+        }
+
         return ReviewOutcome.Ok;
     }
 

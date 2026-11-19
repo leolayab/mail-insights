@@ -67,6 +67,10 @@ namespace MailInsights.Data.Migrations
                         .HasMaxLength(8)
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("EmailId");
 
                     b.HasIndex("ReviewStatus");
@@ -208,7 +212,8 @@ namespace MailInsights.Data.Migrations
                         .UseCollation("NOCASE");
 
                     b.Property<string>("OrderId")
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
 
                     b.HasKey("Id");
 

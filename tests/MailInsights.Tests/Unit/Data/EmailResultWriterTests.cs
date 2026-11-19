@@ -184,4 +184,77 @@ public sealed class EmailResultWriterTests : IDisposable
         await using var db = _db.CreateContext();
         (await db.Purchases.CountAsync()).Should().Be(0);
     }
+
+    [Fact]
+    public async Task Order_ids_that_differ_only_in_case_are_the_same_order_across_runs()
+    {
+        await Save(Message("m1"), Result("m1", extraction: Purchase("TiendaMax", "TM-1")));
+        var outcome = await Save(Message("m2"), Result("m2", extraction: Purchase("TiendaMax", "tm-1")));
+
+        outcome.NeedsReview.Should().BeTrue();
+        await using var db = _db.CreateContext();
+        (await db.Purchases.SingleAsync(p => p.EmailId == "m2")).IsDuplicate.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Order_ids_that_differ_only_in_case_cannot_both_be_unique_rows()
+    {
+        await Save(Message("m1"), Result("m1", extraction: Purchase("TiendaMax", "TM-1")));
+        await using var db = _db.CreateContext();
+        db.Emails.Add(new Email { Id = "x", Subject = "s" });
+        db.Purchases.Add(new MailInsights.Data.Entities.Purchase { EmailId = "x", Merchant = "TiendaMax", OrderId = "tm-1" });
+
+        var act = () => db.SaveChangesAsync();
+
+        await act.Should().ThrowAsync<DbUpdateException>();
+    }
+
+    [Fact]
+    public async Task Statement_currency_comes_from_the_same_amount_the_validator_reads()
+    {
+        var statement = new StatementData(
+            new("Banco Andino", "Banco Andino"),
+            new("statement", "Extracto"),
+            new("2026-08", "agosto 2026"),
+            new(100_000m, "USD 50.00; total COP 100.000"));
+
+        await Save(Message("m1"), Result("m1", EmailCategory.Financial, statement, calls: []));
+
+        await using var db = _db.CreateContext();
+        var saved = await db.Statements.SingleAsync();
+        saved.Currency.Should().Be("COP");
+        saved.AmountMinor.Should().Be(10_000_000L);
+    }
+
+    [Fact]
+    public async Task Statement_amount_that_does_not_match_its_evidence_is_not_stored()
+    {
+        var statement = new StatementData(
+            new("Banco Andino", "Banco Andino"),
+            new("statement", "Extracto"),
+            new("2026-08", "agosto 2026"),
+            new(999m, "Pago total: $2.500.000 COP"));
+
+        await Save(Message("m1"), Result("m1", EmailCategory.Financial, statement, calls: []));
+
+        await using var db = _db.CreateContext();
+        var saved = await db.Statements.SingleAsync();
+        saved.AmountMinor.Should().BeNull();
+        saved.Currency.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Every_save_changes_the_classification_version()
+    {
+        await Save(Message("m1"), Result("m1", extraction: Purchase(), reasons: [ReviewReasons.LowConfidence]));
+        await using (var db = _db.CreateContext())
+        {
+            (await db.Classifications.SingleAsync()).Version.Should().Be(1);
+        }
+
+        await Save(Message("m1"), Result("m1", extraction: Purchase(), reasons: [ReviewReasons.LowConfidence]));
+
+        await using var check = _db.CreateContext();
+        (await check.Classifications.SingleAsync()).Version.Should().Be(2);
+    }
 }

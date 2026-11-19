@@ -49,6 +49,12 @@ public sealed class Classification
     /// <summary>UTC.</summary>
     public DateTime? ReviewedAt { get; set; }
 
+    /// <summary>
+    /// Bumped on every write (pipeline or review). A concurrency token: an update based on an older version fails,
+    /// and the review API refuses a decision made on values the reviewer did not see.
+    /// </summary>
+    public int Version { get; set; } = 1;
+
     /// <summary>True when this result counts in totals: accepted by validation or approved/corrected by a person.</summary>
     public static bool IsTrustedStatus(ReviewStatus status) =>
         status is ReviewStatus.NotRequired or ReviewStatus.Approved or ReviewStatus.Corrected;

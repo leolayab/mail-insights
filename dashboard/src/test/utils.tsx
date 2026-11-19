@@ -33,12 +33,18 @@ export function json(body: unknown, status = 200): Response {
 
 type Handler = (url: URL, init?: RequestInit) => Response | Promise<Response>;
 
+/** Requests every page makes on load (latest run, app settings); a test can override them. */
+const DEFAULTS: Record<string, Handler> = {
+  'GET /api/runs': () => json([]),
+  'GET /api/settings': () => json({ timeZone: 'America/Bogota' }),
+};
+
 /** Replaces fetch with a router of handlers keyed by "METHOD /path". */
 export function mockFetch(handlers: Record<string, Handler>) {
   const spy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost');
     const key = `${init?.method ?? 'GET'} ${url.pathname}`;
-    const handler = handlers[key];
+    const handler = handlers[key] ?? DEFAULTS[key];
     if (!handler) throw new Error(`Unexpected request ${key}`);
     return handler(url, init);
   });

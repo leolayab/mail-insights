@@ -153,6 +153,17 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         }
     }
 
+    /// <summary>The header the dashboard sends on every write (POST/PATCH); required by the API.</summary>
+    public const string ClientHeader = "X-MailInsights-Client";
+
+    /// <summary>Test clients act like the dashboard: they send the client header on every request.</summary>
+    protected override void ConfigureClient(HttpClient client)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        base.ConfigureClient(client);
+        client.DefaultRequestHeaders.Add(ClientHeader, "dashboard");
+    }
+
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);

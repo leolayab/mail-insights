@@ -27,6 +27,21 @@ public sealed class EmailResultWriter(AppDbContext db)
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(context);
 
+        try
+        {
+            return await SaveOnceAsync(message, result, context, ct).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A review was saved between our read and our write: start over from the current row, which keeps the
+            // human decision if there is one.
+            db.ChangeTracker.Clear();
+            return await SaveOnceAsync(message, result, context, ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<SaveOutcome> SaveOnceAsync(EmailMessage message, PipelineResult result, SaveContext context, CancellationToken ct)
+    {
         var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
         await using (transaction.ConfigureAwait(false))
         {
@@ -57,7 +72,13 @@ public sealed class EmailResultWriter(AppDbContext db)
             SetStatement(email, result);
 
             var needsReview = reasons.Count > 0;
+            var isNew = email.Classification is null;
             var classification = email.Classification ??= new Classification { EmailId = email.Id };
+            if (!isNew)
+            {
+                classification.Version++;
+            }
+
             classification.Category = result.Category;
             classification.OriginalCategory = null;
             classification.Source = result.Source;
@@ -157,12 +178,14 @@ public sealed class EmailResultWriter(AppDbContext db)
         statement.Period = Clean(data.Period?.Value);
 
         // Statements carry no currency field: read it deterministically from the amount's evidence (kept in memory only).
+        // Amount and currency both come from the one amount validation reads in the evidence; if the value does not
+        // match it, neither is stored.
         string? currency = null;
         long? amountMinor = null;
-        if (data.Amount is { } amount && MoneyParser.TryParse(amount.Evidence, out var money))
+        if (data.Amount is { } amount && EvidenceValidator.AmountStatedIn(amount.Evidence) is { } money && money.Amount == amount.Value)
         {
             currency = MoneyUnits.NormalizeCurrency(money.Currency);
-            amountMinor = MoneyUnits.TryToMinor(amount.Value, currency, out var minor) ? minor : null;
+            amountMinor = MoneyUnits.TryToMinor(money.Amount, currency, out var minor) ? minor : null;
         }
 
         statement.Currency = amountMinor is null ? null : currency;

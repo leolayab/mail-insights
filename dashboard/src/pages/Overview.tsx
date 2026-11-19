@@ -79,8 +79,8 @@ function toPoints(rows: (DayTotal | MonthTotal)[], currency: Currency, byDay: bo
 
 /** By day for ranges up to ~2 months, by month otherwise. One chart per currency: COP and USD are never on one axis. */
 function PurchasesOverTime({ query }: { query: Query }) {
-  const { filters } = useFilters();
-  const { from, to } = rangeFor(filters.preset, new Date(), filters);
+  const { filters, today } = useFilters();
+  const { from, to } = rangeFor(filters.preset, today, filters);
   const days = from && to ? (Date.parse(to) - Date.parse(from)) / 86_400_000 : Infinity;
   const byDay = days <= 62;
   const daily = usePurchasesByDay(query, byDay);

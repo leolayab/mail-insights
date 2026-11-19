@@ -97,6 +97,26 @@
         }
       }
     },
+    "/api/settings": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Settings the dashboard needs, such as the time zone that dates and presets use.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettingsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/runs": {
       "post": {
         "tags": [
@@ -891,6 +911,17 @@
   },
   "components": {
     "schemas": {
+      "AppSettingsDto": {
+        "required": [
+          "timeZone"
+        ],
+        "type": "object",
+        "properties": {
+          "timeZone": {
+            "type": "string"
+          }
+        }
+      },
       "CategoryCount": {
         "required": [
           "category",
@@ -1282,7 +1313,8 @@
           "reviewReasons",
           "purchase",
           "statement",
-          "reviewStatus"
+          "reviewStatus",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -1340,6 +1372,10 @@
           },
           "reviewStatus": {
             "$ref": "#/components/schemas/ReviewStatus"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -1413,6 +1449,13 @@
                 "$ref": "#/components/schemas/StatementCorrection"
               }
             ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -1789,6 +1832,9 @@
   "tags": [
     {
       "name": "Emails"
+    },
+    {
+      "name": "Settings"
     },
     {
       "name": "Runs"

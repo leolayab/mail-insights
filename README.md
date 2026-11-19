@@ -161,7 +161,7 @@ The gate is deliberately not part of CI: CI has no model keys. With Docker: `GIT
 
 ### Trusted data only
 
-Totals only include **trusted** results: accepted by validation, or approved/corrected by you in the review queue. Items that need review are excluded from every count and total until you resolve them; rejected items never count unless you later assign them the right category (they then become corrected); duplicate orders (same merchant and order id as another email) never count. Amounts are stored in minor units per currency, and COP and USD are never added together or converted: every total and chart is per currency.
+Totals only include **trusted** results: accepted by validation, or approved/corrected by you in the review queue. Items that need review are excluded from every count and total until you resolve them; rejected items never count unless you later assign them the right category (they then become corrected); duplicate orders (same merchant and order id as another email) never count. Amounts are stored in minor units per currency, and COP and USD are never added together or converted: every total and chart is per currency. Order ids are compared case-insensitively (`TM-1` and `tm-1` are the same order), within a run and across runs.
 
 The share of emails decided by rules vs the LLM and the share in review are computed over all classified emails in the filter.
 
@@ -215,7 +215,15 @@ cd dashboard && npm run gen:api
 
 ### API
 
-All endpoints are read-only except `POST /api/runs` and `PATCH /api/review-queue/{emailId}`. Invalid input returns `400` ProblemDetails. The OpenAPI document is at `/openapi/v1.json`.
+All endpoints are read-only except the run POSTs and `PATCH /api/review-queue/{emailId}`. Invalid input returns `400` ProblemDetails. The OpenAPI document is at `/openapi/v1.json`.
+
+**Writes need the `X-MailInsights-Client` header** (any non-empty value; the dashboard sends it). Without it a POST or PATCH returns `403`. This stops another website from starting a run, and spending model tokens, with a hidden form posted to localhost. For example:
+
+```bash
+curl -X POST -H "X-MailInsights-Client: cli" http://localhost:8080/api/runs
+```
+
+Review decisions carry the item's `version` (from the queue). If the item changed since it was loaded (for example, a reprocess run updated it), the PATCH returns `409` and the dashboard asks you to reload, so a value you never saw is never accepted.
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -223,6 +231,7 @@ All endpoints are read-only except `POST /api/runs` and `PATCH /api/review-queue
 | `POST /api/runs/reprocess-review` | Reprocess the emails waiting for review with the model: `202`, `409` while a run is active, or `400` without a model |
 | `GET /api/runs/{id}` | Status and live counters (read, processed, rules, LLM, in review, tokens, cost) |
 | `GET /api/runs` | Run history, latest first |
+| `GET /api/settings` | `{ "timeZone": "America/Bogota" }`: the zone the dashboard uses for Today, Last 7 days and This month |
 | `GET /api/stats/summary` | Trusted counts per category, totals per currency, % rules vs LLM, % in review |
 | `GET /api/stats/purchases-by-day`, `/purchases-by-month` | Trusted purchase totals per currency |
 | `GET /api/stats/top-merchants?limit=10` | Top merchants within each currency |
@@ -233,7 +242,7 @@ All endpoints are read-only except `POST /api/runs` and `PATCH /api/review-queue
 | `GET /api/review-queue` | Paged items waiting for review (`status=Pending`, default) or rejected ones (`status=Rejected`): metadata, reasons, extracted values; no body, no evidence |
 | `PATCH /api/review-queue/{emailId}` | `{"action":"Approve"}`, `{"action":"Reject"}` or `{"action":"Correct","category":"Purchases","purchase":{"amount":45.99,"currency":"USD"}}`. A rejected email accepts only `Correct` (`409` otherwise) |
 
-Common filters on every stats endpoint and the lists: `from`, `to` (dates, inclusive, in `App:TimeZone`, default America/Bogota, applied to the received date), `category`, `sender` (an address, or a domain that also matches subdomains), `currency` (`COP` or `USD`).
+Common filters on every stats endpoint and the lists: `from`, `to` (dates between 2000-01-01 and 2100-12-31, inclusive, in `App:TimeZone`, default America/Bogota, applied to the received date), `category`, `sender` (an address, or a domain that also matches subdomains), `currency` (`COP` or `USD`).
 
 **Health checks.** `GET /health` runs every check, `GET /health/live` only the process check, and `GET /health/ready` only the SQLite check. Each returns `200 ok` or `503 unhealthy`.
 

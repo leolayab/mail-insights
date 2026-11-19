@@ -71,7 +71,7 @@ function CorrectForm({ item, onDone, onCancel }: { item: ReviewItem; onDone: (bo
     const form = new FormData(e.currentTarget);
     const amountText = text(form, 'amount');
     const amount = amountText === null ? null : Number(amountText.replace(',', '.'));
-    const body: ReviewRequest = { action: 'Correct', category, purchase: null, statement: null };
+    const body: ReviewRequest = { action: 'Correct', category, purchase: null, statement: null, version: item.version };
     if (category === 'Purchases') {
       body.purchase = { merchant: text(form, 'merchant'), amount, currency: text(form, 'currency'), date: text(form, 'date'), orderId: text(form, 'orderId') };
     } else if (category === 'Financial') {
@@ -203,13 +203,13 @@ function ReviewRow({ item }: { item: ReviewItem }) {
         </div>
       ) : (
         <div className="actions">
-          <button type="button" className="button button-small" disabled={busy} onClick={() => review.mutate({ action: 'Approve', category: null, purchase: null, statement: null })}>
+          <button type="button" className="button button-small" disabled={busy} onClick={() => review.mutate({ action: 'Approve', category: null, purchase: null, statement: null, version: item.version })}>
             Approve
           </button>
           <button type="button" className="button button-small" disabled={busy} onClick={() => setCorrecting(true)}>
             Correct
           </button>
-          <button type="button" className="button button-small button-danger" disabled={busy} onClick={() => review.mutate({ action: 'Reject', category: null, purchase: null, statement: null })}>
+          <button type="button" className="button button-small button-danger" disabled={busy} onClick={() => review.mutate({ action: 'Reject', category: null, purchase: null, statement: null, version: item.version })}>
             Reject
           </button>
         </div>

@@ -14,6 +14,9 @@ public static class MoneyUnits
     private const int Exponent = 2;
     private const decimal Factor = 100m;
 
+    /// <summary>Largest amount (major units) whose minor units fit in a long.</summary>
+    private static readonly decimal MaxMajorAmount = (decimal)long.MaxValue / Factor;
+
     /// <summary>"COP" or "USD" (trimmed, any case), otherwise null.</summary>
     public static string? NormalizeCurrency(string? currency)
     {
@@ -26,6 +29,12 @@ public static class MoneyUnits
     {
         minor = 0;
         if (NormalizeCurrency(currency) is null || amount < 0)
+        {
+            return false;
+        }
+
+        // Check the range before multiplying: amount * 100 can overflow decimal itself.
+        if (amount > MaxMajorAmount)
         {
             return false;
         }

@@ -23,7 +23,8 @@ public sealed record ReviewItem(
     IReadOnlyList<string> ReviewReasons,
     PurchaseValues? Purchase,
     StatementValues? Statement,
-    ReviewStatus ReviewStatus);
+    ReviewStatus ReviewStatus,
+    int Version);
 
 public sealed record ReviewPage(IReadOnlyList<ReviewItem> Items, int Page, int PageSize, int Total);
 
@@ -44,4 +45,5 @@ public sealed record StatementCorrection(string? Institution, string? Type, stri
 /// approve: accept as extracted. correct: new category and/or corrected fields (then accepted). reject: never counted.
 /// A rejected item can later be corrected (assigned the right category), which makes it count; nothing else.
 /// </summary>
-public sealed record ReviewRequest(ReviewAction Action, EmailCategory? Category, PurchaseCorrection? Purchase, StatementCorrection? Statement);
+/// <param name="Version">The item's version as the reviewer saw it; a different current version is a 409 (reload).</param>
+public sealed record ReviewRequest(ReviewAction Action, EmailCategory? Category, PurchaseCorrection? Purchase, StatementCorrection? Statement, int? Version = null);

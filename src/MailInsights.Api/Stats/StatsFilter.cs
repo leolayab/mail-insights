@@ -12,6 +12,11 @@ namespace MailInsights.Api.Stats;
 /// </summary>
 public sealed partial class StatsFilter
 {
+    /// <summary>Supported date range for from/to.</summary>
+    public static readonly DateOnly MinDate = new(2000, 1, 1);
+
+    public static readonly DateOnly MaxDate = new(2100, 12, 31);
+
     [FromQuery(Name = "from")]
     public DateOnly? From { get; set; }
 
@@ -34,6 +39,20 @@ public sealed partial class StatsFilter
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(errors);
+
+        foreach (var (name, value) in new[] { ("from", From), ("to", To) })
+        {
+            if (value is { } d && (d < MinDate || d > MaxDate))
+            {
+                errors[name] = [$"Must be between {MinDate:yyyy-MM-dd} and {MaxDate:yyyy-MM-dd}."];
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            // Out-of-range dates cannot be turned into UTC bounds (9999-12-31 + 1 day overflows).
+            return new ParsedFilter(null, null, null, null, null, null);
+        }
 
         if (From is { } f && To is { } t && f > t)
         {

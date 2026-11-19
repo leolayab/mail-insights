@@ -20,6 +20,7 @@ export type RunConflict = S['RunConflict'];
 export type RunStatus = S['RunStatus'];
 export type EmailCategory = S['EmailCategory'];
 export type ReviewStatus = S['ReviewStatus'];
+export type AppSettingsDto = S['AppSettingsDto'];
 
 export const CATEGORIES: EmailCategory[] = ['Advertising', 'Education', 'Purchases', 'Financial', 'Other'];
 export const CURRENCIES = ['COP', 'USD'] as const;

@@ -40,8 +40,11 @@ public sealed class RunCoordinator(IServiceScopeFactory scopes, RunQueue queue, 
                 StartedAt = time.GetUtcNow().UtcDateTime,
             };
             db.Runs.Add(run);
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
-            await queue.EnqueueAsync(run.Id, ct).ConfigureAwait(false);
+
+            // From here on the request's cancellation is ignored: a saved run must always be queued, or it would stay
+            // Queued forever and every later request would get 409 until the API restarts.
+            await db.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+            queue.Enqueue(run.Id);
             return new RunRequest(run.Id, Started: true);
         }
         finally

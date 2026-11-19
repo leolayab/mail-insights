@@ -12,6 +12,9 @@ public sealed class AppOptions
     public string ConfigFolder { get; set; } = "../../config";
 }
 
+/// <summary>Settings the dashboard needs. TimeZone is the IANA zone for date filters and presets (Today, This month...).</summary>
+public sealed record AppSettingsDto(string TimeZone);
+
 /// <summary>Section "Runs".</summary>
 public sealed class RunsOptions
 {
