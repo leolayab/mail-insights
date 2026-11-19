@@ -725,7 +725,7 @@
         "tags": [
           "Review"
         ],
-        "summary": "Emails waiting for review (metadata, decision, extracted values; no body, no evidence).",
+        "summary": "Emails waiting for review (status=Pending, default) or rejected ones (status=Rejected): metadata, decision, extracted values; no body, no evidence.",
         "parameters": [
           {
             "name": "from",
@@ -779,6 +779,13 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -810,7 +817,7 @@
         "tags": [
           "Review"
         ],
-        "summary": "Approve, correct or reject an email in the review queue.",
+        "summary": "Approve, correct or reject a pending email; a rejected email can only be corrected (assigned the right category).",
         "parameters": [
           {
             "name": "emailId",
@@ -1244,7 +1251,8 @@
           "confidence",
           "reviewReasons",
           "purchase",
-          "statement"
+          "statement",
+          "reviewStatus"
         ],
         "type": "object",
         "properties": {
@@ -1299,6 +1307,9 @@
                 "$ref": "#/components/schemas/StatementValues"
               }
             ]
+          },
+          "reviewStatus": {
+            "$ref": "#/components/schemas/ReviewStatus"
           }
         }
       },

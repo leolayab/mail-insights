@@ -517,7 +517,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Emails waiting for review (metadata, decision, extracted values; no body, no evidence). */
+        /** Emails waiting for review (status=Pending, default) or rejected ones (status=Rejected): metadata, decision, extracted values; no body, no evidence. */
         get: {
             parameters: {
                 query?: {
@@ -528,6 +528,7 @@ export interface paths {
                     currency?: string;
                     page?: number;
                     pageSize?: number;
+                    status?: string;
                 };
                 header?: never;
                 path?: never;
@@ -576,7 +577,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Approve, correct or reject an email in the review queue. */
+        /** Approve, correct or reject a pending email; a rejected email can only be corrected (assigned the right category). */
         patch: {
             parameters: {
                 query?: never;
@@ -739,6 +740,7 @@ export interface components {
             reviewReasons: string[];
             purchase: null | components["schemas"]["PurchaseValues"];
             statement: null | components["schemas"]["StatementValues"];
+            reviewStatus: components["schemas"]["ReviewStatus"];
         };
         ReviewPage: {
             items: components["schemas"]["ReviewItem"][];

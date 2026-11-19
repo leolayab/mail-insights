@@ -1,4 +1,5 @@
 using MailInsights.Api.Stats;
+using MailInsights.Data.Entities;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace MailInsights.Api.Review;
@@ -10,9 +11,9 @@ public static class ReviewEndpoints
         var group = app.MapGroup("/api/review-queue").WithTags("Review");
 
         group.MapGet("/", QueueAsync)
-            .WithSummary("Emails waiting for review (metadata, decision, extracted values; no body, no evidence).");
+            .WithSummary("Emails waiting for review (status=Pending, default) or rejected ones (status=Rejected): metadata, decision, extracted values; no body, no evidence.");
         group.MapPatch("/{emailId}", ReviewAsync)
-            .WithSummary("Approve, correct or reject an email in the review queue.");
+            .WithSummary("Approve, correct or reject a pending email; a rejected email can only be corrected (assigned the right category).");
         return app;
     }
 
@@ -22,17 +23,24 @@ public static class ReviewEndpoints
         TimeZoneInfo zone,
         CancellationToken ct,
         int? page,
-        int? pageSize)
+        int? pageSize,
+        string? status)
     {
         var errors = new Dictionary<string, string[]>();
         var parsed = filter.Parse(zone, errors);
-        var (p, size, _) = new ListOptions { Page = page, PageSize = pageSize }.Parse(errors);
+        var (p, size, reviewStatus) = new ListOptions { Page = page, PageSize = pageSize, ReviewStatus = status }.Parse(errors);
+        if (errors.ContainsKey("reviewStatus") || reviewStatus is not (null or ReviewStatus.Pending or ReviewStatus.Rejected))
+        {
+            errors.Remove("reviewStatus");
+            errors["status"] = ["Must be Pending or Rejected."];
+        }
+
         if (errors.Count > 0)
         {
             return TypedResults.ValidationProblem(errors);
         }
 
-        return TypedResults.Ok(await service.QueueAsync(parsed, p, size, ct).ConfigureAwait(false));
+        return TypedResults.Ok(await service.QueueAsync(parsed, reviewStatus ?? ReviewStatus.Pending, p, size, ct).ConfigureAwait(false));
     }
 
     private static async Task<Results<NoContent, NotFound, ValidationProblem, ProblemHttpResult>> ReviewAsync(

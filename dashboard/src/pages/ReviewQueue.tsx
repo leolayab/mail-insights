@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { request } from '../api/client';
 import { CATEGORIES, CURRENCIES, type EmailCategory, type ReviewItem, type ReviewRequest } from '../api/types';
 import { Card } from '../components/Card';
@@ -69,7 +70,7 @@ function CorrectForm({ item, onDone, onCancel }: { item: ReviewItem; onDone: (bo
     const form = new FormData(e.currentTarget);
     const amountText = text(form, 'amount');
     const amount = amountText === null ? null : Number(amountText.replace(',', '.'));
-    const body: ReviewRequest = { action: 'Correct', category: category === item.category ? null : category, purchase: null, statement: null };
+    const body: ReviewRequest = { action: 'Correct', category, purchase: null, statement: null };
     if (category === 'Purchases') {
       body.purchase = { merchant: text(form, 'merchant'), amount, currency: text(form, 'currency'), date: text(form, 'date'), orderId: text(form, 'orderId') };
     } else if (category === 'Financial') {
@@ -153,7 +154,7 @@ function CorrectForm({ item, onDone, onCancel }: { item: ReviewItem; onDone: (bo
       )}
       <div className="actions">
         <button type="submit" className="button button-primary button-small">
-          Save correction
+          {item.reviewStatus === 'Rejected' ? 'Assign category' : 'Save correction'}
         </button>
         <button type="button" className="button button-ghost button-small" onClick={onCancel}>
           Cancel
@@ -176,7 +177,7 @@ function ReviewRow({ item }: { item: ReviewItem }) {
           {item.fromName || item.fromAddress} · {item.fromAddress} · {formatDateTime(item.receivedAt)}
         </span>
         <span>
-          <strong>{item.category}</strong> via {item.source === 'Llm' ? 'LLM' : 'rules'} · confidence {formatPercent(item.confidence * 100)}
+          {item.reviewStatus === 'Rejected' && <span className="badge badge-rejected">Rejected</span>} <strong>{item.category}</strong> via {item.source === 'Llm' ? 'LLM' : 'rules'} · confidence {formatPercent(item.confidence * 100)}
         </span>
         <ul className="reasons" aria-label="Review reasons">
           {item.reviewReasons.map((r) => (
@@ -193,6 +194,12 @@ function ReviewRow({ item }: { item: ReviewItem }) {
           onCancel={() => setCorrecting(false)}
           onDone={(body) => review.mutate(body, { onSuccess: () => setCorrecting(false) })}
         />
+      ) : item.reviewStatus === 'Rejected' ? (
+        <div className="actions">
+          <button type="button" className="button button-small" disabled={busy} onClick={() => setCorrecting(true)}>
+            Assign category
+          </button>
+        </div>
       ) : (
         <div className="actions">
           <button type="button" className="button button-small" disabled={busy} onClick={() => review.mutate({ action: 'Approve', category: null, purchase: null, statement: null })}>
@@ -215,13 +222,42 @@ function ReviewRow({ item }: { item: ReviewItem }) {
   );
 }
 
+type View = 'pending' | 'rejected';
+
 export function ReviewQueuePage() {
   const { query } = useFilters();
   const [page, setPage] = usePage();
-  const queue = useReviewQueue({ ...query, page, pageSize: PAGE_SIZE });
+  const [params, setParams] = useSearchParams();
+  const view: View = params.get('view') === 'rejected' ? 'rejected' : 'pending';
+  const queue = useReviewQueue({ ...query, status: view === 'rejected' ? 'Rejected' : undefined, page, pageSize: PAGE_SIZE });
+
+  const showView = (next: View) =>
+    setParams((current) => {
+      const updated = new URLSearchParams(current);
+      if (next === 'rejected') updated.set('view', 'rejected');
+      else updated.delete('view');
+      updated.delete('page');
+      return updated;
+    });
+
   return (
-    <Card title="Review queue" subtitle="Nothing here counts in the totals until you approve or correct it. Rejected items never count.">
-      <QueryState query={queue} isEmpty={(p) => p.total === 0} empty="Nothing to review.">
+    <Card
+      title="Review queue"
+      subtitle={
+        view === 'rejected'
+          ? 'Rejected items never count. Assign the right category (and values) to accept one as corrected.'
+          : 'Nothing here counts in the totals until you approve or correct it. Rejected items never count.'
+      }
+    >
+      <div className="tabs" role="tablist" aria-label="Review views">
+        <button type="button" role="tab" aria-selected={view === 'pending'} className="tab" onClick={() => showView('pending')}>
+          Waiting for review
+        </button>
+        <button type="button" role="tab" aria-selected={view === 'rejected'} className="tab" onClick={() => showView('rejected')}>
+          Rejected
+        </button>
+      </div>
+      <QueryState query={queue} isEmpty={(p) => p.total === 0} empty={view === 'rejected' ? 'No rejected emails.' : 'Nothing to review.'}>
         {(p) => (
           <>
             <ul className="review-list">

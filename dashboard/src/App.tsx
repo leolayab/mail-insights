@@ -12,6 +12,7 @@ function Layout() {
   const keep = new URLSearchParams(search);
   keep.delete('page');
   keep.delete('reviewStatus');
+  keep.delete('view');
   const qs = keep.toString() ? `?${keep.toString()}` : '';
   return (
     <div className="app">

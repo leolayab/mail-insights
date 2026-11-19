@@ -22,15 +22,17 @@ public enum ReviewOutcomeKind
 }
 
 /// <summary>
-/// Human in the loop. Only Pending items can be reviewed. Approved and corrected items enter the totals; rejected
-/// ones never do. Corrected values pass the same C# range checks as validation (amount &gt; 0, COP/USD, at most two
+/// Human in the loop. Pending items can be approved, corrected or rejected. Approved and corrected items enter the
+/// totals; rejected ones do not, unless they are later corrected (assigned the right category), which is the only
+/// action a rejected item accepts. Corrected values pass the same C# range checks as validation (amount &gt; 0, COP/USD, at most two
 /// decimals, period yyyy-MM or yyyy-Qn, type statement/alert) and the order dedup check.
 /// </summary>
 public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
 {
-    public async Task<ReviewPage> QueueAsync(ParsedFilter f, int page, int pageSize, CancellationToken ct)
+    /// <param name="status">Pending (the queue) or Rejected (the rejected view).</param>
+    public async Task<ReviewPage> QueueAsync(ParsedFilter f, ReviewStatus status, int page, int pageSize, CancellationToken ct)
     {
-        var q = db.Emails.AsNoTracking().Where(e => e.Classification != null && e.Classification.ReviewStatus == ReviewStatus.Pending);
+        var q = db.Emails.AsNoTracking().Where(e => e.Classification != null && e.Classification.ReviewStatus == status);
         if (f.FromUtc is { } from)
         {
             q = q.Where(e => e.ReceivedAt >= from);
@@ -84,7 +86,8 @@ public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
             e.Classification.Confidence,
             e.Classification.ReviewReasons,
             e.Purchase is { } p ? new PurchaseValues(p.Merchant, p.AmountMinor, p.Currency, p.Date, p.OrderId, p.IsDuplicate) : null,
-            e.Statement is { } s ? new StatementValues(s.Institution, s.Type, s.Period, s.AmountMinor, s.Currency) : null)).ToList();
+            e.Statement is { } s ? new StatementValues(s.Institution, s.Type, s.Period, s.AmountMinor, s.Currency) : null,
+            e.Classification.ReviewStatus)).ToList();
         return new ReviewPage(items, page, pageSize, total);
     }
 
@@ -102,9 +105,14 @@ public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
             return new ReviewOutcome(ReviewOutcomeKind.NotFound);
         }
 
-        if (classification.ReviewStatus != ReviewStatus.Pending)
+        if (classification.ReviewStatus is not (ReviewStatus.Pending or ReviewStatus.Rejected))
         {
             return new ReviewOutcome(ReviewOutcomeKind.Conflict, Message: $"Email is not waiting for review (status {classification.ReviewStatus}).");
+        }
+
+        if (classification.ReviewStatus == ReviewStatus.Rejected && request.Action != ReviewAction.Correct)
+        {
+            return new ReviewOutcome(ReviewOutcomeKind.Conflict, Message: "A rejected email can only be corrected: assign the right category.");
         }
 
         var errors = new Dictionary<string, string[]>();

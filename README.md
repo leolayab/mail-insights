@@ -160,7 +160,7 @@ The gate is deliberately not part of CI: CI has no model keys. With Docker: `GIT
 
 ### Trusted data only
 
-Totals only include **trusted** results: accepted by validation, or approved/corrected by you in the review queue. Items that need review are excluded from every count and total until you resolve them; rejected items never count; duplicate orders (same merchant and order id as another email) never count. Amounts are stored in minor units per currency, and COP and USD are never added together or converted: every total and chart is per currency.
+Totals only include **trusted** results: accepted by validation, or approved/corrected by you in the review queue. Items that need review are excluded from every count and total until you resolve them; rejected items never count unless you later assign them the right category (they then become corrected); duplicate orders (same merchant and order id as another email) never count. Amounts are stored in minor units per currency, and COP and USD are never added together or converted: every total and chart is per currency.
 
 The share of emails decided by rules vs the LLM and the share in review are computed over all classified emails in the filter.
 
@@ -171,7 +171,7 @@ cp .env.example .env          # optional: fill in Llm__* for the full pipeline
 docker compose up -d --build api dashboard
 ```
 
-Open http://localhost:8081, press **Run now**, and watch the progress in the header. When the run completes, every card refreshes and a short summary shows how many new emails were processed and how many went to review. Approve, correct or reject items on the **Review queue** page; approved and corrected items then enter the totals.
+Open http://localhost:8081, press **Run now**, and watch the progress in the header. When the run completes, every card refreshes and a short summary shows how many new emails were processed and how many went to review. Approve, correct or reject items on the **Review queue** page; approved and corrected items then enter the totals. A rejected item can still be fixed later in the **Rejected** tab: assign the right category (and values for purchases and statements) and it becomes corrected and counts.
 
 Stop the app **without losing data**:
 
@@ -194,7 +194,7 @@ cd dashboard && npm install && npm run dev       # http://localhost:5173, proxie
 | --- | --- |
 | Overview | Summary cards (emails, in review, rules vs LLM, purchase totals per currency, trusted counts per category), purchases over time (one chart per currency, per day for short ranges and per month otherwise), top merchants per currency, ads by sender, education by month, statements |
 | Emails | Filterable, paged table: date, sender, subject, category, amount and currency, review status, classified at |
-| Review queue | Items waiting for review with confidence, reasons and extracted values; approve, correct (category and/or fields) or reject |
+| Review queue | **Waiting for review**: confidence, reasons and extracted values; approve, correct (category and/or fields) or reject. **Rejected**: rejected items, where you can assign the right category (and values) to accept one as corrected |
 | Runs | History with status, processed date range, processed/read, rules vs LLM, items to review, tokens, estimated cost and error |
 
 The filter bar (Today, Last 7 days, This month, All time or a custom range, plus category, sender address or domain, and currency) applies to every card and table and is kept in the URL, so a view can be bookmarked. COP is formatted with `es-CO` and no decimals, USD with `en-US`. Every email-derived value is rendered as plain text. Each chart has a "Show as table" view. The layout works on a phone.
@@ -228,8 +228,8 @@ All endpoints are read-only except `POST /api/runs` and `PATCH /api/review-queue
 | `GET /api/stats/ads-by-sender?limit=10` | Advertising emails per sender |
 | `GET /api/stats/statements` | Trusted statements and alerts |
 | `GET /api/emails` | Paged email list; adds `reviewStatus`, `page`, `pageSize` |
-| `GET /api/review-queue` | Paged items waiting for review (metadata, reasons, extracted values; no body, no evidence) |
-| `PATCH /api/review-queue/{emailId}` | `{"action":"Approve"}`, `{"action":"Reject"}` or `{"action":"Correct","category":"Purchases","purchase":{"amount":45.99,"currency":"USD"}}` |
+| `GET /api/review-queue` | Paged items waiting for review (`status=Pending`, default) or rejected ones (`status=Rejected`): metadata, reasons, extracted values; no body, no evidence |
+| `PATCH /api/review-queue/{emailId}` | `{"action":"Approve"}`, `{"action":"Reject"}` or `{"action":"Correct","category":"Purchases","purchase":{"amount":45.99,"currency":"USD"}}`. A rejected email accepts only `Correct` (`409` otherwise) |
 
 Common filters on every stats endpoint and the lists: `from`, `to` (dates, inclusive, in `App:TimeZone`, default America/Bogota, applied to the received date), `category`, `sender` (an address, or a domain that also matches subdomains), `currency` (`COP` or `USD`).
 

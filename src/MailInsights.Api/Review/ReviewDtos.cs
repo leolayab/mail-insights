@@ -1,4 +1,5 @@
 using MailInsights.Core;
+using MailInsights.Data.Entities;
 
 namespace MailInsights.Api.Review;
 
@@ -6,7 +7,10 @@ public sealed record PurchaseValues(string? Merchant, long? AmountMinor, string?
 
 public sealed record StatementValues(string? Institution, string? Type, string? Period, long? AmountMinor, string? Currency);
 
-/// <summary>An email waiting for review: metadata, decision and extracted values. No body and no evidence text.</summary>
+/// <summary>
+/// An email in the review queue (Pending) or the rejected view (Rejected): metadata, decision and extracted values.
+/// No body and no evidence text.
+/// </summary>
 public sealed record ReviewItem(
     string EmailId,
     DateTimeOffset ReceivedAt,
@@ -18,7 +22,8 @@ public sealed record ReviewItem(
     double Confidence,
     IReadOnlyList<string> ReviewReasons,
     PurchaseValues? Purchase,
-    StatementValues? Statement);
+    StatementValues? Statement,
+    ReviewStatus ReviewStatus);
 
 public sealed record ReviewPage(IReadOnlyList<ReviewItem> Items, int Page, int PageSize, int Total);
 
@@ -37,5 +42,6 @@ public sealed record StatementCorrection(string? Institution, string? Type, stri
 
 /// <summary>
 /// approve: accept as extracted. correct: new category and/or corrected fields (then accepted). reject: never counted.
+/// A rejected item can later be corrected (assigned the right category), which makes it count; nothing else.
 /// </summary>
 public sealed record ReviewRequest(ReviewAction Action, EmailCategory? Category, PurchaseCorrection? Purchase, StatementCorrection? Statement);
