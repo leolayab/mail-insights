@@ -151,13 +151,11 @@ public static class EvalsMode
             gate,
             runs);
 
-        Directory.CreateDirectory(options.OutputFolder);
+        // Results are never overwritten (a same-minute run gets a -2 suffix); report-latest.md always is.
         var stamp = options.Metadata.StartedAt.ToLocalTime().ToString("yyyyMMdd-HHmm", c);
-        var resultsPath = Path.Combine(options.OutputFolder, $"{ResultsPrefix}{stamp}.json");
+        var resultsPath = await EvalStore.SaveNewResultsAsync(options.OutputFolder, ResultsPrefix + stamp, file, ct).ConfigureAwait(false);
         var reportPath = Path.Combine(options.OutputFolder, ReportFile);
         var report = EvalReport.Markdown(file, Path.GetFileName(resultsPath));
-
-        await EvalStore.SaveResultsAsync(resultsPath, file, ct).ConfigureAwait(false);
         await File.WriteAllTextAsync(reportPath, report, ct).ConfigureAwait(false);
 
         await output.WriteLineAsync().ConfigureAwait(false);

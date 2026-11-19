@@ -30,6 +30,39 @@ public static class EvalStore
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(results, JsonOptions) + "\n", ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Saves to {baseName}.json in <paramref name="folder"/>, or {baseName}-2.json, -3... when that name is taken.
+    /// The file is created with CreateNew, so an existing result is never overwritten, even by a concurrent run.
+    /// Returns the path written.
+    /// </summary>
+    public static async Task<string> SaveNewResultsAsync(string folder, string baseName, EvalResultsFile results, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+        Directory.CreateDirectory(folder);
+        var json = JsonSerializer.Serialize(results, JsonOptions) + "\n";
+        for (var attempt = 1; ; attempt++)
+        {
+            var path = Path.Combine(folder, attempt == 1 ? $"{baseName}.json" : $"{baseName}-{attempt}.json");
+            FileStream stream;
+            try
+            {
+                stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                continue;
+            }
+
+            await using (stream.ConfigureAwait(false))
+            await using (var writer = new StreamWriter(stream))
+            {
+                await writer.WriteAsync(json.AsMemory(), ct).ConfigureAwait(false);
+            }
+
+            return path;
+        }
+    }
+
     public static async Task<EvalResultsFile> LoadResultsAsync(string path, CancellationToken ct)
     {
         await using var stream = File.OpenRead(path);

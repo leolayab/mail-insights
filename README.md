@@ -110,7 +110,7 @@ With several runs, the headline metrics pool every run, so accuracy is the mean 
 
 ### Output
 
-- `evals/results-{yyyyMMdd-HHmm}.json`:
+- `evals/results-{yyyyMMdd-HHmm}.json` (a second run in the same minute gets `-2`, `-3`...; results are never overwritten):
   - Run metadata: git commit and whether the work tree had uncommitted changes (in Docker, pass `GIT_COMMIT`), provider and model names, reasoning effort, the SHA-256 hash of each agent's instructions (the prompt version), hashes of `rules.json` and `labels.json`, and the thresholds, prices and pipeline settings.
   - All metrics and the gate result.
   - Per email and run: id, expected, actual, source, confidence, review reasons, validation issue codes, per-field outcome (correct, wrong or missing) and agent call timings and tokens. No email text, evidence or extracted values.
@@ -118,7 +118,7 @@ With several runs, the headline metrics pool every run, so accuracy is the mean 
 
 ### Compare
 
-`compare <A> <B>` shows the delta for every metric and marks each one `improved`, `changed` or `<< REGRESSION`. For latency, a change within 10% or 20 ms counts as noise. It then lists the emails that went from correct to wrong and from wrong to correct, and shows whether the prompt hashes, models or other settings changed between the two runs.
+`compare <A> <B>` shows the delta for every metric and marks each one `improved`, `changed` or `<< REGRESSION`. For latency, a change within 10% or 20 ms counts as noise. It then lists the emails that went from correct to wrong and from wrong to correct, and shows whether the prompt hashes, models or other settings changed between the two runs. Those settings include thresholds, prices and the email limit. It also shows the quality gate of both runs (for example `A PASS -> B FAIL`), so a gate flip can be traced to a threshold change or to real regressions. A review reason missing from one run counts as 0, so a new reason shows as a regression.
 
 ### Quality gate
 

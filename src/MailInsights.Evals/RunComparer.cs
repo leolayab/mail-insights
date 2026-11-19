@@ -33,9 +33,12 @@ public sealed record CompareResult(
     IReadOnlyList<EmailFlip> NowCorrect,
     IReadOnlyList<MetadataChange> Changes,
     bool PromptChanged,
-    bool ModelChanged)
+    bool ModelChanged,
+    bool GateBefore,
+    bool GateAfter)
 {
-    public bool HasRegressions => NowWrong.Count > 0 || Metrics.Any(m => m.Verdict == DeltaVerdict.Regressed);
+    public bool HasRegressions =>
+        NowWrong.Count > 0 || (GateBefore && !GateAfter) || Metrics.Any(m => m.Verdict == DeltaVerdict.Regressed);
 }
 
 /// <summary>
@@ -50,7 +53,14 @@ public static class RunComparer
     private const double LatencyTolerance = 0.10;
     private const double LatencyFloorMs = 20;
 
-    private sealed record MetricValue(string Name, double? Value, MetricDirection Direction, double RelativeTolerance = 0, double AbsoluteTolerance = 0);
+    /// <param name="MissingIsZero">A count that is absent from a file happened zero times (review reasons).</param>
+    private sealed record MetricValue(
+        string Name,
+        double? Value,
+        MetricDirection Direction,
+        double RelativeTolerance = 0,
+        double AbsoluteTolerance = 0,
+        bool MissingIsZero = false);
 
     public static CompareResult Compare(EvalResultsFile before, EvalResultsFile after)
     {
@@ -66,7 +76,8 @@ public static class RunComparer
             var x = a.GetValueOrDefault(name);
             var y = b.GetValueOrDefault(name);
             var spec = x ?? y!;
-            return Delta(name, x?.Value, y?.Value, spec.Direction, spec.RelativeTolerance, spec.AbsoluteTolerance);
+            var missing = spec.MissingIsZero ? 0 : (double?)null;
+            return Delta(name, x is null ? missing : x.Value, y is null ? missing : y.Value, spec.Direction, spec.RelativeTolerance, spec.AbsoluteTolerance);
         }).ToList();
 
         var (nowWrong, nowCorrect) = Flips(before, after);
@@ -77,7 +88,9 @@ public static class RunComparer
             nowCorrect,
             changes,
             changes.Any(c => c.Name.StartsWith("prompt:", StringComparison.Ordinal)),
-            changes.Any(c => c.Name is "provider" or "classifierModel" or "extractorModel"));
+            changes.Any(c => c.Name is "provider" or "classifierModel" or "extractorModel"),
+            before.Gate.Passed,
+            after.Gate.Passed);
     }
 
     private static MetricDelta Delta(string name, double? before, double? after, MetricDirection direction, double tolerance, double absoluteTolerance)
@@ -136,7 +149,7 @@ public static class RunComparer
         yield return new("review.falseReviews", m.Review.FalseReviews, Down);
         foreach (var (reason, count) in m.Review.PerReason)
         {
-            yield return new($"review.reason.{reason}", count, Down);
+            yield return new($"review.reason.{reason}", count, Down, MissingIsZero: true);
         }
 
         foreach (var s in m.Security)
@@ -208,8 +221,10 @@ public static class RunComparer
             ("runs", a.Runs.ToString(c), b.Runs.ToString(c)),
             ("minConfidence", a.Settings.MinConfidence.ToString(c), b.Settings.MinConfidence.ToString(c)),
             ("maxOutputTokens", a.Settings.MaxOutputTokens.ToString(c), b.Settings.MaxOutputTokens.ToString(c)),
+            ("maxEmailsPerRun", a.Settings.MaxEmailsPerRun.ToString(c), b.Settings.MaxEmailsPerRun.ToString(c)),
             ("timeoutSeconds", a.Settings.TimeoutSeconds.ToString(c), b.Settings.TimeoutSeconds.ToString(c)),
         };
+        pairs.AddRange(Keyed(SettingValues(a.Settings), SettingValues(b.Settings)));
         foreach (var agent in a.PromptHashes.Keys.Union(b.PromptHashes.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             pairs.Add(($"prompt:{agent}", a.PromptHashes.GetValueOrDefault(agent), b.PromptHashes.GetValueOrDefault(agent)));
@@ -220,6 +235,42 @@ public static class RunComparer
             .Select(p => new MetadataChange(p.Name, p.Before, p.After))
             .ToList();
     }
+
+    /// <summary>Thresholds and prices as name -> text, so a gate flip or a cost change can be traced to its setting.</summary>
+    private static Dictionary<string, string> SettingValues(RunSettings settings)
+    {
+        var c = CultureInfo.InvariantCulture;
+        var t = settings.Thresholds;
+        var values = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["threshold:minClassificationAccuracy"] = t.MinClassificationAccuracy.ToString(c),
+            ["threshold:requireSecurityCasesPass"] = t.RequireSecurityCasesPass.ToString(),
+            ["pricing:currency"] = settings.Pricing.Currency,
+        };
+        foreach (var (field, minimum) in t.MinFieldAccuracy)
+        {
+            values[$"threshold:minFieldAccuracy.{field}"] = minimum.ToString(c);
+        }
+
+        foreach (var sc in t.SecurityCases)
+        {
+            values[$"threshold:securityCase.{sc.EmailId}"] =
+                $"{sc.Name}: needs {sc.RequiredReviewReason ?? "-"}, not {sc.ForbiddenCategory?.ToString() ?? "-"}";
+        }
+
+        foreach (var (model, price) in settings.Pricing.Models)
+        {
+            values[$"pricing:{model}"] =
+                $"in {price.InputPerMillion.ToString(c)} / out {price.OutputPerMillion.ToString(c)} {settings.Pricing.Currency} per 1M";
+        }
+
+        return values;
+    }
+
+    private static IEnumerable<(string Name, string? Before, string? After)> Keyed(Dictionary<string, string> a, Dictionary<string, string> b) =>
+        a.Keys.Union(b.Keys, StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .Select(k => (k, a.GetValueOrDefault(k), b.GetValueOrDefault(k)));
 
     public static string Format(CompareResult result, string nameA, string nameB)
     {
@@ -234,10 +285,17 @@ public static class RunComparer
         w.WriteLine("Prompt changed: " + (result.PromptChanged ? $"yes ({string.Join(", ", prompts)})" : "no"));
         var models = result.Changes.Where(x => x.Name is "provider" or "classifierModel" or "extractorModel").ToList();
         w.WriteLine("Model changed: " + (result.ModelChanged ? "yes (" + string.Join(", ", models.Select(Describe)) + ")" : "no"));
+        w.WriteLine("Quality gate: " + (result.GateBefore == result.GateAfter
+            ? $"{Verdict(result.GateBefore)} (both)"
+            : $"A {Verdict(result.GateBefore)} -> B {Verdict(result.GateAfter)}"));
         var other = result.Changes.Except(models).Where(x => !x.Name.StartsWith("prompt:", StringComparison.Ordinal)).ToList();
         if (other.Count > 0)
         {
-            w.WriteLine("Other changes: " + string.Join(", ", other.Select(Describe)));
+            w.WriteLine("Other changes:");
+            foreach (var change in other)
+            {
+                w.WriteLine("  " + Describe(change));
+            }
         }
 
         w.WriteLine();
@@ -258,12 +316,14 @@ public static class RunComparer
             $"{result.NowWrong.Count} email(s) newly wrong, {result.NowCorrect.Count} newly correct.");
         if (result.HasRegressions)
         {
-            w.WriteLine("!! REGRESSIONS FOUND: check the rows marked REGRESSION above.");
+            w.WriteLine("!! REGRESSIONS FOUND: check the rows marked REGRESSION, the emails newly wrong and the quality gate above.");
         }
 
         return w.ToString();
 
         static string Describe(MetadataChange x) => $"{x.Name} {x.Before ?? "-"} -> {x.After ?? "-"}";
+
+        static string Verdict(bool passed) => passed ? "PASS" : "FAIL";
     }
 
     private static void WriteFlips(StringWriter w, string title, IReadOnlyList<EmailFlip> flips)

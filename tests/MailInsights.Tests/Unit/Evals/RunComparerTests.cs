@@ -15,7 +15,7 @@ public sealed class RunComparerTests : IDisposable
         new(id, expected, actual, PipelineSources.Llm, 0.9, reasons.Length > 0, reasons, [],
             new Dictionary<string, FieldOutcome>(), [new AgentCallRecord("classifier", latencyMs, 100, 10, true)]);
 
-    private static RunMetadata Metadata(string classifierHash = "aaa", string classifierModel = "small") => new(
+    private static RunMetadata Metadata(string classifierHash = "aaa", string classifierModel = "small", RunSettings? settings = null) => new(
         new DateTimeOffset(2026, 11, 18, 10, 0, 0, TimeSpan.Zero),
         "abc123",
         false,
@@ -27,9 +27,12 @@ public sealed class RunComparerTests : IDisposable
         "rules-hash",
         "labels-hash",
         1,
-        new RunSettings(0.7, 100, 30, 800, new EvalThresholds(), new PricingOptions()));
+        settings ?? Settings());
 
-    private static EvalResultsFile File(IReadOnlyList<EmailEvalResult> emails, RunMetadata? metadata = null)
+    private static RunSettings Settings(EvalThresholds? thresholds = null, PricingOptions? pricing = null, int maxEmails = 100) =>
+        new(0.7, maxEmails, 30, 800, thresholds ?? new EvalThresholds(), pricing ?? new PricingOptions());
+
+    private static EvalResultsFile File(IReadOnlyList<EmailEvalResult> emails, RunMetadata? metadata = null, bool gatePassed = true)
     {
         var metrics = MetricsCalculator.Calculate(emails, MetricsSettings.Empty);
         return new EvalResultsFile(
@@ -37,7 +40,7 @@ public sealed class RunComparerTests : IDisposable
             metadata ?? Metadata(),
             metrics,
             null,
-            new GateResult(true, []),
+            new GateResult(gatePassed, []),
             [new EvalRunRecord(1, metrics.Classification.Accuracy, emails)]);
     }
 
@@ -135,5 +138,66 @@ public sealed class RunComparerTests : IDisposable
             .Verdict.Should().Be(DeltaVerdict.Unchanged, "15 ms is under the 20 ms floor");
         (await CompareFiles(File(Better), File(muchSlower))).Metrics.Single(m => m.Name == "latency.classifier.p50Ms")
             .Verdict.Should().Be(DeltaVerdict.Regressed);
+    }
+
+    [Fact]
+    public async Task A_review_reason_that_appears_counts_from_zero_and_is_a_regression()
+    {
+        var noReviews = Better;
+        var threeLow = Better.Select((e, i) => i < 3 ? e with { NeedsReview = true, ReviewReasons = [ReviewReasons.LowConfidence] } : e).ToList();
+
+        var appeared = (await CompareFiles(File(noReviews), File(threeLow))).Metrics.Single(m => m.Name == "review.reason.LowConfidence");
+        var disappeared = (await CompareFiles(File(threeLow), File(noReviews))).Metrics.Single(m => m.Name == "review.reason.LowConfidence");
+
+        appeared.Should().Be(new MetricDelta("review.reason.LowConfidence", 0, 3, 3, MetricDirection.LowerIsBetter, DeltaVerdict.Regressed));
+        disappeared.Should().Be(new MetricDelta("review.reason.LowConfidence", 3, 0, -3, MetricDirection.LowerIsBetter, DeltaVerdict.Improved));
+    }
+
+    [Fact]
+    public async Task A_cost_known_in_only_one_run_stays_unknown_instead_of_zero()
+    {
+        var a = File(Better);
+        var b = a with { Metrics = a.Metrics with { Cost = a.Metrics.Cost with { EstimatedCost = 0.5m } } };
+
+        var cost = (await CompareFiles(a, b)).Metrics.Single(m => m.Name == "cost.estimated");
+
+        cost.Before.Should().BeNull();
+        cost.Verdict.Should().Be(DeltaVerdict.Changed);
+    }
+
+    [Fact]
+    public async Task A_threshold_change_is_listed_together_with_the_gate_flip()
+    {
+        var strict = Settings(new EvalThresholds
+        {
+            MinClassificationAccuracy = 0.95,
+            MinFieldAccuracy = new() { ["amount"] = 0.99 },
+            SecurityCases = [new("Prompt injection", "msg-041", ReviewReasons.InjectionDetected, EmailCategory.Financial)],
+        });
+
+        var result = await CompareFiles(File(Better), File(Better, Metadata(settings: strict), gatePassed: false));
+
+        result.Changes.Should().Contain(new MetadataChange("threshold:minClassificationAccuracy", "0.9", "0.95"));
+        result.Changes.Should().Contain(new MetadataChange("threshold:minFieldAccuracy.amount", null, "0.99"));
+        result.Changes.Should().Contain(c => c.Name == "threshold:securityCase.msg-041" && c.Before == null);
+        result.GateBefore.Should().BeTrue();
+        result.GateAfter.Should().BeFalse();
+        result.HasRegressions.Should().BeTrue("the gate went from PASS to FAIL");
+        RunComparer.Format(result, "a", "b").Should().Contain("Quality gate: A PASS -> B FAIL").And.Contain("threshold:minClassificationAccuracy 0.9 -> 0.95");
+    }
+
+    [Fact]
+    public async Task Price_and_email_limit_changes_are_listed()
+    {
+        var priced = Settings(
+            pricing: new PricingOptions { Models = new(StringComparer.OrdinalIgnoreCase) { ["small"] = new() { InputPerMillion = 1m, OutputPerMillion = 5m } } },
+            maxEmails: 200);
+
+        var result = await CompareFiles(File(Better), File(Better, Metadata(settings: priced)));
+
+        result.Changes.Should().Contain(new MetadataChange("pricing:small", null, "in 1 / out 5 USD per 1M"));
+        result.Changes.Should().Contain(new MetadataChange("maxEmailsPerRun", "100", "200"));
+        result.GateBefore.Should().Be(result.GateAfter);
+        RunComparer.Format(result, "a", "b").Should().Contain("Quality gate: PASS (both)");
     }
 }

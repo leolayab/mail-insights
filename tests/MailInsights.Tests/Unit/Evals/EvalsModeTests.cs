@@ -237,4 +237,27 @@ public sealed class EvalsModeTests : IDisposable
         labels.Count(l => l.Fields?.Amount is not null).Should().Be(12);
         labels.Count(l => l.Fields?.Institution is not null).Should().Be(9);
     }
+
+    [Fact]
+    public async Task Runs_started_in_the_same_minute_never_overwrite_each_other()
+    {
+        ClassifierSaysOther();
+        ClassifierSaysOther();
+        var thresholds = new EvalThresholds { RequireSecurityCasesPass = false };
+        var output = new StringWriter();
+
+        await Run(thresholds: thresholds);
+        await Run(thresholds: thresholds, output: output);
+
+        var files = Directory.GetFiles(_out, "results-*.json").Select(f => Path.GetFileName(f)!).OrderBy(f => f.Length).ToList();
+        files.Should().HaveCount(2);
+        files[1].Should().Be(Path.GetFileNameWithoutExtension(files[0]) + "-2.json");
+        foreach (var file in files)
+        {
+            await EvalStore.LoadResultsAsync(Path.Combine(_out, file), CancellationToken.None);
+        }
+
+        File.ReadAllText(Path.Combine(_out, "report-latest.md")).Should().Contain(files[1]);
+        output.ToString().Should().Contain(files[1]);
+    }
 }
