@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
+using MailInsights.Agents;
 using MailInsights.Api.Pipeline;
 using MailInsights.Api.Runs;
 using MailInsights.Core;
@@ -181,6 +182,32 @@ public sealed class RunTests : IDisposable
         runs!.Single(r => r.Id == queued).Status.Should().Be(RunStatus.Failed);
         runs!.Single(r => r.Id == completed).Status.Should().Be(RunStatus.Completed);
         runs!.Select(r => r.StartedAt).Should().BeInDescendingOrder();
+    }
+
+    [Fact]
+    public async Task Run_with_a_model_counts_tokens_and_estimated_cost()
+    {
+        Email("a", Initial.AddDays(1));
+        Email("b", Initial.AddDays(2));
+        using var classifier = new FakeChatClient();
+        using var extractor = new FakeChatClient();
+        var answer = new { category = "Other", confidence = 0.9, reason = "Generic message.", injectionDetected = false };
+        classifier.ReturnsJson(answer, inputTokens: 1_000, outputTokens: 50).ReturnsJson(answer, inputTokens: 1_000, outputTokens: 50);
+        var llm = new LlmOptions { Endpoint = "https://example.openai.azure.com/", ClassifierDeployment = "small", ExtractorDeployment = "medium", RetryDelayMilliseconds = 0 };
+        _factory.Agents = new AgentClients(classifier, extractor, llm, modelConfigured: true);
+        _factory.Pricing = ("small", 1.0m, 5.0m);
+        using var client = _factory.CreateClient();
+
+        var run = await _factory.RunAndWaitAsync(client);
+
+        run.Status.Should().Be(RunStatus.Completed);
+        run.ByLlm.Should().Be(2);
+        run.InReview.Should().Be(0);
+        run.InputTokens.Should().Be(2_000);
+        run.OutputTokens.Should().Be(100);
+        run.EstimatedCost.Should().Be(Math.Round((2_000 * 1.0m + 100 * 5.0m) / 1_000_000m, 6));
+        var models = await _factory.WithDbAsync(db => db.Classifications.Select(c => c.ModelName).Distinct().ToListAsync());
+        models.Should().Equal("small");
     }
 
     [Fact]

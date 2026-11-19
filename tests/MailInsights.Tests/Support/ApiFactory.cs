@@ -40,6 +40,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public int? MaxEmailsPerRun { get; set; }
 
+    /// <summary>One model price (per 1M tokens) for cost tests.</summary>
+    public (string Model, decimal InputPerMillion, decimal OutputPerMillion)? Pricing { get; set; }
+
+    /// <summary>Model clients for the pipeline; rules-only (no model) when null.</summary>
+    public AgentClients? Agents { get; set; }
+
     /// <summary>Replaces the mail source factory (e.g. to fail or block a run).</summary>
     public IMailSourceFactory? MailSources { get; set; }
 
@@ -62,10 +68,17 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             builder.UseSetting("Pipeline:MaxEmailsPerRun", max.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
+        if (Pricing is { } price)
+        {
+            var c = System.Globalization.CultureInfo.InvariantCulture;
+            builder.UseSetting($"Evals:Pricing:Models:{price.Model}:InputPerMillion", price.InputPerMillion.ToString(c));
+            builder.UseSetting($"Evals:Pricing:Models:{price.Model}:OutputPerMillion", price.OutputPerMillion.ToString(c));
+        }
+
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<AgentClients>();
-            services.AddSingleton(_ => AgentClients.RulesOnly());
+            services.AddSingleton(_ => Agents ?? AgentClients.RulesOnly());
             if (MailSources is { } sources)
             {
                 services.RemoveAll<IMailSourceFactory>();
