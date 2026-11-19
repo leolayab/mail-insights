@@ -30,6 +30,34 @@ internal static class LlmSettings
         }
     }
 
+    /// <summary>
+    /// Rejects values still holding a .env.example placeholder ("your-resource", "your-small-model-deployment"...),
+    /// which otherwise fail later as unreachable hosts or unknown models with no hint of the cause.
+    /// </summary>
+    public static void RejectPlaceholders(LlmOptions options)
+    {
+        foreach (var (name, value) in new[]
+        {
+            (nameof(LlmOptions.Endpoint), options.Endpoint),
+            (nameof(LlmOptions.ClassifierDeployment), options.ClassifierDeployment),
+            (nameof(LlmOptions.ExtractorDeployment), options.ExtractorDeployment),
+        })
+        {
+            if (value?.Contains("your-", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                throw new InvalidOperationException(
+                    $"{LlmOptions.SectionName}:{name} is still the .env.example placeholder ('{value}'). Set a real value, or leave it empty if your provider does not use it.");
+            }
+        }
+    }
+
+    /// <summary>True for Azure OpenAI / Azure AI Services hosts.</summary>
+    public static bool IsAzureOpenAIHost(string? endpoint) =>
+        Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
+        && (uri.Host.EndsWith(".openai.azure.com", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.EndsWith(".cognitiveservices.azure.com", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.EndsWith(".services.ai.azure.com", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>408, 429 and 5xx.</summary>
     public static bool IsTransientStatus(int status) =>
         status is (int)HttpStatusCode.RequestTimeout or (int)HttpStatusCode.TooManyRequests or >= 500;

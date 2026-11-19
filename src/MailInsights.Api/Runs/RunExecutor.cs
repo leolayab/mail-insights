@@ -43,6 +43,11 @@ public sealed partial class RunExecutor(
 
         try
         {
+            if (clients.ConfigurationError is { } configError)
+            {
+                throw new ModelSettingsException(configError);
+            }
+
             await ProcessAsync(run, ct).ConfigureAwait(false);
             run.Status = RunStatus.Completed;
         }
@@ -199,9 +204,18 @@ public sealed partial class RunExecutor(
     /// <summary>Exception type and message only (never email content), capped in length.</summary>
     private static string SafeError(Exception ex)
     {
-        var text = $"{ex.GetType().Name}: {ex.Message}";
-        return text.Length <= 500 ? text : text[..500];
+        if (ex is ModelSettingsException)
+        {
+            return Cap("Invalid model settings: " + ex.Message);
+        }
+
+        return Cap($"{ex.GetType().Name}: {ex.Message}");
     }
+
+    private static string Cap(string text) => text.Length <= 500 ? text : text[..500];
+
+    /// <summary>The Llm settings were rejected at startup; the run does not start.</summary>
+    private sealed class ModelSettingsException(string message) : Exception(message);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} {Status}: read {Read}, processed {Processed} (rules {ByRules}, llm {ByLlm}), review {InReview}, tokens in {InputTokens} out {OutputTokens}, cost {Cost}, {DurationMs} ms")]
     private partial void LogSummary(Guid runId, RunStatus status, int read, int processed, int byRules, int byLlm, int inReview, long inputTokens, long outputTokens, decimal? cost, long durationMs);

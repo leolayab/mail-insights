@@ -74,6 +74,9 @@ var app = builder.Build();
 
 await RunStartup.InitializeDatabaseAsync(app.Services, app.Lifetime.ApplicationStopping);
 
+// Build the model clients now, so missing or invalid Llm settings are reported in the startup log, not on the first run.
+_ = app.Services.GetRequiredService<AgentClients>();
+
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCors();

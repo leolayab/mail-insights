@@ -211,6 +211,29 @@ public sealed class RunTests : IDisposable
     }
 
     [Fact]
+    public async Task Invalid_model_settings_fail_the_run_with_a_clear_message_and_keep_the_watermark()
+    {
+        Email("a", Initial.AddDays(1));
+        _factory.LlmSettings = new Dictionary<string, string>
+        {
+            ["Provider"] = "Anthropic",
+            ["Endpoint"] = "https://your-resource.openai.azure.com/",
+            ["ClassifierDeployment"] = "claude-haiku-5-5",
+            ["ExtractorDeployment"] = "claude-sonnet-5-5",
+            ["ApiKey"] = "test-key-not-real",
+        };
+        using var client = _factory.CreateClient();
+
+        var run = await _factory.RunAndWaitAsync(client);
+
+        run.Status.Should().Be(RunStatus.Failed);
+        run.ErrorMessage.Should().StartWith("Invalid model settings:").And.Contain("leave it empty for Anthropic").And.NotContain("test-key");
+        run.EmailsProcessed.Should().Be(0);
+        run.ProcessedTo.Should().BeNull();
+        (await CountAsync<Email>()).Should().Be(0);
+    }
+
+    [Fact]
     public async Task Unknown_run_is_404()
     {
         using var client = _factory.CreateClient();

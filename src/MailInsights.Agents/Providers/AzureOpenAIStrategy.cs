@@ -29,6 +29,7 @@ public sealed class AzureOpenAIStrategy : ILlmProviderStrategy
     {
         LlmSettings.RequireNoneMissing(this, options);
         LlmSettings.RequireHttps(options.Endpoint, required: true);
+        LlmSettings.RejectPlaceholders(options);
     }
 
     public LlmClients CreateClients(LlmOptions options, HttpClient? httpClient = null)

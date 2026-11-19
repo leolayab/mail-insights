@@ -37,6 +37,12 @@ public sealed class AgentClients : IDisposable
 
     public bool ModelConfigured { get; }
 
+    /// <summary>
+    /// Why the Llm settings are invalid (e.g. an Azure endpoint left in place for Anthropic); null when valid or
+    /// absent. Runs refuse to start with this message instead of sending every email to review.
+    /// </summary>
+    public string? ConfigurationError { get; private init; }
+
     /// <summary>Agent name -> model or deployment name; empty in rules-only mode.</summary>
     public IReadOnlyDictionary<string, string> AgentModels { get; }
 
@@ -47,7 +53,20 @@ public sealed class AgentClients : IDisposable
         new LlmOptions { RetryDelayMilliseconds = 0, TimeoutSeconds = 1 },
         modelConfigured: false);
 
-    /// <summary>Real clients when the Llm settings are complete and valid, otherwise rules-only.</summary>
+    /// <summary>No model, with the reason the Llm settings were rejected.</summary>
+    public static AgentClients Invalid(string reason) => new(
+        new UnavailableChatClient(),
+        new UnavailableChatClient(),
+        new LlmOptions { RetryDelayMilliseconds = 0, TimeoutSeconds = 1 },
+        modelConfigured: false)
+    {
+        ConfigurationError = reason,
+    };
+
+    /// <summary>
+    /// Real clients when the Llm settings are complete and valid; rules-only when they are absent; and, when they
+    /// are present but invalid, no model plus <see cref="ConfigurationError"/> (logged as an error).
+    /// </summary>
     public static AgentClients FromConfiguration(IConfiguration configuration, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -61,7 +80,16 @@ public sealed class AgentClients : IDisposable
             return RulesOnly();
         }
 
-        llm.Validate();
+        try
+        {
+            llm.Validate();
+        }
+        catch (InvalidOperationException ex)
+        {
+            logger.LogError("Invalid model settings: {Reason} Runs will fail until this is fixed in .env (then recreate the container).", ex.Message);
+            return Invalid(ex.Message);
+        }
+
         var clients = LlmProviders.For(llm).CreateClients(llm);
         logger.LogInformation(
             "Model provider {Provider}: classifier {Classifier}, extractor {Extractor}",

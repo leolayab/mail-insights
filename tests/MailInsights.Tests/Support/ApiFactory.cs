@@ -43,6 +43,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// <summary>One model price (per 1M tokens) for cost tests.</summary>
     public (string Model, decimal InputPerMillion, decimal OutputPerMillion)? Pricing { get; set; }
 
+    /// <summary>Llm:* settings; when set, the API builds its model clients from configuration (no fake).</summary>
+    public IReadOnlyDictionary<string, string>? LlmSettings { get; set; }
+
     /// <summary>Model clients for the pipeline; rules-only (no model) when null.</summary>
     public AgentClients? Agents { get; set; }
 
@@ -75,10 +78,19 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             builder.UseSetting($"Evals:Pricing:Models:{price.Model}:OutputPerMillion", price.OutputPerMillion.ToString(c));
         }
 
+        foreach (var (key, value) in LlmSettings ?? new Dictionary<string, string>())
+        {
+            builder.UseSetting($"Llm:{key}", value);
+        }
+
         builder.ConfigureTestServices(services =>
         {
-            services.RemoveAll<AgentClients>();
-            services.AddSingleton(_ => Agents ?? AgentClients.RulesOnly());
+            if (LlmSettings is null)
+            {
+                services.RemoveAll<AgentClients>();
+                services.AddSingleton(_ => Agents ?? AgentClients.RulesOnly());
+            }
+
             if (MailSources is { } sources)
             {
                 services.RemoveAll<IMailSourceFactory>();
