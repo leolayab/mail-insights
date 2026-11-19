@@ -27,16 +27,18 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('Review queue', () => {
   it('pending items offer approve, correct and reject', async () => {
-    const fetch = mockFetch({ 'GET /api/review-queue': () => json(page([item({})])) });
+    const fetch = mockFetch({ 'GET /api/runs': () => json([]), 'GET /api/review-queue': () => json(page([item({})])) });
     renderWithProviders(<ReviewQueuePage />, { route: '/review' });
 
     const row = (await screen.findByText('Préstamo por vencer')).closest('li')!;
     for (const name of ['Approve', 'Correct', 'Reject']) expect(within(row).getByRole('button', { name })).toBeInTheDocument();
-    expect(new URL(String(fetch.mock.calls[0]![0]), 'http://x').searchParams.has('status')).toBe(false);
+    const queueCall = fetch.mock.calls.find(([u]) => String(u).startsWith('/api/review-queue'));
+    expect(new URL(String(queueCall![0]), 'http://x').searchParams.has('status')).toBe(false);
   });
 
   it('the rejected view lets you assign the right category', async () => {
     const fetch = mockFetch({
+      'GET /api/runs': () => json([]),
       'GET /api/review-queue': (url) =>
         json(page(url.searchParams.get('status') === 'Rejected' ? [item({ reviewStatus: 'Rejected' })] : [])),
       'PATCH /api/review-queue/m1': () => new Response(null, { status: 204 }),
@@ -57,5 +59,55 @@ describe('Review queue', () => {
 
     const patch = fetch.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(JSON.parse(String(patch![1]!.body))).toEqual({ action: 'Correct', category: 'Education', purchase: null, statement: null });
+  });
+});
+
+describe('Reprocess with model', () => {
+  it('starts a reprocess run, follows it and is disabled while it runs', async () => {
+    let started = false;
+    const fetch = mockFetch({
+      'GET /api/runs': () => json([]),
+      'GET /api/review-queue': () => json(page([item({})])),
+      'POST /api/runs/reprocess-review': () => {
+        started = true;
+        return json({ id: 'rp' }, 202);
+      },
+      'GET /api/runs/rp': () =>
+        json({
+          id: 'rp', kind: 'ReprocessReview', status: 'Running', startedAt: '2026-11-19T10:00:00Z', finishedAt: null, processedFrom: null,
+          processedTo: null, emailsRead: 1, emailsProcessed: 0, byRules: 0, byLlm: 0, inReview: 0, inputTokens: 0, outputTokens: 0,
+          estimatedCost: null, costCurrency: 'USD', errorMessage: null,
+        }),
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<ReviewQueuePage />, { route: '/review' });
+
+    await user.click(await screen.findByRole('button', { name: 'Reprocess with model' }));
+
+    expect(started).toBe(true);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/runs/rp', expect.anything()));
+    expect(screen.getByRole('button', { name: 'Reprocess with model' })).toBeDisabled();
+  });
+
+  it('shows why it cannot start without a model', async () => {
+    mockFetch({
+      'GET /api/runs': () => json([]),
+      'GET /api/review-queue': () => json(page([item({})])),
+      'POST /api/runs/reprocess-review': () =>
+        json({ title: 'No model configured', detail: 'Reprocessing needs a model: set the Llm__* settings in .env and recreate the api container.' }, 400),
+    });
+    const user = userEvent.setup();
+    const { RunButton } = await import('../components/RunButton');
+    renderWithProviders(
+      <>
+        <RunButton />
+        <ReviewQueuePage />
+      </>,
+      { route: '/review' },
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Reprocess with model' }));
+
+    expect(await screen.findByText(/Reprocessing needs a model/)).toBeInTheDocument();
   });
 });

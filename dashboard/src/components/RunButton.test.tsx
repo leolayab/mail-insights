@@ -7,6 +7,7 @@ import type { RunDto } from '../api/types';
 
 const run = (patch: Partial<RunDto>): RunDto => ({
   id: 'r1',
+  kind: 'NewEmails',
   status: 'Running',
   startedAt: '2026-11-19T10:00:00Z',
   finishedAt: null,

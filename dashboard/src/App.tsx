@@ -1,6 +1,7 @@
 import { NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { FilterBar } from './components/FilterBar';
 import { RunButton } from './components/RunButton';
+import { RunTrackerProvider } from './lib/runTracker';
 import { EmailsPage } from './pages/Emails';
 import { OverviewPage } from './pages/Overview';
 import { ReviewQueuePage } from './pages/ReviewQueue';
@@ -38,14 +39,16 @@ function Layout() {
 
 export function App() {
   return (
-    <Routes>
+    <RunTrackerProvider>
+      <Routes>
       <Route element={<Layout />}>
         <Route index element={<OverviewPage />} />
         <Route path="emails" element={<EmailsPage />} />
         <Route path="review" element={<ReviewQueuePage />} />
         <Route path="runs" element={<RunsPage />} />
         <Route path="*" element={<p className="state state-empty">Page not found.</p>} />
-      </Route>
-    </Routes>
+        </Route>
+      </Routes>
+    </RunTrackerProvider>
   );
 }

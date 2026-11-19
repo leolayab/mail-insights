@@ -9,7 +9,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('Ads by sender card', () => {
   it('shows a loading state, then the data as plain text', async () => {
     let resolve: (r: Response) => void = () => {};
-    mockFetch({ 'GET /api/stats/ads-by-sender': () => new Promise<Response>((r) => (resolve = r)) });
+    mockFetch({ 'GET /api/runs': () => json([]), 'GET /api/stats/ads-by-sender': () => new Promise<Response>((r) => (resolve = r)) });
     renderWithProviders(<AdsBySender query={{}} />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Loading');
@@ -21,7 +21,7 @@ describe('Ads by sender card', () => {
   });
 
   it('shows an empty state', async () => {
-    mockFetch({ 'GET /api/stats/ads-by-sender': () => json([]) });
+    mockFetch({ 'GET /api/runs': () => json([]), 'GET /api/stats/ads-by-sender': () => json([]) });
     renderWithProviders(<AdsBySender query={{}} />);
 
     expect(await screen.findByText('No advertising emails for these filters.')).toBeInTheDocument();
@@ -30,6 +30,7 @@ describe('Ads by sender card', () => {
   it('shows an error state with retry', async () => {
     let fail = true;
     mockFetch({
+      'GET /api/runs': () => json([]),
       'GET /api/stats/ads-by-sender': () =>
         fail ? json({ title: 'Bad request', errors: { sender: ['Must be an email address or a domain.'] } }, 400) : json([{ sender: 'a@b.example', name: 'A', count: 1 }]),
     });

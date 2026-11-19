@@ -1,4 +1,5 @@
 using MailInsights.Agents;
+using MailInsights.Api.Pipeline;
 using MailInsights.Data;
 using MailInsights.Data.Entities;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -10,6 +11,7 @@ namespace MailInsights.Api.Runs;
 /// <summary>A run's status and live counters. Times are UTC.</summary>
 public sealed record RunDto(
     Guid Id,
+    RunKind Kind,
     RunStatus Status,
     DateTimeOffset StartedAt,
     DateTimeOffset? FinishedAt,
@@ -39,6 +41,8 @@ public static class RunEndpoints
 
         group.MapPost("/", StartAsync)
             .WithSummary("Start a run that processes the emails received since the last successful run.");
+        group.MapPost("/reprocess-review", ReprocessReviewAsync)
+            .WithSummary("Start a run that sends the emails still waiting for review back through the pipeline (needs a model). Approved, corrected and rejected emails are never touched; the watermark does not move.");
         group.MapGet("/{id:guid}", GetAsync)
             .WithName("GetRun")
             .WithSummary("Run status and live counters.");
@@ -50,6 +54,30 @@ public static class RunEndpoints
     private static async Task<Results<Accepted<RunAccepted>, Conflict<RunConflict>>> StartAsync(RunCoordinator coordinator, CancellationToken ct)
     {
         var request = await coordinator.RequestAsync(ct).ConfigureAwait(false);
+        return request.Started
+            ? TypedResults.Accepted($"/api/runs/{request.RunId}", new RunAccepted(request.RunId))
+            : TypedResults.Conflict(new RunConflict(request.RunId, "A run is already queued or running."));
+    }
+
+    private static async Task<Results<Accepted<RunAccepted>, Conflict<RunConflict>, ProblemHttpResult>> ReprocessReviewAsync(
+        RunCoordinator coordinator,
+        AgentClients clients,
+        CancellationToken ct)
+    {
+        if (clients.ConfigurationError is { } error)
+        {
+            return TypedResults.Problem("Invalid model settings: " + error, statusCode: StatusCodes.Status400BadRequest, title: "No model available");
+        }
+
+        if (!clients.ModelConfigured)
+        {
+            return TypedResults.Problem(
+                "Reprocessing needs a model: set the Llm__* settings in .env and recreate the api container.",
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "No model configured");
+        }
+
+        var request = await coordinator.RequestAsync(RunKind.ReprocessReview, ct).ConfigureAwait(false);
         return request.Started
             ? TypedResults.Accepted($"/api/runs/{request.RunId}", new RunAccepted(request.RunId))
             : TypedResults.Conflict(new RunConflict(request.RunId, "A run is already queued or running."));
@@ -82,6 +110,7 @@ public static class RunEndpoints
         ArgumentNullException.ThrowIfNull(r);
         return new RunDto(
             r.Id,
+            r.Kind,
             r.Status,
             Utc(r.StartedAt),
             r.FinishedAt is { } f ? Utc(f) : null,

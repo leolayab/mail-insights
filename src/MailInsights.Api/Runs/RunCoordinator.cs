@@ -7,12 +7,14 @@ namespace MailInsights.Api.Runs;
 /// <summary>Result of asking for a run: the new run's id, or the id of the run that is already active.</summary>
 public sealed record RunRequest(Guid RunId, bool Started);
 
-/// <summary>Creates runs one at a time: a new run is refused while another is Queued or Running.</summary>
+/// <summary>Creates runs one at a time (of any kind): a new run is refused while another is Queued or Running.</summary>
 public sealed class RunCoordinator(IServiceScopeFactory scopes, RunQueue queue, TimeProvider time) : IDisposable
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
 
-    public async Task<RunRequest> RequestAsync(CancellationToken ct)
+    public async Task<RunRequest> RequestAsync(CancellationToken ct) => await RequestAsync(RunKind.NewEmails, ct).ConfigureAwait(false);
+
+    public async Task<RunRequest> RequestAsync(RunKind kind, CancellationToken ct)
     {
         await _lock.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -34,6 +36,7 @@ public sealed class RunCoordinator(IServiceScopeFactory scopes, RunQueue queue, 
             {
                 Id = Guid.NewGuid(),
                 Status = RunStatus.Queued,
+                Kind = kind,
                 StartedAt = time.GetUtcNow().UtcDateTime,
             };
             db.Runs.Add(run);

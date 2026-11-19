@@ -134,6 +134,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/reprocess-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a run that sends the emails still waiting for review back through the pipeline (needs a model). Approved, corrected and rejected emails are never touched; the watermark does not move. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunAccepted"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunConflict"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{id}": {
         parameters: {
             query?: never;
@@ -771,6 +816,7 @@ export interface components {
         RunDto: {
             /** Format: uuid */
             id: string;
+            kind: components["schemas"]["RunKind"];
             status: components["schemas"]["RunStatus"];
             /** Format: date-time */
             startedAt: string;
@@ -799,6 +845,8 @@ export interface components {
             costCurrency: string;
             errorMessage: null | string;
         };
+        /** @enum {unknown} */
+        RunKind: "NewEmails" | "ReprocessReview";
         /** @enum {unknown} */
         RunStatus: "Queued" | "Running" | "Completed" | "Failed";
         SenderCount: {

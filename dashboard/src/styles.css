@@ -197,3 +197,5 @@ select, input {
 .tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--grid); }
 .tab { font: inherit; font-size: 0.875rem; padding: 6px 12px; border: none; background: none; color: var(--text-secondary); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tab[aria-selected='true'] { color: var(--text-primary); font-weight: 600; border-bottom-color: var(--accent); }
+.reprocess { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.reprocess .secondary-text { display: inline; }

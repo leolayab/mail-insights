@@ -11,10 +11,11 @@ using Microsoft.Extensions.Options;
 namespace MailInsights.Api.Runs;
 
 /// <summary>
-/// Executes one run: reads the emails after the watermark (oldest first, up to MaxEmailsPerRun), classifies them with
+/// Executes one run. NewEmails: reads the emails after the watermark (oldest first, up to MaxEmailsPerRun), classifies them with
 /// the pipeline, and saves each one in its own transaction while updating the run's live counters. The run is
 /// Completed (and the watermark advances) only when every email was saved; otherwise it is Failed and the next run
-/// retries the same emails. Logs run summaries only, never email content.
+/// retries the same emails. ReprocessReview: sends the emails still waiting for review back through the pipeline and
+/// updates them in place, without touching the watermark. Logs run summaries only, never email content.
 /// </summary>
 public sealed partial class RunExecutor(
     IServiceScopeFactory scopes,
@@ -49,7 +50,15 @@ public sealed partial class RunExecutor(
                 throw new ModelSettingsException(configError);
             }
 
-            await ProcessAsync(run, ct).ConfigureAwait(false);
+            if (run.Kind == RunKind.ReprocessReview)
+            {
+                await ReprocessReviewAsync(run, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                await ProcessAsync(run, ct).ConfigureAwait(false);
+            }
+
             run.Status = RunStatus.Completed;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -125,12 +134,29 @@ public sealed partial class RunExecutor(
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
+        var last = await SaveAllAsync(run, pipeline, messages, ct).ConfigureAwait(false) ?? after;
+
+        // Every email was saved: advance the watermark (or keep the previous one when nothing was new).
+        run.ProcessedTo = last?.ReceivedAt.UtcDateTime;
+        run.ProcessedToEmailId = last?.Id;
+        if (run.ProcessedTo is null && since is { } floor)
+        {
+            run.ProcessedTo = floor.UtcDateTime;
+        }
+    }
+
+    /// <summary>
+    /// Processes the messages through the pipeline and saves them one at a time (each in its own transaction and
+    /// context), updating the run's live counters after every email. Returns the last email saved.
+    /// </summary>
+    private async Task<MailCursor?> SaveAllAsync(PipelineRun run, EmailPipeline pipeline, IReadOnlyList<EmailMessage> messages, CancellationToken ct)
+    {
         // Process and save one at a time; each save is its own transaction in its own context.
         var context = new SaveContext(time.GetUtcNow().UtcDateTime, PromptHash.PipelineVersion(), clients.AgentModels);
         var byId = messages.ToDictionary(m => m.Id, StringComparer.Ordinal);
         var cost = 0m;
         var costKnown = true;
-        MailCursor? last = after;
+        MailCursor? last = null;
         await foreach (var result in pipeline.ProcessStreamAsync(messages, ct).ConfigureAwait(false))
         {
             var message = byId[result.EmailId];
@@ -172,13 +198,41 @@ public sealed partial class RunExecutor(
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
-        // Every email was saved: advance the watermark (or keep the previous one when nothing was new).
-        run.ProcessedTo = last?.ReceivedAt.UtcDateTime;
-        run.ProcessedToEmailId = last?.Id;
-        if (run.ProcessedTo is null && since is { } floor)
+        return last;
+    }
+
+    /// <summary>
+    /// Sends the emails still Pending in the review queue (oldest first, up to MaxEmailsPerRun) back through the
+    /// pipeline. Approved, corrected and rejected emails are never read; the watermark is not touched.
+    /// </summary>
+    private async Task ReprocessReviewAsync(PipelineRun run, CancellationToken ct)
+    {
+        var max = Math.Min(pipelines.Options.MaxEmailsPerRun, MailLimits.MaxListLimit);
+        var ids = await db.Classifications
+            .Where(c => c.ReviewStatus == ReviewStatus.Pending)
+            .OrderBy(c => c.Email!.ReceivedAt).ThenBy(c => c.EmailId)
+            .Select(c => c.EmailId)
+            .Take(max)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        var source = mailSources.Create();
+        var messages = new List<EmailMessage>(ids.Count);
+        foreach (var id in ids)
         {
-            run.ProcessedTo = floor.UtcDateTime;
+            var message = await source.GetMessageAsync(id, ct).ConfigureAwait(false);
+            if (message is null)
+            {
+                LogMissing(run.Id, id);
+                continue;
+            }
+
+            messages.Add(message);
         }
+
+        run.EmailsRead = messages.Count;
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        await SaveAllAsync(run, pipelines.Create(source), messages, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -188,7 +242,7 @@ public sealed partial class RunExecutor(
     private async Task<(DateTimeOffset? Since, MailCursor? After)> WatermarkAsync(CancellationToken ct)
     {
         var last = await db.Runs
-            .Where(r => r.Status == RunStatus.Completed && r.ProcessedToEmailId != null)
+            .Where(r => r.Kind == RunKind.NewEmails && r.Status == RunStatus.Completed && r.ProcessedToEmailId != null)
             .OrderByDescending(r => r.ProcessedTo)
             .ThenByDescending(r => r.FinishedAt)
             .Select(r => new { r.ProcessedTo, r.ProcessedToEmailId })

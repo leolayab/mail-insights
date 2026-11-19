@@ -168,6 +168,36 @@
         }
       }
     },
+    "/api/runs/reprocess-review": {
+      "post": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Start a run that sends the emails still waiting for review back through the pipeline (needs a model). Approved, corrected and rejected emails are never touched; the watermark does not move.",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunAccepted"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunConflict"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/runs/{id}": {
       "get": {
         "tags": [
@@ -1426,6 +1456,7 @@
       "RunDto": {
         "required": [
           "id",
+          "kind",
           "status",
           "startedAt",
           "finishedAt",
@@ -1447,6 +1478,9 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RunKind"
           },
           "status": {
             "$ref": "#/components/schemas/RunStatus"
@@ -1521,6 +1555,12 @@
             ]
           }
         }
+      },
+      "RunKind": {
+        "enum": [
+          "NewEmails",
+          "ReprocessReview"
+        ]
       },
       "RunStatus": {
         "enum": [

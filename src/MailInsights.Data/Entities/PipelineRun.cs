@@ -8,6 +8,15 @@ public enum RunStatus
     Failed,
 }
 
+public enum RunKind
+{
+    /// <summary>Reads the emails received after the watermark (Run now).</summary>
+    NewEmails,
+
+    /// <summary>Sends the emails still waiting for review back through the pipeline; never moves the watermark.</summary>
+    ReprocessReview,
+}
+
 /// <summary>One manual run: what it read, how it decided, what it cost. Holds no email content.</summary>
 public sealed class PipelineRun
 {
@@ -20,6 +29,8 @@ public sealed class PipelineRun
     public DateTime? FinishedAt { get; set; }
 
     public RunStatus Status { get; set; }
+
+    public RunKind Kind { get; set; } = RunKind.NewEmails;
 
     /// <summary>UTC lower bound used for this run (the previous watermark or Runs:InitialSince); null means "from the start".</summary>
     public DateTime? ProcessedFrom { get; set; }

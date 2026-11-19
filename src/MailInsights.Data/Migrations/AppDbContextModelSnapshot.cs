@@ -144,6 +144,13 @@ namespace MailInsights.Data.Migrations
                     b.Property<long>("InputTokens")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("NewEmails");
+
                     b.Property<long>("OutputTokens")
                         .HasColumnType("INTEGER");
 

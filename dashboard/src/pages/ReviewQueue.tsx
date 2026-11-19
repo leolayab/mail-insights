@@ -9,6 +9,7 @@ import { QueryState } from '../components/States';
 import { useFilters, usePage } from '../lib/filters';
 import { formatDateTime, formatMoney, formatPercent } from '../lib/format';
 import { useReviewQueue } from '../lib/queries';
+import { useRunTracker } from '../lib/runTracker';
 
 const PAGE_SIZE = 20;
 
@@ -230,6 +231,7 @@ export function ReviewQueuePage() {
   const [params, setParams] = useSearchParams();
   const view: View = params.get('view') === 'rejected' ? 'rejected' : 'pending';
   const queue = useReviewQueue({ ...query, status: view === 'rejected' ? 'Rejected' : undefined, page, pageSize: PAGE_SIZE });
+  const tracker = useRunTracker();
 
   const showView = (next: View) =>
     setParams((current) => {
@@ -257,6 +259,16 @@ export function ReviewQueuePage() {
           Rejected
         </button>
       </div>
+      {view === 'pending' && (queue.data?.total ?? 0) > 0 && (
+        <div className="reprocess">
+          <button type="button" className="button button-small" disabled={tracker.active} onClick={() => tracker.start('reprocess-review')}>
+            Reprocess with model
+          </button>
+          <span className="secondary-text">
+            Sends every item waiting for review back through the pipeline. Approved, corrected and rejected items are never touched.
+          </span>
+        </div>
+      )}
       <QueryState query={queue} isEmpty={(p) => p.total === 0} empty={view === 'rejected' ? 'No rejected emails.' : 'Nothing to review.'}>
         {(p) => (
           <>

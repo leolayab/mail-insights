@@ -3,6 +3,7 @@ import { render } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
+import { RunTrackerProvider } from '../lib/runTracker';
 
 export function LocationProbe() {
   const location = useLocation();
@@ -16,8 +17,10 @@ export function renderWithProviders(ui: ReactElement, { route = '/' }: { route?:
     ...render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={[route]}>
-          {ui}
-          <LocationProbe />
+          <RunTrackerProvider>
+            {ui}
+            <LocationProbe />
+          </RunTrackerProvider>
         </MemoryRouter>
       </QueryClientProvider>,
     ),

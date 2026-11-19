@@ -46,10 +46,17 @@ export function RunsPage() {
                     <td className="nowrap">{formatDateTime(r.startedAt)}</td>
                     <td>
                       <span className={`badge badge-run-${r.status.toLowerCase()}`}>{r.status}</span>
+                      {r.kind === 'ReprocessReview' && <span className="secondary-text">Reprocess review</span>}
                     </td>
                     <td className="nowrap">
-                      {r.processedFrom ? `after ${formatDateTime(r.processedFrom)}` : 'from the start'}
-                      {r.processedTo && <span className="secondary-text">up to {formatDateTime(r.processedTo)}</span>}
+                      {r.kind === 'ReprocessReview' ? (
+                        'Items waiting for review'
+                      ) : (
+                        <>
+                          {r.processedFrom ? `after ${formatDateTime(r.processedFrom)}` : 'from the start'}
+                          {r.processedTo && <span className="secondary-text">up to {formatDateTime(r.processedTo)}</span>}
+                        </>
+                      )}
                     </td>
                     <td className="num">
                       {formatCount(r.emailsProcessed)} / {formatCount(r.emailsRead)}
