@@ -14,33 +14,50 @@ public sealed record CapturedLog(string Category, string? TraceId, string? Messa
 }
 
 /// <summary>
-/// In-memory telemetry for one ApiFactory: spans (OpenTelemetry.Exporter.InMemory), metrics and copied log records.
-/// The pipeline's ActivitySource and Meter are static, so parallel tests can add spans here too: filter by trace id.
+/// In-memory telemetry for one ApiFactory: spans and log records (exporters that write under the same lock the
+/// readers take) and metrics (OpenTelemetry.Exporter.InMemory, read only after an explicit flush). The pipeline's
+/// ActivitySource and Meter are static, so parallel tests can add spans here too: filter by trace id.
 /// </summary>
 public sealed class TelemetryCapture
 {
     private readonly List<CapturedLog> _logs = [];
+    private readonly List<Activity> _spans = [];
 
-    public List<Activity> SpanSink { get; } = [];
+    public BaseExporter<Activity> SpanExporter => new SpanCopier(this);
 
     public List<Metric> MetricSink { get; } = [];
 
     public BaseExporter<LogRecord> LogExporter => new LogCopier(this);
 
-    /// <summary>A copy of the spans so far (exporters may add more while we read).</summary>
+    /// <summary>A copy of the spans exported so far.</summary>
     public IReadOnlyList<Activity> Spans()
     {
-        // The in-memory exporter appends without our lock (and other tests' runs can add spans): retry the copy.
-        for (var attempt = 0; ; attempt++)
+        lock (_spans)
         {
-            try
+            return _spans.ToList();
+        }
+    }
+
+    /// <summary>
+    /// Waits (bounded) until a span matching <paramref name="match"/> has been exported. A run is marked Completed in
+    /// the database just before its pipeline.run span ends, and a server span ends just after the response is sent.
+    /// </summary>
+    public async Task<Activity> WaitForSpanAsync(Func<Activity, bool> match, TimeSpan? timeout = null)
+    {
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(5));
+        while (true)
+        {
+            if (Spans().FirstOrDefault(match) is { } span)
             {
-                return SpanSink.ToArray().Where(a => a is not null).ToList();
+                return span;
             }
-            catch (Exception ex) when (attempt < 20 && ex is InvalidOperationException or ArgumentException or IndexOutOfRangeException)
+
+            if (DateTime.UtcNow > deadline)
             {
-                Thread.Sleep(5);
+                throw new TimeoutException("The expected span was not exported in time.");
             }
+
+            await Task.Delay(10);
         }
     }
 
@@ -84,6 +101,22 @@ public sealed class TelemetryCapture
         }
 
         return points;
+    }
+
+    private sealed class SpanCopier(TelemetryCapture capture) : BaseExporter<Activity>
+    {
+        public override ExportResult Export(in Batch<Activity> batch)
+        {
+            lock (capture._spans)
+            {
+                foreach (var span in batch)
+                {
+                    capture._spans.Add(span);
+                }
+            }
+
+            return ExportResult.Success;
+        }
     }
 
     private sealed class LogCopier(TelemetryCapture capture) : BaseExporter<LogRecord>

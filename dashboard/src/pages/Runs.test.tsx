@@ -51,7 +51,8 @@ describe('Runs page', () => {
     const older = rows[2]!;
     expect(within(first).getByText('local-user')).toBeInTheDocument();
     expect(within(first).getByText('Dashboard')).toBeInTheDocument();
-    expect(within(first).getByTitle(TRACE)).toHaveTextContent(TRACE.slice(0, 8));
+    // The full id is real, selectable text (shortened only visually), so it never depends on the clipboard or a tooltip.
+    expect(within(first).getByText(TRACE)).toBeInTheDocument();
     expect(within(older).queryByRole('button', { name: /copy trace id/i })).toBeNull();
     expect(screen.getByText(/Aspire dashboard/)).toBeInTheDocument();
   });
@@ -66,5 +67,17 @@ describe('Runs page', () => {
 
     expect(writeText).toHaveBeenCalledWith(TRACE);
     expect(await screen.findByRole('button', { name: /copied/i })).toBeInTheDocument();
+  });
+
+  it('tells the user to select the id when the clipboard is not available', async () => {
+    mockFetch({ 'GET /api/runs': () => json([run({})]) });
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+    renderWithProviders(<RunsPage />);
+
+    await user.click(await screen.findByRole('button', { name: /copy trace id/i }));
+
+    expect(await screen.findByText(/Copy failed/)).toBeInTheDocument();
+    expect(screen.getByText(TRACE)).toBeInTheDocument();
   });
 });

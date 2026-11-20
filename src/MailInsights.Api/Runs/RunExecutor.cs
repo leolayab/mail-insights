@@ -197,7 +197,7 @@ public sealed partial class RunExecutor(
         var cost = 0m;
         var costKnown = true;
         MailCursor? last = null;
-        async Task SaveAsync(PipelineResult result, CancellationToken token)
+        async Task<SavedReview?> SaveAsync(PipelineResult result, CancellationToken token)
         {
             var message = byId[result.EmailId];
             SaveOutcome outcome;
@@ -231,12 +231,12 @@ public sealed partial class RunExecutor(
                 var callCost = pricing.Value.CostOf(clients.AgentModels.GetValueOrDefault(call.Agent), input, output);
                 costKnown &= callCost is not null || (input == 0 && output == 0);
                 cost += callCost ?? 0m;
-                RecordCallMetrics(call, input, output, callCost);
             }
 
             run.EstimatedCost = costKnown ? cost : null;
             last = new MailCursor(message.ReceivedAt, message.Id);
             await db.SaveChangesAsync(token).ConfigureAwait(false);
+            return outcome.ToSavedReview();
         }
 
         // Each email is saved inside its email.process span (as email.save), one transaction per email.
@@ -245,18 +245,6 @@ public sealed partial class RunExecutor(
         }
 
         return last;
-    }
-
-    private static void RecordCallMetrics(AgentCall call, long input, long output, decimal? cost)
-    {
-        var agent = new KeyValuePair<string, object?>(PipelineTelemetry.Tags.Agent, PipelineTelemetry.AgentGroup(call.Agent));
-        var reason = new KeyValuePair<string, object?>(PipelineTelemetry.Tags.InvocationReasonMetric, call.InvocationReason ?? "unknown");
-        PipelineTelemetry.LlmTokens.Add(input, agent, new(PipelineTelemetry.Tags.Direction, "input"), reason);
-        PipelineTelemetry.LlmTokens.Add(output, agent, new(PipelineTelemetry.Tags.Direction, "output"), reason);
-        if (cost is { } value)
-        {
-            PipelineTelemetry.LlmCost.Add((double)value, agent);
-        }
     }
 
     /// <summary>

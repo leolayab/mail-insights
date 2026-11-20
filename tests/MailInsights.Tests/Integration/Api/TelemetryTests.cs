@@ -80,8 +80,13 @@ public sealed class TelemetryTests : IDisposable
     {
         var run = await _factory.RunAndWaitAsync(client);
         run.TraceId.Should().NotBeNullOrEmpty();
+        await WaitForRunSpanAsync(run);
         return (run, _factory.Telemetry.SpansOfTrace(run.TraceId!));
     }
+
+    /// <summary>The run is Completed in the database just before its pipeline.run span ends: wait for the span.</summary>
+    private Task<Activity> WaitForRunSpanAsync(RunDto run) =>
+        _factory.Telemetry.WaitForSpanAsync(s => s.OperationName == PipelineTelemetry.Spans.Run && s.TraceId.ToHexString() == run.TraceId);
 
     [Fact]
     public async Task A_run_is_one_pipeline_run_span_with_an_email_process_child_per_email_and_step_spans()
@@ -199,6 +204,28 @@ public sealed class TelemetryTests : IDisposable
     }
 
     [Fact]
+    public async Task A_duplicate_order_found_while_saving_is_reported_on_the_email_span()
+    {
+        UseModel();
+        var order = new PurchaseData(new("Shop", "Shop"), new(10.00m, "10.00 USD"), new("USD", "USD"), null, new("ORD-1", "ORD-1"));
+        var asPurchase = new ClassificationResult(EmailCategory.Purchases, 0.9, "An order.", false);
+        _classifier.ReturnsJson(asPurchase).ReturnsJson(asPurchase);
+        _extractor.ReturnsJson(order).ReturnsJson(order);
+        TestEmails.Write(_factory.EmailsFolder, "first", Day, "Shop order ORD-1 total 10.00 USD.");
+        using var client = _factory.CreateClient();
+        await RunAsync(client);
+
+        // Same order in a later run: only the writer can see the first copy (saved by the earlier run).
+        TestEmails.Write(_factory.EmailsFolder, "second", Day.AddDays(1), "Shop order ORD-1 total 10.00 USD.");
+        var (run, spans) = await RunAsync(client);
+
+        run.InReview.Should().Be(1);
+        var email = spans.Single(s => s.OperationName == PipelineTelemetry.Spans.Email && Tag(s, "email.id") == "second");
+        email.GetTagItem("needs_review").Should().Be(true);
+        Tag(email, "review.reasons").Should().Contain(ReviewReasons.DuplicateOrder);
+    }
+
+    [Fact]
     public async Task Email_content_never_reaches_spans_metrics_or_logs()
     {
         UseModel();
@@ -309,14 +336,8 @@ public sealed class TelemetryTests : IDisposable
         await client.GetAsync(new Uri("/api/runs", UriKind.Relative));
 
         // A server span is exported when the request ends, which can be just after the client has the response.
-        List<Activity> server = [];
-        for (var i = 0; i < 100 && !server.Any(s => Tag(s, "url.path") == "/api/runs"); i++)
-        {
-            await Task.Delay(20);
-            server = _factory.Telemetry.Spans().Where(s => s.Kind == ActivityKind.Server).ToList();
-        }
-
-        server.Should().Contain(s => Tag(s, "url.path") == "/api/runs");
+        await _factory.Telemetry.WaitForSpanAsync(s => s.Kind == ActivityKind.Server && Tag(s, "url.path") == "/api/runs");
+        var server = _factory.Telemetry.Spans().Where(s => s.Kind == ActivityKind.Server).ToList();
         server.Should().NotContain(s => (Tag(s, "url.path") ?? string.Empty).StartsWith("/health", StringComparison.Ordinal));
     }
 
@@ -349,8 +370,7 @@ public sealed class TelemetryTests : IDisposable
         var run = await ApiFactory.WaitAsync(client, accepted!.Id);
 
         run.TriggerSource.Should().Be(TriggerSource.Api);
-        Tag(_factory.Telemetry.SpansOfTrace(run.TraceId!).Single(s => s.OperationName == PipelineTelemetry.Spans.Run), "run.trigger_source")
-            .Should().Be("Api");
+        Tag(await WaitForRunSpanAsync(run), "run.trigger_source").Should().Be("Api");
     }
 
     [Fact]

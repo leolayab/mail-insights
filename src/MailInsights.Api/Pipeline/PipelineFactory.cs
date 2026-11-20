@@ -14,7 +14,8 @@ public sealed class PipelineFactory(
     IOptions<PipelineOptions> pipelineOptions,
     ILoggerFactory loggerFactory,
     TimeProvider timeProvider,
-    AgentTelemetrySettings telemetry)
+    AgentTelemetrySettings telemetry,
+    IOptions<PricingOptions> pricing)
 {
     public PipelineOptions Options => pipelineOptions.Value;
 
@@ -25,5 +26,9 @@ public sealed class PipelineFactory(
         new ExtractorAgent(clients.Extractor, clients.Options, loggerFactory, timeProvider, telemetry.EnableSensitiveData),
         new EvidenceValidator(timeProvider),
         pipelineOptions.Value,
-        loggerFactory.CreateLogger<EmailPipeline>());
+        loggerFactory.CreateLogger<EmailPipeline>(),
+        call => pricing.Value.CostOf(
+            clients.AgentModels.GetValueOrDefault(call.Agent),
+            call.Tokens?.InputTokens ?? 0,
+            call.Tokens?.OutputTokens ?? 0));
 }

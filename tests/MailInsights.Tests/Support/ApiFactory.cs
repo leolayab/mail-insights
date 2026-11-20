@@ -113,7 +113,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
-            services.ConfigureOpenTelemetryTracerProvider(t => t.AddInMemoryExporter(Telemetry.SpanSink));
+            services.ConfigureOpenTelemetryTracerProvider(t => t.AddProcessor(new SimpleActivityExportProcessor(Telemetry.SpanExporter)));
             services.ConfigureOpenTelemetryMeterProvider(m => m.AddInMemoryExporter(Telemetry.MetricSink));
             services.ConfigureOpenTelemetryLoggerProvider(l => l.AddProcessor(new SimpleLogRecordExportProcessor(Telemetry.LogExporter)));
 

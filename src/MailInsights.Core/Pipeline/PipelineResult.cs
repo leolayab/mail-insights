@@ -24,6 +24,12 @@ public sealed record PipelineResult(
     string? ClassifierReason = null,
     IReadOnlyList<AgentCall>? AgentCalls = null);
 
+/// <summary>
+/// The review state actually saved for an email. Saving can differ from the pipeline's result: it adds DuplicateOrder
+/// for an order saved by an earlier run, and keeps an existing human review decision.
+/// </summary>
+public sealed record SavedReview(bool NeedsReview, IReadOnlyList<string> Reasons);
+
 public static class PipelineSources
 {
     public const string Rules = "Rules";

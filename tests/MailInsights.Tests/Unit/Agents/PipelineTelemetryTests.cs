@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using FluentAssertions;
 using MailInsights.Agents;
 using MailInsights.Agents.Telemetry;
@@ -60,13 +61,14 @@ public sealed class PipelineTelemetryTests : IDisposable
         _extractor.Dispose();
     }
 
-    private EmailPipeline Pipeline(bool sensitive = false) => new(
+    private EmailPipeline Pipeline(bool sensitive = false, Func<AgentCall, decimal?>? costOf = null) => new(
         Dataset,
         new RuleClassifier(Rules),
         new ClassifierAgent(_classifier, Options, enableSensitiveTelemetry: sensitive),
         new ExtractorAgent(_extractor, Options, enableSensitiveTelemetry: sensitive),
         new EvidenceValidator(FixedTimeProvider.Default),
-        new PipelineOptions());
+        new PipelineOptions(),
+        costOf: costOf);
 
     private async Task<EmailMessage> Load(string id)
     {
@@ -165,7 +167,7 @@ public sealed class PipelineTelemetryTests : IDisposable
         var act = async () => await Pipeline().ProcessStreamAsync(
             [message],
             CancellationToken.None,
-            (_, _) => throw new InvalidOperationException("secret text from the email")).ToListAsync();
+            (_, _) => Task.FromException<SavedReview?>(new InvalidOperationException("secret text from the email"))).ToListAsync();
 
         await act.Should().ThrowAsync<InvalidOperationException>();
         var spans = SpansOf("msg-001");
@@ -193,9 +195,68 @@ public sealed class PipelineTelemetryTests : IDisposable
         hasMessages.Should().Be(sensitive);
     }
 
+    [Fact]
+    public async Task Review_tags_and_metrics_use_the_saved_outcome_when_the_save_changes_it()
+    {
+        // The writer can add DuplicateOrder (an order saved by an earlier run) or keep a human review decision.
+        var message = await Load("msg-001");
+
+        var result = (await Pipeline().ProcessStreamAsync(
+            [message],
+            CancellationToken.None,
+            (_, _) => Task.FromResult<SavedReview?>(new SavedReview(true, [ReviewReasons.DuplicateOrder]))).ToListAsync()).Single();
+
+        result.NeedsReview.Should().BeFalse("the pipeline itself found nothing to review");
+        var email = SpansOf("msg-001").Single(s => s.OperationName == PipelineTelemetry.Spans.Email);
+        email.GetTagItem("needs_review").Should().Be(true);
+        Tag(email, "review.reasons").Should().Be(ReviewReasons.DuplicateOrder);
+    }
+
+    [Fact]
+    public async Task Model_tokens_and_cost_are_recorded_even_when_the_save_fails()
+    {
+        const long input = 987_651;
+        var measured = new ConcurrentBag<(string Instrument, double Value, string Tags)>();
+        using var meters = new MeterListener
+        {
+            InstrumentPublished = (instrument, l) =>
+            {
+                if (instrument.Meter.Name == PipelineTelemetry.SourceName)
+                {
+                    l.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        void Record(Instrument instrument, double value, ReadOnlySpan<KeyValuePair<string, object?>> tags) =>
+            measured.Add((instrument.Name, value, string.Join(",", tags.ToArray().Select(t => $"{t.Key}={t.Value}"))));
+        meters.SetMeasurementEventCallback<long>((i, v, t, _) => Record(i, v, t));
+        meters.SetMeasurementEventCallback<double>((i, v, t, _) => Record(i, v, t));
+        meters.Start();
+        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Other, 0.9, "Generic.", false), (int)input, 30);
+        var message = await Load("msg-004");
+
+        var act = async () => await Pipeline(costOf: _ => 1.25m).ProcessStreamAsync(
+            [message],
+            CancellationToken.None,
+            (_, _) => Task.FromException<SavedReview?>(new InvalidOperationException("save failed"))).ToListAsync();
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        measured.Should().Contain(m => m.Instrument == "mailinsights.llm.tokens" && m.Value == input
+            && m.Tags.Contains("agent=classifier") && m.Tags.Contains("direction=input") && m.Tags.Contains("invocation.reason=rules_unsure"));
+        measured.Should().Contain(m => m.Instrument == "mailinsights.llm.cost" && m.Value == 1.25 && m.Tags.Contains("agent=classifier"));
+    }
+
     [Theory]
     [InlineData("Ana <ana@Bank.Example>", "bank.example")]
     [InlineData("ana@bank.example", "bank.example")]
+    [InlineData("ana@mail.bank-andino.example", "mail.bank-andino.example")]
+    [InlineData("alice@example.com (account 123456789012)", null)]
+    [InlineData("alice@exa mple.com", null)]
+    [InlineData("alice@[192.168.0.1]", null)]
+    [InlineData("alice@localhost", null)]
+    [InlineData("alice@-bad.example", null)]
+    [InlineData("alice@bad..example", null)]
+    [InlineData("alice@", null)]
     [InlineData("no-address", null)]
     [InlineData("", null)]
     public void DomainOf_keeps_only_the_domain(string address, string? expected) =>

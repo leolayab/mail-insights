@@ -40,6 +40,14 @@ public sealed class TelemetrySettingsTests
         TelemetrySettings.SensitiveDataEnabled(new Env(environment), Config(setting)).Should().Be(expected);
 
     [Theory]
+    [InlineData("http://aspire-dashboard:18889", "http://aspire-dashboard:18889")]
+    [InlineData("https://user:secret@collector.example:4317/v1/traces?api-key=abc", "https://collector.example:4317")]
+    [InlineData("https://collector.example", "https://collector.example:443")]
+    [InlineData("not a url", "(invalid endpoint)")]
+    public void The_logged_export_endpoint_has_no_credentials_path_or_query(string configured, string expected) =>
+        TelemetrySetup.SafeEndpoint(configured).Should().Be(expected);
+
+    [Theory]
     [InlineData("local-user", "local-user", false)]
     [InlineData("leo-laptop", "leo-laptop", false)]
     [InlineData(null, "local-user", false)]

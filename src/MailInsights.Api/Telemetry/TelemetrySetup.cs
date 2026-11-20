@@ -70,6 +70,15 @@ public static class TelemetrySetup
         return builder;
     }
 
+    /// <summary>
+    /// Scheme, host and port of the export endpoint, for logs. Never the user info, path or query, which can hold
+    /// credentials (e.g. https://user:secret@host/?api-key=...).
+    /// </summary>
+    public static string SafeEndpoint(string? endpoint) =>
+        Uri.TryCreate(endpoint?.Trim(), UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.Host)
+            ? $"{uri.Scheme}://{uri.Host}:{uri.Port}"
+            : "(invalid endpoint)";
+
     /// <summary>One startup line about export, plus a warning when sensitive agent telemetry is on.</summary>
     public static void LogTelemetryStatus(this WebApplication app)
     {
@@ -77,7 +86,7 @@ public static class TelemetrySetup
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(TelemetrySetup).FullName!);
         if (ExportEnabled(app.Configuration))
         {
-            logger.LogInformation("Telemetry export is on (OTLP to {Endpoint})", app.Configuration[EndpointVariable]);
+            logger.LogInformation("Telemetry export is on (OTLP to {Endpoint})", SafeEndpoint(app.Configuration[EndpointVariable]));
         }
         else
         {

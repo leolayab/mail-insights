@@ -113,7 +113,11 @@ public static class PipelineTelemetry
         activity.SetStatus(ActivityStatusCode.Error, reason);
     }
 
-    /// <summary>Domain part of an address, lower-cased; null when there is none. Never the local part.</summary>
+    /// <summary>
+    /// The sender's domain, lower-cased, only when it is a plain DNS host name (letters, digits, hyphens; at least two
+    /// labels of 1-63 characters; at most 253 characters). Anything else (comments, spaces, IP literals, junk after the
+    /// "@") returns null and the tag is left out: the address is untrusted input. Never the local part.
+    /// </summary>
     public static string? DomainOf(string? address)
     {
         if (string.IsNullOrWhiteSpace(address))
@@ -121,9 +125,37 @@ public static class PipelineTelemetry
             return null;
         }
 
-        var at = address.LastIndexOf('@');
-        var domain = at >= 0 ? address[(at + 1)..] : null;
-        domain = domain?.Trim().TrimEnd('>').Trim();
-        return string.IsNullOrEmpty(domain) ? null : domain.ToLowerInvariant();
+        var text = address.Trim();
+        var open = text.LastIndexOf('<');
+        if (open >= 0 && text.EndsWith('>'))
+        {
+            text = text[(open + 1)..^1];
+        }
+
+        var at = text.LastIndexOf('@');
+        if (at < 0)
+        {
+            return null;
+        }
+
+        var domain = text[(at + 1)..].ToLowerInvariant();
+        return IsHostName(domain) ? domain : null;
     }
+
+    private static bool IsHostName(string domain)
+    {
+        if (domain.Length is 0 or > 253)
+        {
+            return false;
+        }
+
+        var labels = domain.Split('.');
+        return labels.Length >= 2 && labels.All(IsLabel) && !labels[^1].All(char.IsAsciiDigit);
+    }
+
+    private static bool IsLabel(string label) =>
+        label.Length is >= 1 and <= 63
+        && label[0] != '-'
+        && label[^1] != '-'
+        && label.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
 }
