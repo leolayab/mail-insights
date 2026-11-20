@@ -30,7 +30,8 @@ public sealed class ReviewFindingsTests : IDisposable
         var coordinator = new RunCoordinator(
             _factory.Services.GetRequiredService<IServiceScopeFactory>(),
             _factory.Services.GetRequiredService<RunQueue>(),
-            new CancellingTimeProvider(cts));
+            new CancellingTimeProvider(cts),
+            _factory.Services.GetRequiredService<RunIdentity>());
 
         var request = await coordinator.RequestAsync(cts.Token);
 

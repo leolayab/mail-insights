@@ -169,7 +169,7 @@ The share of emails decided by rules vs the LLM and the share in review are comp
 
 ```bash
 cp .env.example .env          # optional: fill in Llm__* for the full pipeline
-docker compose up -d --build api dashboard
+docker compose up -d --build
 ```
 
 Open http://localhost:8081, press **Run now**, and watch the progress in the header. When the run completes, every card refreshes and a short summary shows how many new emails were processed and how many went to review. Approve, correct or reject items on the **Review queue** page; approved and corrected items then enter the totals. A rejected item can still be fixed later in the **Rejected** tab: assign the right category (and values for purchases and statements) and it becomes corrected and counts.
@@ -196,7 +196,7 @@ cd dashboard && npm install && npm run dev       # http://localhost:5173, proxie
 | Overview | Summary cards (emails, in review, rules vs LLM, purchase totals per currency, trusted counts per category), purchases over time (one chart per currency, per day for short ranges and per month otherwise), top merchants per currency, ads by sender, education by month, statements |
 | Emails | Filterable, paged table: date, sender, subject, category, amount and currency, review status, classified at |
 | Review queue | **Reprocess with model** for everything waiting. **Waiting for review**: confidence, reasons and extracted values; approve, correct (category and/or fields) or reject. **Rejected**: rejected items, where you can assign the right category (and values) to accept one as corrected |
-| Runs | History with status, processed date range, processed/read, rules vs LLM, items to review, tokens, estimated cost and error |
+| Runs | History with status, processed date range, processed/read, rules vs LLM, items to review, tokens, estimated cost, triggered by, trigger source, trace id (with a Copy button, to search in the Aspire dashboard) and error |
 
 The filter bar (Today, Last 7 days, This month, All time or a custom range, plus category, sender address or domain, and currency) applies to every card and table and is kept in the URL, so a view can be bookmarked. COP is formatted with `es-CO` and no decimals, USD with `en-US`. Every email-derived value is rendered as plain text. Each chart has a "Show as table" view. The layout works on a phone.
 
@@ -252,6 +252,71 @@ Common filters on every stats endpoint and the lists: `from`, `to` (dates betwee
 - The mail source is the JSON dataset in `data/emails` (mounted read-only). A real mailbox is Phase 6.
 - No backups yet (Phase 7).
 
+## Observability (Phase 6a)
+
+Every run is a trace: the run, each email, each pipeline step and each model call, with tokens, latency and errors. The API uses OpenTelemetry for traces, metrics and logs, and exports them over OTLP to the [Aspire dashboard](https://aspire.dev/dashboard/standalone/) in Docker. **Telemetry never contains email content.**
+
+### What is traced
+
+```
+pipeline.run                     run.id, run.kind, run.trigger_source, run.triggered_by, emails.read, emails.processed, status
+└─ email.process                 email.id, sender.domain, category, source (rules|llm), confidence, needs_review, review.reasons
+   ├─ email.clean
+   ├─ email.rules
+   ├─ email.classify             only when the rules are unsure or the sender is suspicious
+   │  └─ invoke_agent classifier Agent Framework span: gen_ai.agent.name, gen_ai.request.model, gen_ai.usage.*_tokens,
+   │     └─ chat                 mailinsights.invocation.reason, mailinsights.prompt.version, run.id, email.id
+   ├─ email.extract              only for Purchases / Financial
+   │  └─ invoke_agent extractor  same tags, plus mailinsights.extraction.kind (purchase|statement)
+   │     └─ chat
+   ├─ email.validate
+   └─ email.save
+```
+
+- A run is its own trace (it runs in the background after `POST /api/runs` has returned), with a **link** to that request's span.
+- `run.id` and `run.triggered_by` are on **every** span of a run, HTTP calls to the model included. They are carried in-process (an AsyncLocal), deliberately **not** as OpenTelemetry Baggage, because baggage is sent as an HTTP header and would reach the model provider.
+- Each model attempt is one `invoke_agent` span with a nested `chat` span (Agent Framework's own instrumentation, at agent level only, so there are no duplicate spans). A retried call shows two attempts.
+- `mailinsights.invocation.reason` says why the model was called: `rules_unsure`, `suspicious_sender` or `extraction_required`. Emails the rules decide have no `email.classify` span and no model span.
+- Failures set the span status to error with the exception **type** only; exception messages can echo model output or email text, so they are never exported.
+- Every log written during a run carries the run's trace id. `GET /health*` requests are not traced.
+- Each run saves its trace id (`TraceId`). The **Runs** page shows it with a **Copy** button: paste it into the search box on the Traces page of the Aspire dashboard.
+
+### Metrics
+
+| Metric | Type | Tags |
+| --- | --- | --- |
+| `mailinsights.emails.processed` | counter | `category`, `source` |
+| `mailinsights.emails.review` | counter (once per reason) | `reason` |
+| `mailinsights.llm.tokens` | counter | `agent` (classifier\|extractor), `direction` (input\|output), `invocation.reason` |
+| `mailinsights.llm.cost` | counter (pricing.json currency) | `agent` |
+| `mailinsights.email.duration` | histogram, ms | |
+| `mailinsights.run.duration` | histogram, s | `status`, `run.kind` |
+
+Plus ASP.NET Core and HttpClient metrics and Agent Framework's `gen_ai.client.*` metrics (meters `MailInsights.Agents` and `*Microsoft.Agents.AI`).
+
+### Privacy rules
+
+- Span names, tags, events, metric tags and logs hold ids, the sender **domain**, categories, sources, reasons, counts, durations and model names. Never a subject, a full sender address, a body, a snippet, evidence text or a model response. Tested by `TelemetryTests.Email_content_never_reaches_spans_metrics_or_logs` runs emails whose subject and body contain a unique marker (also in the model's answers, its evidence and an exception message) and asserts the marker appears in no span, metric or log.
+- `run.triggered_by` is a pseudonymous id, never an email address. There is no authentication yet, so it is `App:LocalUserName` (default `local-user`; a value containing `@` is replaced by `local-user` with a startup warning). **When authentication is added, `TriggeredBy` must come from the authenticated user's object id claim, never from a client-supplied value.**
+- `run.trigger_source` is `Dashboard` when the request has `X-MailInsights-Client: dashboard` (the dashboard sends it) and `Api` otherwise. This header is not authentication: any local caller can set it.
+- **`Telemetry:EnableSensitiveData` must stay off with real email.** When on, Agent Framework writes the prompts and responses (email content, masked or not) into the model spans. It defaults to `false` and is honoured only when the environment is `Development` **and** the setting is explicitly `true`; in any other environment it is ignored. The API logs a warning at startup when it is on.
+
+### Open the Aspire dashboard
+
+```bash
+docker compose up -d --build
+docker compose logs aspire-dashboard
+```
+
+Open the `http://0.0.0.0:18888/login?t=...` link from the log as `http://localhost:18888/login?t=...` (the browser login stays on; the token changes every time the container starts). Press **Run now** in the app dashboard, then open **Traces** in the Aspire dashboard and search for the trace id from the Runs page. **Structured** shows the logs (each with its trace id) and **Metrics** the counters above.
+
+Screenshot (placeholder): `docs/screenshots/aspire-trace.png`
+
+- **In memory only.** The Aspire dashboard keeps telemetry in memory: everything disappears when its container stops or restarts. The UI is published on `127.0.0.1:18888` only; the OTLP port 18889 is reachable only from the compose network.
+- **Export off.** Without `OTEL_EXPORTER_OTLP_ENDPOINT` (for example `dotnet run` locally) the API runs normally and logs one line at startup: "Telemetry export is off". Trace ids are still created, saved on runs and written in the logs.
+- **Production.** To send the same telemetry to Application Insights, change only the exporter (e.g. `UseAzureMonitor()` from `Azure.Monitor.OpenTelemetry.AspNetCore` instead of `UseOtlpExporter()` in `src/MailInsights.Api/Telemetry/TelemetrySetup.cs`); spans, metrics and privacy rules stay the same.
+- `OTEL_SERVICE_NAME` overrides the service name (default `mailinsights-api`).
+
 ## Run with Docker
 
 Requires Docker with Compose v2. One `Dockerfile` builds a separate image per app; `data/`, `config/` and `evals/` are mounted at run time, never copied into an image. Containers run as a non-root user, and the email data and rules are mounted read-only. The database lives in the named volume `mailinsights-data`.
@@ -262,6 +327,7 @@ Requires Docker with Compose v2. One `Dockerfile` builds a separate image per ap
 | `dashboard` | `mail-insights-dashboard` | Dashboard on http://localhost:8081 (nginx, proxies `/api` to `api`) |
 | `evals` | `mail-insights-evals` | Runs once: rules report (`evals/rules-*.json`) by default; `evals`, `compare` and `pipeline` modes with a command |
 | `mcp` | `mail-insights-mcp` | Read-only MCP mail server over stdio |
+| `aspire-dashboard` | `mcr.microsoft.com/dotnet/aspire-dashboard:13.6.5` | Traces, metrics and logs on http://localhost:18888 (localhost only); receives OTLP on 18889 inside the compose network only |
 
 Build all images:
 
@@ -272,7 +338,7 @@ docker compose --profile tools build
 Start the app and check the API:
 
 ```bash
-docker compose up -d --build api dashboard
+docker compose up -d --build
 curl http://localhost:8080/health
 ```
 
@@ -318,4 +384,6 @@ The containers have no Docker `HEALTHCHECK` (the .NET runtime images do not incl
 - [x] **Phase 4**: Evaluation suite, compare mode and quality gate
 - [x] **Phase 5**: Manual runs, SQLite persistence, stats API and dashboard
 - [ ] **Phase 6**: Observability + real mailbox
+  - [x] **Phase 6a**: OpenTelemetry tracing, metrics and logs; Aspire dashboard; who triggered each run
+  - [ ] **Phase 6b**: Real mailbox
 - [ ] **Phase 7**: Backup and recovery for the SQLite database (dated backups outside Docker, retention, documented restore)

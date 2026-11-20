@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using MailInsights.Data;
 using MailInsights.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -8,14 +9,18 @@ namespace MailInsights.Api.Runs;
 public sealed record RunRequest(Guid RunId, bool Started);
 
 /// <summary>Creates runs one at a time (of any kind): a new run is refused while another is Queued or Running.</summary>
-public sealed class RunCoordinator(IServiceScopeFactory scopes, RunQueue queue, TimeProvider time) : IDisposable
+public sealed class RunCoordinator(IServiceScopeFactory scopes, RunQueue queue, TimeProvider time, RunIdentity identity) : IDisposable
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
 
     public async Task<RunRequest> RequestAsync(CancellationToken ct) => await RequestAsync(RunKind.NewEmails, ct).ConfigureAwait(false);
 
-    public async Task<RunRequest> RequestAsync(RunKind kind, CancellationToken ct)
+    public Task<RunRequest> RequestAsync(RunKind kind, CancellationToken ct) => RequestAsync(kind, identity.For(null), ct);
+
+    /// <param name="trigger">Recorded on the run and its pipeline.run span (who and from where).</param>
+    public async Task<RunRequest> RequestAsync(RunKind kind, RunTrigger trigger, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(trigger);
         await _lock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -38,13 +43,15 @@ public sealed class RunCoordinator(IServiceScopeFactory scopes, RunQueue queue, 
                 Status = RunStatus.Queued,
                 Kind = kind,
                 StartedAt = time.GetUtcNow().UtcDateTime,
+                TriggerSource = trigger.Source,
+                TriggeredBy = trigger.TriggeredBy,
             };
             db.Runs.Add(run);
 
             // From here on the request's cancellation is ignored: a saved run must always be queued, or it would stay
             // Queued forever and every later request would get 409 until the API restarts.
             await db.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
-            queue.Enqueue(run.Id);
+            queue.Enqueue(run.Id, Activity.Current?.Context ?? default);
             return new RunRequest(run.Id, Started: true);
         }
         finally

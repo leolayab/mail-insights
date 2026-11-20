@@ -23,6 +23,9 @@ const run = (patch: Partial<RunDto>): RunDto => ({
   estimatedCost: null,
   costCurrency: 'USD',
   errorMessage: null,
+  traceId: null,
+  triggerSource: 'Dashboard',
+  triggeredBy: 'local-user',
   ...patch,
 });
 

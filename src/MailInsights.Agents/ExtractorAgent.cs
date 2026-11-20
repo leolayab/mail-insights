@@ -16,16 +16,28 @@ public sealed class ExtractorAgent
     public const string PurchaseName = "purchase-extractor";
     public const string StatementName = "statement-extractor";
 
-    private readonly ChatClientAgent _purchase;
-    private readonly ChatClientAgent _statement;
+    /// <summary>gen_ai.agent.name of both extractors; the kind is in mailinsights.extraction.kind.</summary>
+    public const string TelemetryName = "extractor";
+
+    private readonly AIAgent _purchase;
+    private readonly AIAgent _statement;
     private readonly ResilientAgentCall _call;
 
-    public ExtractorAgent(IChatClient chatClient, LlmOptions options, ILoggerFactory? loggerFactory = null, TimeProvider? timeProvider = null)
+    /// <param name="enableSensitiveTelemetry">Prompts and responses in spans; must stay false with real email.</param>
+    public ExtractorAgent(
+        IChatClient chatClient,
+        LlmOptions options,
+        ILoggerFactory? loggerFactory = null,
+        TimeProvider? timeProvider = null,
+        bool enableSensitiveTelemetry = false)
     {
         ArgumentNullException.ThrowIfNull(chatClient);
         ArgumentNullException.ThrowIfNull(options);
-        _purchase = new ChatClientAgent(chatClient, AgentSetup.Options(PurchaseName, AgentInstructions.PurchaseExtractor, options), loggerFactory);
-        _statement = new ChatClientAgent(chatClient, AgentSetup.Options(StatementName, AgentInstructions.StatementExtractor, options), loggerFactory);
+        var model = options.ExtractorDeployment;
+        _purchase = AgentSetup.Build(
+            chatClient, TelemetryName, AgentInstructions.PurchaseExtractor, options, model, enableSensitiveTelemetry, loggerFactory, "purchase");
+        _statement = AgentSetup.Build(
+            chatClient, TelemetryName, AgentInstructions.StatementExtractor, options, model, enableSensitiveTelemetry, loggerFactory, "statement");
         _call = new ResilientAgentCall(options, loggerFactory?.CreateLogger<ExtractorAgent>(), timeProvider);
     }
 

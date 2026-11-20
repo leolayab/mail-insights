@@ -28,6 +28,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         configurationBuilder.Properties<ReviewStatus>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<RunStatus>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<RunKind>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<TriggerSource>().HaveConversion<string>().HaveMaxLength(16);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -80,6 +81,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(x => x.StartedAt);
             e.Property(x => x.EstimatedCost).HasConversion<double?>();
             e.Property(x => x.Kind).HasDefaultValue(RunKind.NewEmails).HasSentinel(RunKind.NewEmails);
+            e.Property(x => x.TraceId).HasMaxLength(32);
+            e.Property(x => x.TriggeredBy).HasMaxLength(64);
         });
     }
 

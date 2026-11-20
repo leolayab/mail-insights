@@ -7,11 +7,11 @@ public sealed partial class RunProcessor(RunQueue queue, IServiceScopeFactory sc
     {
         try
         {
-            await foreach (var runId in queue.ReadAllAsync(stoppingToken).ConfigureAwait(false))
+            await foreach (var queued in queue.ReadAllAsync(stoppingToken).ConfigureAwait(false))
             {
                 using var scope = scopes.CreateScope();
                 var executor = scope.ServiceProvider.GetRequiredService<RunExecutor>();
-                await executor.ExecuteAsync(runId, stoppingToken).ConfigureAwait(false);
+                await executor.ExecuteAsync(queued.RunId, queued.RequestedBy, stoppingToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

@@ -17,6 +17,16 @@ public enum RunKind
     ReprocessReview,
 }
 
+/// <summary>Who or what asked for a run.</summary>
+public enum TriggerSource
+{
+    /// <summary>The dashboard (it sends X-MailInsights-Client: dashboard).</summary>
+    Dashboard,
+
+    /// <summary>Any other caller of the API.</summary>
+    Api,
+}
+
 /// <summary>One manual run: what it read, how it decided, what it cost. Holds no email content.</summary>
 public sealed class PipelineRun
 {
@@ -58,4 +68,16 @@ public sealed class PipelineRun
     public decimal? EstimatedCost { get; set; }
 
     public string? ErrorMessage { get; set; }
+
+    /// <summary>W3C trace id (32 hex chars) of the run's pipeline.run span; search it in the Aspire dashboard.</summary>
+    public string? TraceId { get; set; }
+
+    /// <summary>Null for runs saved before Phase 6a.</summary>
+    public TriggerSource? TriggerSource { get; set; }
+
+    /// <summary>
+    /// Pseudonymous id of who started the run (App:LocalUserName until authentication exists), never an email
+    /// address. Null for runs saved before Phase 6a.
+    /// </summary>
+    public string? TriggeredBy { get; set; }
 }

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using MailInsights.Agents.Telemetry;
 using MailInsights.Core;
 using MailInsights.Core.Cleaning;
 using MailInsights.Core.Extraction;
@@ -35,7 +37,9 @@ public sealed partial class EmailPipeline
     private readonly EvidenceValidator _validator;
     private readonly PipelineOptions _options;
     private readonly ILogger _logger;
+    private readonly Func<AgentCall, decimal?>? _costOf;
 
+    /// <param name="costOf">Estimated cost of one model call (null when unknown), for the mailinsights.llm.cost metric.</param>
     public EmailPipeline(
         IMailSource source,
         RuleClassifier rules,
@@ -43,8 +47,10 @@ public sealed partial class EmailPipeline
         ExtractorAgent extractor,
         EvidenceValidator validator,
         PipelineOptions options,
-        ILogger<EmailPipeline>? logger = null)
+        ILogger<EmailPipeline>? logger = null,
+        Func<AgentCall, decimal?>? costOf = null)
     {
+        _costOf = costOf;
         _source = source ?? throw new ArgumentNullException(nameof(source));
         _rules = rules ?? throw new ArgumentNullException(nameof(rules));
         _classifier = classifier ?? throw new ArgumentNullException(nameof(classifier));
@@ -99,9 +105,15 @@ public sealed partial class EmailPipeline
     /// Same as <see cref="ProcessAsync"/>, but yields each result as soon as it is ready, so a caller can save it
     /// (and report progress) before the next email is processed. In-run duplicate detection is kept across the stream.
     /// </summary>
+    /// <param name="afterEach">
+    /// Optional step run for every result before it is yielded, inside the email's email.process span as email.save
+    /// (the caller's save). It returns the review state actually saved (null: as the pipeline decided), which the
+    /// span's review tags and the review metric use. An exception fails the span and ends the stream.
+    /// </param>
     public async IAsyncEnumerable<PipelineResult> ProcessStreamAsync(
         IEnumerable<EmailMessage> messages,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct,
+        Func<PipelineResult, CancellationToken, Task<SavedReview?>>? afterEach = null)
     {
         ArgumentNullException.ThrowIfNull(messages);
 
@@ -115,7 +127,9 @@ public sealed partial class EmailPipeline
         foreach (var message in ordered)
         {
             ct.ThrowIfCancellationRequested();
-            var result = await ProcessOneAsync(message, seenOrders, ct).ConfigureAwait(false);
+
+            // The whole email (steps and save) completes before the yield: Activity.Current does not survive a yield.
+            var result = await ProcessTracedAsync(message, seenOrders, afterEach, ct).ConfigureAwait(false);
             LogResult(
                 result.EmailId,
                 result.Category,
@@ -126,10 +140,126 @@ public sealed partial class EmailPipeline
         }
     }
 
-    private async Task<PipelineResult> ProcessOneAsync(EmailMessage message, HashSet<string> seenOrders, CancellationToken ct)
+    /// <summary>One email in its email.process span (child of the caller's span, normally pipeline.run), plus metrics.</summary>
+    private async Task<PipelineResult> ProcessTracedAsync(
+        EmailMessage message,
+        HashSet<string> seenOrders,
+        Func<PipelineResult, CancellationToken, Task<SavedReview?>>? afterEach,
+        CancellationToken ct)
     {
-        var clean = EmailCleaner.Clean(message);
-        var rules = _rules.Classify(clean);
+        var started = Stopwatch.GetTimestamp();
+        using var emailScope = TelemetryContext.BeginEmail(message.Id);
+        using var span = StartSpan(PipelineTelemetry.Spans.Email);
+        span?.SetTag(PipelineTelemetry.Tags.EmailId, message.Id);
+        try
+        {
+            var result = await ProcessOneAsync(message, seenOrders, span, ct).ConfigureAwait(false);
+            span?.SetTag(PipelineTelemetry.Tags.Category, result.Category.ToString());
+            span?.SetTag(PipelineTelemetry.Tags.Source, result.Source.ToLowerInvariant());
+            span?.SetTag(PipelineTelemetry.Tags.Confidence, result.Confidence);
+
+            SavedReview? saved = null;
+            if (afterEach is not null)
+            {
+                using var save = StartSpan(PipelineTelemetry.Spans.Save);
+                try
+                {
+                    saved = await afterEach(result, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    PipelineTelemetry.RecordFailure(save, ex);
+                    throw;
+                }
+            }
+
+            // Review tags and metrics describe what was saved, which can differ from the pipeline's own decision.
+            var review = saved ?? new SavedReview(result.NeedsReview, result.ReviewReasons);
+            span?.SetTag(PipelineTelemetry.Tags.NeedsReview, review.NeedsReview);
+            if (review.NeedsReview)
+            {
+                span?.SetTag(PipelineTelemetry.Tags.ReviewReasons, string.Join(",", review.Reasons));
+            }
+
+            RecordMetrics(result, review);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            PipelineTelemetry.RecordFailure(span, ex);
+            throw;
+        }
+        finally
+        {
+            PipelineTelemetry.EmailDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        }
+    }
+
+    private static void RecordMetrics(PipelineResult result, SavedReview review)
+    {
+        PipelineTelemetry.EmailsProcessed.Add(
+            1,
+            new KeyValuePair<string, object?>(PipelineTelemetry.Tags.Category, result.Category.ToString()),
+            new KeyValuePair<string, object?>(PipelineTelemetry.Tags.Source, result.Source.ToLowerInvariant()));
+        foreach (var reason in review.Reasons.Distinct(StringComparer.Ordinal))
+        {
+            PipelineTelemetry.EmailsReview.Add(1, new KeyValuePair<string, object?>(PipelineTelemetry.Tags.Reason, reason));
+        }
+    }
+
+    /// <summary>
+    /// Tokens and estimated cost of one model call, recorded as soon as the call returns, so spend is counted even if
+    /// a later step (validation, save) fails or the run is cancelled.
+    /// </summary>
+    private void RecordModelCall(AgentCall call)
+    {
+        var input = call.Tokens?.InputTokens ?? 0;
+        var output = call.Tokens?.OutputTokens ?? 0;
+        var agent = new KeyValuePair<string, object?>(PipelineTelemetry.Tags.Agent, PipelineTelemetry.AgentGroup(call.Agent));
+        var reason = new KeyValuePair<string, object?>(PipelineTelemetry.Tags.InvocationReasonMetric, call.InvocationReason ?? "unknown");
+        PipelineTelemetry.LlmTokens.Add(input, agent, new(PipelineTelemetry.Tags.Direction, "input"), reason);
+        PipelineTelemetry.LlmTokens.Add(output, agent, new(PipelineTelemetry.Tags.Direction, "output"), reason);
+        if (_costOf?.Invoke(call) is { } cost)
+        {
+            PipelineTelemetry.LlmCost.Add((double)cost, agent);
+        }
+    }
+
+    private static Activity? StartSpan(string name) => PipelineTelemetry.Source.StartActivity(name);
+
+    private static async Task<T> InSpanAsync<T>(string name, Func<Activity?, Task<T>> step)
+    {
+        using var span = StartSpan(name);
+        try
+        {
+            return await step(span).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            PipelineTelemetry.RecordFailure(span, ex);
+            throw;
+        }
+    }
+
+    private static T InSpan<T>(string name, Func<T> step)
+    {
+        using var span = StartSpan(name);
+        try
+        {
+            return step();
+        }
+        catch (Exception ex)
+        {
+            PipelineTelemetry.RecordFailure(span, ex);
+            throw;
+        }
+    }
+
+    private async Task<PipelineResult> ProcessOneAsync(EmailMessage message, HashSet<string> seenOrders, Activity? emailSpan, CancellationToken ct)
+    {
+        var clean = InSpan(PipelineTelemetry.Spans.Clean, () => EmailCleaner.Clean(message));
+        emailSpan?.SetTag(PipelineTelemetry.Tags.SenderDomain, PipelineTelemetry.DomainOf(clean.From.Address));
+        var rules = InSpan(PipelineTelemetry.Spans.Rules, () => _rules.Classify(clean));
         var reasons = new List<string>();
         var calls = new List<AgentCall>();
         string? classifierReason = null;
@@ -147,9 +277,23 @@ public sealed partial class EmailPipeline
         else
         {
             source = PipelineSources.Llm;
-            var outcome = await _classifier.ClassifyAsync(clean, rules, _rules.TrustedSenderOf(clean.From), ct).ConfigureAwait(false);
+            var invocation = rules.Suspicious ? InvocationReasons.SuspiciousSender : InvocationReasons.RulesUnsure;
+            var outcome = await InSpanAsync(PipelineTelemetry.Spans.Classify, async span =>
+            {
+                span?.SetTag(PipelineTelemetry.Tags.InvocationReason, invocation);
+                using var call = TelemetryContext.BeginModelCall(invocation);
+                var o = await _classifier.ClassifyAsync(clean, rules, _rules.TrustedSenderOf(clean.From), ct).ConfigureAwait(false);
+                if (o.Value is null)
+                {
+                    PipelineTelemetry.RecordFailure(span, o.Failure ?? ReviewReasons.ModelError);
+                }
+
+                return o;
+            }).ConfigureAwait(false);
             tokens = TokenUsage.Add(tokens, outcome.Tokens);
-            calls.Add(new AgentCall(ClassifierAgent.Name, outcome.Duration, outcome.Tokens, outcome.Value is not null));
+            var classifyCall = new AgentCall(ClassifierAgent.Name, outcome.Duration, outcome.Tokens, outcome.Value is not null, invocation);
+            RecordModelCall(classifyCall);
+            calls.Add(classifyCall);
             if (outcome.Value is { } classification)
             {
                 (category, confidence, injection) = (classification.Category, classification.Confidence, classification.InjectionDetected);
@@ -190,6 +334,7 @@ public sealed partial class EmailPipeline
         {
             (extraction, validation, var extractCall, var failure) = await ExtractAsync(clean, category, ct).ConfigureAwait(false);
             tokens = TokenUsage.Add(tokens, extractCall.Tokens);
+            RecordModelCall(extractCall);
             calls.Add(extractCall);
 
             if (failure is not null)
@@ -232,21 +377,38 @@ public sealed partial class EmailPipeline
         EmailCategory category,
         CancellationToken ct)
     {
+        const string invocation = InvocationReasons.ExtractionRequired;
         if (category == EmailCategory.Purchases)
         {
-            var outcome = await _extractor.ExtractPurchaseAsync(clean, ct).ConfigureAwait(false);
-            var call = new AgentCall(ExtractorAgent.PurchaseName, outcome.Duration, outcome.Tokens, outcome.Value is not null);
+            var outcome = await ExtractTracedAsync("purchase", () => _extractor.ExtractPurchaseAsync(clean, ct)).ConfigureAwait(false);
+            var call = new AgentCall(ExtractorAgent.PurchaseName, outcome.Duration, outcome.Tokens, outcome.Value is not null, invocation);
             return outcome.Value is { } purchase
-                ? (purchase, _validator.Validate(purchase, clean), call, null)
+                ? (purchase, InSpan(PipelineTelemetry.Spans.Validate, () => _validator.Validate(purchase, clean)), call, null)
                 : (null, null, call, outcome.Failure);
         }
 
-        var statementOutcome = await _extractor.ExtractStatementAsync(clean, ct).ConfigureAwait(false);
-        var statementCall = new AgentCall(ExtractorAgent.StatementName, statementOutcome.Duration, statementOutcome.Tokens, statementOutcome.Value is not null);
+        var statementOutcome = await ExtractTracedAsync("statement", () => _extractor.ExtractStatementAsync(clean, ct)).ConfigureAwait(false);
+        var statementCall = new AgentCall(ExtractorAgent.StatementName, statementOutcome.Duration, statementOutcome.Tokens, statementOutcome.Value is not null, invocation);
         return statementOutcome.Value is { } statement
-            ? (statement, _validator.Validate(statement, clean), statementCall, null)
+            ? (statement, InSpan(PipelineTelemetry.Spans.Validate, () => _validator.Validate(statement, clean)), statementCall, null)
             : (null, null, statementCall, statementOutcome.Failure);
     }
+
+    private static Task<AgentOutcome<T>> ExtractTracedAsync<T>(string kind, Func<Task<AgentOutcome<T>>> extract)
+        where T : class =>
+        InSpanAsync(PipelineTelemetry.Spans.Extract, async span =>
+        {
+            span?.SetTag(PipelineTelemetry.Tags.InvocationReason, InvocationReasons.ExtractionRequired);
+            span?.SetTag(PipelineTelemetry.Tags.ExtractionKind, kind);
+            using var call = TelemetryContext.BeginModelCall(InvocationReasons.ExtractionRequired);
+            var outcome = await extract().ConfigureAwait(false);
+            if (outcome.Value is null)
+            {
+                PipelineTelemetry.RecordFailure(span, outcome.Failure ?? ReviewReasons.ModelError);
+            }
+
+            return outcome;
+        });
 
     /// <summary>
     /// Only an order id that passed validation counts, so a fabricated id cannot mark a real order as a duplicate.

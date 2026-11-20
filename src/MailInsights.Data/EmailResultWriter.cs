@@ -12,7 +12,11 @@ public sealed record SaveContext(DateTime ClassifiedAt, string? PromptVersion, I
 
 /// <param name="NeedsReview">The saved row needs review (including a duplicate order found in the database).</param>
 /// <param name="KeptReview">A human decision already existed, so only the metadata was refreshed.</param>
-public sealed record SaveOutcome(bool NeedsReview, bool KeptReview);
+/// <param name="ReviewReasons">The review reasons saved on the row (pipeline reasons plus DuplicateOrder, or the kept ones).</param>
+public sealed record SaveOutcome(bool NeedsReview, bool KeptReview, IReadOnlyList<string> ReviewReasons)
+{
+    public SavedReview ToSavedReview() => new(NeedsReview, ReviewReasons);
+}
 
 /// <summary>
 /// Saves one email's pipeline result in its own transaction, idempotent by EmailId: reprocessing updates rows and
@@ -63,7 +67,8 @@ public sealed class EmailResultWriter(AppDbContext db)
             {
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
                 await transaction.CommitAsync(ct).ConfigureAwait(false);
-                return new SaveOutcome(reviewed.ReviewStatus == ReviewStatus.Pending, KeptReview: true);
+                var pending = reviewed.ReviewStatus == ReviewStatus.Pending;
+                return new SaveOutcome(pending, KeptReview: true, pending ? [.. reviewed.ReviewReasons] : []);
             }
 
             var reasons = result.ReviewReasons.ToList();
@@ -101,7 +106,7 @@ public sealed class EmailResultWriter(AppDbContext db)
 
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             await transaction.CommitAsync(ct).ConfigureAwait(false);
-            return new SaveOutcome(needsReview, KeptReview: false);
+            return new SaveOutcome(needsReview, KeptReview: false, reasons);
         }
     }
 

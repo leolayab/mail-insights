@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Card } from '../components/Card';
 import { QueryState } from '../components/States';
 import { formatCount, formatDateTime } from '../lib/format';
@@ -9,10 +10,44 @@ function cost(run: RunDto) {
   return run.estimatedCost == null ? 'n/a' : `${run.estimatedCost.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${run.costCurrency}`;
 }
 
+/**
+ * Trace id of the run's pipeline.run span (to paste into the Aspire dashboard). The full id is real text: CSS only
+ * shortens it visually, and one click selects all of it, so it can be copied by hand when the clipboard is blocked.
+ */
+function TraceId({ traceId }: { traceId: string | null }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  if (!traceId) return <>—</>;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(traceId);
+      setState('copied');
+      window.setTimeout(() => setState('idle'), 2000);
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <span className="trace-id">
+      <code title={traceId}>{traceId}</code>
+      <button type="button" className="button button-small" onClick={copy} aria-label={state === 'copied' ? 'Copied' : 'Copy trace id'}>
+        {state === 'copied' ? 'Copied' : 'Copy'}
+      </button>
+      {state === 'failed' && (
+        <span className="secondary-text" role="status">
+          Copy failed: select the id and copy it.
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function RunsPage() {
   const runs = useRuns();
   return (
     <Card title="Runs" subtitle="Manual runs, latest first. The next run continues from the last completed one.">
+      <p className="hint">
+        To see a run step by step, copy its trace id and search it under Traces in the Aspire dashboard (http://localhost:18888 with Docker).
+      </p>
       <QueryState query={runs} isEmpty={(rows) => rows.length === 0} empty="No runs yet. Use Run now to process new email.">
         {(rows) => (
           <div className="table-scroll">
@@ -37,6 +72,9 @@ export function RunsPage() {
                   <th scope="col" className="num">
                     Est. cost
                   </th>
+                  <th scope="col">Triggered by</th>
+                  <th scope="col">Trigger source</th>
+                  <th scope="col">Trace</th>
                   <th scope="col">Error</th>
                 </tr>
               </thead>
@@ -69,6 +107,11 @@ export function RunsPage() {
                       {formatCount(r.inputTokens)} / {formatCount(r.outputTokens)}
                     </td>
                     <td className="num nowrap">{cost(r)}</td>
+                    <td>{r.triggeredBy ?? '—'}</td>
+                    <td>{r.triggerSource ?? '—'}</td>
+                    <td className="nowrap">
+                      <TraceId traceId={r.traceId} />
+                    </td>
                     <td className="error-text">{r.errorMessage ?? ''}</td>
                   </tr>
                 ))}
