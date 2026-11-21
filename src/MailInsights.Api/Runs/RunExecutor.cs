@@ -1,27 +1,30 @@
 using System.Diagnostics;
 using MailInsights.Agents;
 using MailInsights.Agents.Telemetry;
+using MailInsights.Api.Accounts;
 using MailInsights.Api.Pipeline;
 using MailInsights.Core;
 using MailInsights.Core.Pipeline;
 using MailInsights.Data;
 using MailInsights.Data.Entities;
+using MailInsights.Mail;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace MailInsights.Api.Runs;
 
 /// <summary>
-/// Executes one run. NewEmails: reads the emails after the watermark (oldest first, up to MaxEmailsPerRun), classifies them with
-/// the pipeline, and saves each one in its own transaction while updating the run's live counters. The run is
-/// Completed (and the watermark advances) only when every email was saved; otherwise it is Failed and the next run
-/// retries the same emails. ReprocessReview: sends the emails still waiting for review back through the pipeline and
+/// Executes one run. NewEmails: for each enabled mailbox, reads the emails after that mailbox's watermark (oldest first,
+/// up to Runs:MaxEmailsPerAccount), classifies them with the pipeline, and saves each one in its own transaction while
+/// updating the run's live counters. A mailbox's watermark advances only when all its emails were saved; otherwise its
+/// row is Failed and the next run retries the same emails. ReprocessReview: sends the emails still waiting for review back through the pipeline and
 /// updates them in place, without touching the watermark. Logs run summaries only, never email content.
 /// </summary>
 public sealed partial class RunExecutor(
     IServiceScopeFactory scopes,
     AppDbContext db,
-    IMailSourceFactory mailSources,
+    AccountSources mailSources,
+    MailProviderRegistry providers,
     PipelineFactory pipelines,
     AgentClients clients,
     IOptions<RunsOptions> runsOptions,
@@ -136,70 +139,198 @@ public sealed partial class RunExecutor(
             stopwatch.ElapsedMilliseconds);
     }
 
+    /// <summary>
+    /// Reads every enabled mailbox in turn (the demo mailbox first, then the others by provider), each from its own
+    /// watermark. One mailbox failing (expired connection, provider down) does not stop the others: its row is Failed
+    /// and its watermark stays, the rest advance. The run is Completed only when every mailbox completed.
+    /// </summary>
     private async Task ProcessAsync(PipelineRun run, CancellationToken ct)
     {
-        var (since, after) = await WatermarkAsync(ct).ConfigureAwait(false);
-        run.ProcessedFrom = (after?.ReceivedAt ?? since)?.UtcDateTime;
+        var accounts = await db.MailAccounts
+            .Where(a => a.Enabled)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        accounts = accounts.OrderByDescending(a => a.IsDemo).ThenBy(a => a.Provider, StringComparer.Ordinal).ThenBy(a => a.CreatedAt).ToList();
+        if (accounts.Count == 0)
+        {
+            throw new NoMailboxException("No mailbox is enabled: enable one in Settings.");
+        }
 
-        var source = mailSources.Create();
+        var failures = new List<string>();
+        foreach (var account in accounts)
+        {
+            var row = new PipelineRunAccount
+            {
+                Id = Guid.NewGuid(),
+                RunId = run.Id,
+                AccountId = account.Id,
+                Provider = account.Provider,
+                Status = RunStatus.Running,
+            };
+            db.RunAccounts.Add(row);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (AccountReadiness.Problem(account, providers) is { } problem)
+                {
+                    throw new AccountNotReadyException(problem);
+                }
+
+                await ProcessAccountAsync(run, row, account, ct).ConfigureAwait(false);
+                row.Status = RunStatus.Completed;
+                account.LastSuccessfulReadAt = time.GetUtcNow().UtcDateTime;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                FailAccount(row, CancelledMessage);
+                throw;
+            }
+#pragma warning disable CA1031 // One mailbox failing must not stop the others.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                if (ex is MailConnectionExpiredException)
+                {
+                    account.ExpiredAt = time.GetUtcNow().UtcDateTime;
+                    mailSources.Forget(account.Id);
+                }
+
+                FailAccount(row, SafeError(ex));
+                failures.Add(accounts.Count == 1 ? row.ErrorMessage! : $"{Label(account)}: {row.ErrorMessage}");
+                LogAccountFailed(run.Id, account.Id, account.Provider, ex.GetType().Name);
+            }
+            finally
+            {
+                row.FinishedAt = time.GetUtcNow().UtcDateTime;
+                await db.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+
+        run.ProcessedFrom = run.Accounts.Select(a => a.ProcessedFrom).Where(d => d is not null).Min();
+        var latest = run.Accounts
+            .Where(a => a.ProcessedTo is not null)
+            .OrderByDescending(a => a.ProcessedTo)
+            .FirstOrDefault();
+        run.ProcessedTo = latest?.ProcessedTo;
+        run.ProcessedToEmailId = latest?.ProcessedToEmailId;
+        if (failures.Count > 0)
+        {
+            throw new AccountsFailedException(string.Join("; ", failures));
+        }
+    }
+
+    private static void FailAccount(PipelineRunAccount row, string message)
+    {
+        row.Status = RunStatus.Failed;
+        row.ErrorMessage = Cap(message);
+        row.ProcessedTo = null;
+        row.ProcessedToEmailId = null;
+    }
+
+    /// <summary>Provider and masked address, e.g. "Gmail l***@gmail.com" (never the full address).</summary>
+    private string Label(MailAccount account) =>
+        account.IsDemo ? "Demo mailbox" : $"{(providers.TryGet(account.Provider, out var p) ? p.DisplayName : account.Provider)} {account.DisplayName}";
+
+    private async Task ProcessAccountAsync(PipelineRun run, PipelineRunAccount row, MailAccount account, CancellationToken ct)
+    {
+        var provider = mailSources.ProviderOf(account);
+        var (since, after) = await WatermarkAsync(account, provider, ct).ConfigureAwait(false);
+        row.ProcessedFrom = (after?.ReceivedAt ?? since)?.UtcDateTime;
+
+        var source = mailSources.Create(account);
         var pipeline = pipelines.Create(source);
-        var max = Math.Min(pipelines.Options.MaxEmailsPerRun, MailLimits.MaxListLimit);
+        var max = runsOptions.Value.MaxEmailsPerAccount;
         var pageSize = Math.Clamp(runsOptions.Value.PageSize, 1, MailLimits.MaxListLimit);
 
-        // Read: page oldest first after the watermark until there are no more emails or the cap is reached.
+        // With an overlap (Gmail) the first page starts a little before the watermark, so mail the provider indexed
+        // late is still read; emails from that window that are already saved are skipped by id.
+        var overlap = after is not null && provider.WatermarkOverlap > TimeSpan.Zero;
+        var floor = overlap ? after!.ReceivedAt - provider.WatermarkOverlap : since;
+        var cursor = overlap ? null : after;
+
+        // Read: page oldest first until there are no more emails or the per-account cap is reached.
         var messages = new List<EmailMessage>();
-        var cursor = after;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var readBefore = run.EmailsRead;
         while (messages.Count < max)
         {
-            var page = await source.ListMessagesAfterAsync(since, cursor, Math.Min(pageSize, max - messages.Count), ct).ConfigureAwait(false);
+            var page = await source.ListMessagesAfterAsync(floor, cursor, Math.Min(pageSize, max - messages.Count), ct).ConfigureAwait(false);
             if (page.Count == 0)
             {
                 break;
             }
 
-            foreach (var summary in page)
+            cursor = MailCursor.Of(page[^1]);
+            var wanted = page.Where(s => seen.Add(s.Id)).ToList();
+            if (overlap)
             {
-                var message = await source.GetMessageAsync(summary.Id, ct).ConfigureAwait(false);
-                if (message is null)
-                {
-                    LogMissing(run.Id, summary.Id);
-                    continue;
-                }
-
-                messages.Add(message);
+                wanted = await SkipAlreadySavedAsync(wanted, after!, ct).ConfigureAwait(false);
             }
 
-            cursor = MailCursor.Of(page[^1]);
-            run.EmailsRead = messages.Count;
+            var ids = wanted.Select(s => s.Id).ToList();
+            var fetched = await source.GetMessagesAsync(ids, ct).ConfigureAwait(false);
+            foreach (var missing in ids.Except(fetched.Select(m => m.Id), StringComparer.Ordinal))
+            {
+                LogMissing(run.Id, missing);
+            }
+
+            messages.AddRange(fetched.Take(max - messages.Count));
+            row.EmailsRead = messages.Count;
+            run.EmailsRead = readBefore + messages.Count;
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
-        var last = await SaveAllAsync(run, pipeline, messages, ct).ConfigureAwait(false) ?? after;
+        var saved = await SaveAllAsync(run, row, pipeline, messages, _ => account.Id, ct).ConfigureAwait(false);
 
-        // Every email was saved: advance the watermark (or keep the previous one when nothing was new).
-        run.ProcessedTo = last?.ReceivedAt.UtcDateTime;
-        run.ProcessedToEmailId = last?.Id;
-        if (run.ProcessedTo is null && since is { } floor)
+        // Every email was saved: advance this account's watermark (never backwards), or keep it when nothing was new.
+        var last = Latest(saved, after);
+        row.ProcessedTo = last?.ReceivedAt.UtcDateTime;
+        row.ProcessedToEmailId = last?.Id;
+        if (row.ProcessedTo is null && since is { } start)
         {
-            run.ProcessedTo = floor.UtcDateTime;
+            row.ProcessedTo = start.UtcDateTime;
         }
+    }
+
+    private static MailCursor? Latest(MailCursor? a, MailCursor? b) =>
+        a is null ? b : b is null ? a : b.IsBefore(a.ReceivedAt, a.Id) ? a : b;
+
+    /// <summary>Drops the overlap window's emails (at or before the watermark) that are already saved.</summary>
+    private async Task<List<EmailSummary>> SkipAlreadySavedAsync(List<EmailSummary> page, MailCursor watermark, CancellationToken ct)
+    {
+        var old = page.Where(s => !watermark.IsBefore(s.ReceivedAt, s.Id)).Select(s => s.Id).ToList();
+        if (old.Count == 0)
+        {
+            return page;
+        }
+
+        var saved = await db.Emails.Where(e => old.Contains(e.Id)).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
+        return page.Where(s => !saved.Contains(s.Id, StringComparer.Ordinal)).ToList();
     }
 
     /// <summary>
     /// Processes the messages through the pipeline and saves them one at a time (each in its own transaction and
-    /// context), updating the run's live counters after every email. Returns the last email saved.
+    /// context), updating the run's live counters after every email. Returns the latest email saved.
     /// </summary>
-    private async Task<MailCursor?> SaveAllAsync(PipelineRun run, EmailPipeline pipeline, IReadOnlyList<EmailMessage> messages, CancellationToken ct)
+    private async Task<MailCursor?> SaveAllAsync(
+        PipelineRun run,
+        PipelineRunAccount? row,
+        EmailPipeline pipeline,
+        IReadOnlyList<EmailMessage> messages,
+        Func<string, Guid?> accountOf,
+        CancellationToken ct)
     {
         // Process and save one at a time; each save is its own transaction in its own context.
-        var context = new SaveContext(time.GetUtcNow().UtcDateTime, PromptHash.PipelineVersion(), clients.AgentModels);
+        var classifiedAt = time.GetUtcNow().UtcDateTime;
+        var promptVersion = PromptHash.PipelineVersion();
         var byId = messages.ToDictionary(m => m.Id, StringComparer.Ordinal);
-        var cost = 0m;
-        var costKnown = true;
+        var cost = run.EstimatedCost ?? 0m;
+        var costKnown = run.EmailsProcessed == 0 || run.EstimatedCost is not null;
         MailCursor? last = null;
         async Task<SavedReview?> SaveAsync(PipelineResult result, CancellationToken token)
         {
             var message = byId[result.EmailId];
+            var context = new SaveContext(classifiedAt, promptVersion, clients.AgentModels) { AccountId = accountOf(message.Id) };
             SaveOutcome outcome;
             using (var scope = scopes.CreateScope())
             {
@@ -208,6 +339,11 @@ public sealed partial class RunExecutor(
             }
 
             run.EmailsProcessed++;
+            if (row is not null)
+            {
+                row.EmailsProcessed++;
+            }
+
             if (result.Source == PipelineSources.Llm)
             {
                 run.ByLlm++;
@@ -234,7 +370,7 @@ public sealed partial class RunExecutor(
             }
 
             run.EstimatedCost = costKnown ? cost : null;
-            last = new MailCursor(message.ReceivedAt, message.Id);
+            last = Latest(last, new MailCursor(message.ReceivedAt, message.Id));
             await db.SaveChangesAsync(token).ConfigureAwait(false);
             return outcome.ToSavedReview();
         }
@@ -248,68 +384,119 @@ public sealed partial class RunExecutor(
     }
 
     /// <summary>
-    /// Sends the emails still Pending in the review queue (oldest first, up to MaxEmailsPerRun) back through the
-    /// pipeline. Approved, corrected and rejected emails are never read; the watermark is not touched.
+    /// Sends the emails still Pending in the review queue (oldest first, up to MaxEmailsPerAccount per mailbox) back
+    /// through the pipeline, each read from the mailbox it came from. Mailboxes that cannot be read now are skipped.
+    /// Approved, corrected and rejected emails are never read; no watermark is touched.
     /// </summary>
     private async Task ReprocessReviewAsync(PipelineRun run, CancellationToken ct)
     {
-        var max = Math.Min(pipelines.Options.MaxEmailsPerRun, MailLimits.MaxListLimit);
-        var ids = await db.Classifications
+        var max = runsOptions.Value.MaxEmailsPerAccount;
+        var pending = await db.Classifications
             .Where(c => c.ReviewStatus == ReviewStatus.Pending)
             .OrderBy(c => c.Email!.ReceivedAt).ThenBy(c => c.EmailId)
-            .Select(c => c.EmailId)
-            .Take(max)
+            .Select(c => new { c.EmailId, c.Email!.AccountId })
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        var source = mailSources.Create();
-        var messages = new List<EmailMessage>(ids.Count);
-        foreach (var id in ids)
+        var accounts = await db.MailAccounts.ToDictionaryAsync(a => a.Id, ct).ConfigureAwait(false);
+        var messages = new List<EmailMessage>();
+        var accountOfEmail = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        IMailSource? anySource = null;
+        foreach (var group in pending.GroupBy(p => p.AccountId ?? MailAccount.DemoAccountId))
         {
-            var message = await source.GetMessageAsync(id, ct).ConfigureAwait(false);
-            if (message is null)
+            if (!accounts.TryGetValue(group.Key, out var account) || AccountReadiness.Problem(account, providers) is not null)
             {
-                LogMissing(run.Id, id);
+                LogReprocessSkipped(run.Id, group.Key, group.Count());
                 continue;
             }
 
-            messages.Add(message);
+            var source = mailSources.Create(account);
+            anySource ??= source;
+            var ids = group.Select(g => g.EmailId).Take(max).ToList();
+            IReadOnlyList<EmailMessage> fetched;
+            try
+            {
+                fetched = await source.GetMessagesAsync(ids, ct).ConfigureAwait(false);
+            }
+            catch (MailConnectionExpiredException)
+            {
+                account.ExpiredAt = time.GetUtcNow().UtcDateTime;
+                mailSources.Forget(account.Id);
+                LogReprocessSkipped(run.Id, group.Key, ids.Count);
+                continue;
+            }
+
+            foreach (var missing in ids.Except(fetched.Select(m => m.Id), StringComparer.Ordinal))
+            {
+                LogMissing(run.Id, missing);
+            }
+
+            foreach (var message in fetched)
+            {
+                accountOfEmail[message.Id] = account.Id;
+            }
+
+            messages.AddRange(fetched);
         }
 
         run.EmailsRead = messages.Count;
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        await SaveAllAsync(run, pipelines.Create(source), messages, ct).ConfigureAwait(false);
+        if (anySource is null)
+        {
+            return;
+        }
+
+        await SaveAllAsync(run, null, pipelines.Create(anySource), messages, id => accountOfEmail.GetValueOrDefault(id), ct).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Runs:InitialSince is always the lower bound. The cursor is the last email saved by the latest Completed run
-    /// that saved any; on the very first run there is none.
+    /// This account's watermark: the last email saved by its latest Completed read. Json: Runs:InitialSince is always
+    /// the lower bound. Other providers: the first read looks back InitialLookbackDays (Runs:GmailInitialSinceDays);
+    /// after a read that saved nothing, the floor it used is kept.
     /// </summary>
-    private async Task<(DateTimeOffset? Since, MailCursor? After)> WatermarkAsync(CancellationToken ct)
+    private async Task<(DateTimeOffset? Since, MailCursor? After)> WatermarkAsync(MailAccount account, IMailProvider provider, CancellationToken ct)
     {
-        var last = await db.Runs
-            .Where(r => r.Kind == RunKind.NewEmails && r.Status == RunStatus.Completed && r.ProcessedToEmailId != null)
+        var completed = db.RunAccounts.Where(r => r.AccountId == account.Id && r.Status == RunStatus.Completed);
+        var last = await completed
+            .Where(r => r.ProcessedToEmailId != null)
             .OrderByDescending(r => r.ProcessedTo)
             .ThenByDescending(r => r.FinishedAt)
             .Select(r => new { r.ProcessedTo, r.ProcessedToEmailId })
             .FirstOrDefaultAsync(ct)
             .ConfigureAwait(false);
-
-        DateTimeOffset? since = null;
-        if (runsOptions.Value.InitialSince is { Length: > 0 } text && !string.IsNullOrWhiteSpace(text))
-        {
-            if (!AppTime.TryParseInstant(text, zone, out var parsed))
-            {
-                throw new InvalidOperationException($"Runs:InitialSince '{text}' is not a valid date (use yyyy-MM-dd).");
-            }
-
-            since = parsed;
-        }
-
         var after = last is { ProcessedTo: { } to, ProcessedToEmailId: { } id }
             ? new MailCursor(new DateTimeOffset(to, TimeSpan.Zero), id)
             : null;
-        return (since, after);
+
+        if (provider.InitialLookbackDays is not { } days)
+        {
+            return (InitialSince(), after);
+        }
+
+        if (after is not null)
+        {
+            return (null, after);
+        }
+
+        var floor = await completed
+            .Where(r => r.ProcessedTo != null)
+            .OrderByDescending(r => r.ProcessedTo)
+            .Select(r => r.ProcessedTo)
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+        return (floor is { } f ? new DateTimeOffset(f, TimeSpan.Zero) : time.GetUtcNow() - TimeSpan.FromDays(days), null);
+    }
+
+    private DateTimeOffset? InitialSince()
+    {
+        if (runsOptions.Value.InitialSince is not { Length: > 0 } text || string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        return AppTime.TryParseInstant(text, zone, out var parsed)
+            ? parsed
+            : throw new InvalidOperationException($"Runs:InitialSince '{text}' is not a valid date (use yyyy-MM-dd).");
     }
 
     /// <summary>Exception type and message only (never email content), capped in length.</summary>
@@ -320,6 +507,12 @@ public sealed partial class RunExecutor(
             return Cap("Invalid model settings: " + ex.Message);
         }
 
+        // Messages we wrote ourselves, shown as is (e.g. "Gmail connection expired, reconnect from Settings").
+        if (ex is MailConnectionExpiredException or AccountNotReadyException or AccountsFailedException or NoMailboxException)
+        {
+            return Cap(ex.Message);
+        }
+
         return Cap($"{ex.GetType().Name}: {ex.Message}");
     }
 
@@ -328,8 +521,22 @@ public sealed partial class RunExecutor(
     /// <summary>The Llm settings were rejected at startup; the run does not start.</summary>
     private sealed class ModelSettingsException(string message) : Exception(message);
 
+    /// <summary>The account cannot be read (disconnected, expired, provider not configured).</summary>
+    private sealed class AccountNotReadyException(string message) : Exception(message);
+
+    /// <summary>At least one account failed; the message lists them.</summary>
+    private sealed class AccountsFailedException(string message) : Exception(message);
+
+    private sealed class NoMailboxException(string message) : Exception(message);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} {Status}: read {Read}, processed {Processed} (rules {ByRules}, llm {ByLlm}), review {InReview}, tokens in {InputTokens} out {OutputTokens}, cost {Cost}, {DurationMs} ms")]
     private partial void LogSummary(Guid runId, RunStatus status, int read, int processed, int byRules, int byLlm, int inReview, long inputTokens, long outputTokens, decimal? cost, long durationMs);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Run {RunId}: account {AccountId} ({Provider}) failed: {ErrorType}")]
+    private partial void LogAccountFailed(Guid runId, Guid accountId, string provider, string errorType);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Run {RunId}: {Count} review email(s) of account {AccountId} skipped (mailbox not readable now)")]
+    private partial void LogReprocessSkipped(Guid runId, Guid accountId, int count);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Run {RunId}: email {EmailId} was listed but could not be read; skipped")]
     private partial void LogMissing(Guid runId, string emailId);

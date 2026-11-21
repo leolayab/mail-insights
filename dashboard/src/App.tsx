@@ -1,4 +1,5 @@
 import { NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { ConnectionBanner } from './components/ConnectionBanner';
 import { FilterBar } from './components/FilterBar';
 import { RunButton } from './components/RunButton';
 import { RunTrackerProvider } from './lib/runTracker';
@@ -6,6 +7,7 @@ import { EmailsPage } from './pages/Emails';
 import { OverviewPage } from './pages/Overview';
 import { ReviewQueuePage } from './pages/ReviewQueue';
 import { RunsPage } from './pages/Runs';
+import { SettingsPage } from './pages/Settings';
 
 function Layout() {
   const { search, pathname } = useLocation();
@@ -26,10 +28,12 @@ function Layout() {
           <NavLink to={`/emails${qs}`}>Emails</NavLink>
           <NavLink to={`/review${qs}`}>Review queue</NavLink>
           <NavLink to={`/runs${qs}`}>Runs</NavLink>
+          <NavLink to="/settings">Settings</NavLink>
         </nav>
         <RunButton />
       </header>
-      {pathname !== '/runs' && <FilterBar />}
+      <ConnectionBanner />
+      {pathname !== '/runs' && pathname !== '/settings' && <FilterBar />}
       <main className="content">
         <Outlet />
       </main>
@@ -46,6 +50,7 @@ export function App() {
         <Route path="emails" element={<EmailsPage />} />
         <Route path="review" element={<ReviewQueuePage />} />
         <Route path="runs" element={<RunsPage />} />
+        <Route path="settings" element={<SettingsPage />} />
         <Route path="*" element={<p className="state state-empty">Page not found.</p>} />
         </Route>
       </Routes>

@@ -35,6 +35,10 @@ public sealed partial class StatsFilter
     [FromQuery(Name = "currency")]
     public string? Currency { get; set; }
 
+    /// <summary>Only emails from this mailbox (an id from GET /api/accounts).</summary>
+    [FromQuery(Name = "account")]
+    public Guid? Account { get; set; }
+
     public ParsedFilter Parse(TimeZoneInfo zone, Dictionary<string, string[]> errors)
     {
         ArgumentNullException.ThrowIfNull(zone);
@@ -107,7 +111,10 @@ public sealed partial class StatsFilter
             category,
             address,
             domain,
-            currency);
+            currency)
+        {
+            AccountId = Account,
+        };
     }
 
     private static DateTime StartOfDayUtc(DateOnly date, TimeZoneInfo zone) =>
@@ -124,7 +131,11 @@ public sealed record ParsedFilter(
     EmailCategory? Category,
     string? SenderAddress,
     string? SenderDomain,
-    string? Currency);
+    string? Currency)
+{
+    /// <summary>Only emails from this mailbox; rows saved before Phase 6b (no account) count as the demo mailbox.</summary>
+    public Guid? AccountId { get; init; }
+}
 
 /// <summary>Paging and review status for list endpoints.</summary>
 public sealed class ListOptions

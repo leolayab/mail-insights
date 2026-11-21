@@ -50,6 +50,14 @@
             }
           },
           {
+            "name": "account",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -122,7 +130,7 @@
         "tags": [
           "Runs"
         ],
-        "summary": "Start a run that processes the emails received since the last successful run.",
+        "summary": "Start a run that reads every enabled mailbox from its own watermark. 400 when no enabled mailbox can be read (connect or enable one in Settings).",
         "responses": {
           "202": {
             "description": "Accepted",
@@ -296,6 +304,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -364,6 +380,14 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -437,6 +461,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -508,6 +540,14 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -589,6 +629,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -660,6 +708,14 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -741,6 +797,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -812,6 +876,14 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -907,10 +979,160 @@
           }
         }
       }
+    },
+    "/api/accounts": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Mailboxes (masked addresses only), the providers that can be connected, and whether Run now can start.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/accounts/{id}": {
+      "patch": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Enable or disable a mailbox for the next runs.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/accounts/{id}/disconnect": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Revoke the mailbox\u0027s token at the provider and delete it locally. The demo mailbox cannot be disconnected.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AccountsDto": {
+        "required": [
+          "accounts",
+          "providers",
+          "canRun",
+          "cannotRunReason"
+        ],
+        "type": "object",
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MailAccountDto"
+            }
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MailProviderDto"
+            }
+          },
+          "canRun": {
+            "type": "boolean"
+          },
+          "cannotRunReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AccountStatus": {
+        "enum": [
+          "Ready",
+          "Disabled",
+          "Disconnected",
+          "Expired",
+          "NotConfigured"
+        ]
+      },
+      "AccountUpdate": {
+        "required": [
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "AppSettingsDto": {
         "required": [
           "timeZone"
@@ -1148,6 +1370,92 @@
                 "type": "string"
               }
             }
+          }
+        }
+      },
+      "MailAccountDto": {
+        "required": [
+          "id",
+          "provider",
+          "providerName",
+          "displayName",
+          "isDemo",
+          "enabled",
+          "status",
+          "problem",
+          "connectedAt",
+          "lastSuccessfulReadAt",
+          "expiredAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "providerName": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "isDemo": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "connectedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastSuccessfulReadAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "expiredAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "MailProviderDto": {
+        "required": [
+          "key",
+          "displayName",
+          "configured"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
           }
         }
       },
@@ -1480,6 +1788,63 @@
           }
         }
       },
+      "RunAccountDto": {
+        "required": [
+          "accountId",
+          "provider",
+          "displayName",
+          "status",
+          "emailsRead",
+          "emailsProcessed",
+          "processedFrom",
+          "processedTo",
+          "errorMessage"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "emailsRead": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "emailsProcessed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "processedFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "processedTo": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "errorMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "RunConflict": {
         "required": [
           "activeRunId",
@@ -1517,7 +1882,8 @@
           "errorMessage",
           "traceId",
           "triggerSource",
-          "triggeredBy"
+          "triggeredBy",
+          "accounts"
         ],
         "type": "object",
         "properties": {
@@ -1621,6 +1987,12 @@
               "null",
               "string"
             ]
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunAccountDto"
+            }
           }
         }
       },
@@ -1876,6 +2248,9 @@
     },
     {
       "name": "Review"
+    },
+    {
+      "name": "Accounts"
     }
   ]
 }

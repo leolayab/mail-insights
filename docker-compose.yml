@@ -30,6 +30,15 @@ services:
       App__TimeZone: ${App__TimeZone:-America/Bogota}
       Runs__InitialSince: ${Runs__InitialSince:-}
       Pipeline__MaxEmailsPerRun: ${Pipeline__MaxEmailsPerRun:-100}
+      # Each run reads at most this many emails per enabled mailbox (Settings chooses the mailboxes).
+      Runs__MaxEmailsPerAccount: ${Runs__MaxEmailsPerAccount:-20}
+      Runs__GmailInitialSinceDays: ${Runs__GmailInitialSinceDays:-30}
+      # Real Gmail, read-only. GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are secrets: only ever set them in .env or the
+      # shell, never in this file. The redirect URI is the dashboard's public URL (nginx forwards /api) and must be
+      # registered identically in Google Cloud. Refresh tokens are encrypted with Data Protection keys in /data/keys.
+      Gmail__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Gmail__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Gmail__RedirectUri: http://localhost:8081/api/accounts/gmail/callback
       Dashboard__Origin: ${Dashboard__Origin:-http://localhost:8081}
       # Pseudonymous id recorded as "Triggered by" (no authentication yet); never an email address.
       App__LocalUserName: ${App__LocalUserName:-local-user}
@@ -119,6 +128,6 @@ services:
       - ./data/emails:/data/emails:ro
 
 volumes:
-  # All app data (one SQLite file). Survives `docker compose down`; deleted only by `docker compose down -v`.
+  # All app data (the SQLite file and the Data Protection keys in /data/keys). Survives `docker compose down`; deleted only by `docker compose down -v`.
   mailinsights-data:
     name: mailinsights-data

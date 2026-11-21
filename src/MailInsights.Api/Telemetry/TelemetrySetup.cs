@@ -48,15 +48,20 @@ public static class TelemetrySetup
             .ConfigureResource(r => r.AddService(serviceName))
             .WithTracing(t => t
                 .AddProcessor(new RunContextEnricher())
-                .AddSource(PipelineTelemetry.SourceName, PipelineTelemetry.AgentsSourceName)
+                .AddSource(PipelineTelemetry.SourceName, PipelineTelemetry.AgentsSourceName, MailInsights.Mail.MailTelemetry.SourceName)
                 .AddAspNetCoreInstrumentation(o =>
                 {
                     // Health probes (/health, /health/live, /health/ready) are not traced: they would bury the runs.
                     o.Filter = context => !context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase);
                 })
-                .AddHttpClientInstrumentation())
+                .AddHttpClientInstrumentation(o =>
+                {
+                    // Mail provider calls are covered by mail.list / mail.get_batch (counts only); their URLs carry
+                    // message ids and queries, and token calls carry secrets in the body, so they get no HTTP span.
+                    o.FilterHttpRequestMessage = request => !IsMailProviderHost(request.RequestUri);
+                }))
             .WithMetrics(m => m
-                .AddMeter(PipelineTelemetry.SourceName, PipelineTelemetry.AgentsSourceName, PipelineTelemetry.FrameworkMeterPattern, AspNetCoreMeter)
+                .AddMeter(PipelineTelemetry.SourceName, PipelineTelemetry.AgentsSourceName, PipelineTelemetry.FrameworkMeterPattern, AspNetCoreMeter, MailInsights.Mail.MailTelemetry.SourceName)
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation())
             .WithLogging();
@@ -69,6 +74,11 @@ public static class TelemetrySetup
 
         return builder;
     }
+
+    /// <summary>Google (and later Microsoft) mail and OAuth hosts: no HTTP client span for them.</summary>
+    public static bool IsMailProviderHost(Uri? uri) =>
+        uri?.Host is { } host && (host.EndsWith(".googleapis.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("accounts.google.com", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Scheme, host and port of the export endpoint, for logs. Never the user info, path or query, which can hold

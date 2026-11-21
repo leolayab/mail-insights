@@ -85,6 +85,9 @@ namespace MailInsights.Data.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("FromAddress")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -106,6 +109,8 @@ namespace MailInsights.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AccountId");
+
                     b.HasIndex("FromAddress");
 
                     b.HasIndex("FromDomain");
@@ -113,6 +118,64 @@ namespace MailInsights.Data.Migrations
                     b.HasIndex("ReceivedAt");
 
                     b.ToTable("Emails");
+                });
+
+            modelBuilder.Entity("MailInsights.Data.Entities.MailAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ConnectedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("EncryptedAddress")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EncryptedRefreshToken")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ExpiredAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastSuccessfulReadAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Scopes")
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Provider");
+
+                    b.ToTable("MailAccounts");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0000-00000000de30"),
+                            CreatedAt = new DateTime(2026, 11, 21, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayName = "Demo mailbox (Json)",
+                            Enabled = true,
+                            Provider = "json"
+                        });
                 });
 
             modelBuilder.Entity("MailInsights.Data.Entities.PipelineRun", b =>
@@ -194,6 +257,59 @@ namespace MailInsights.Data.Migrations
                     b.HasIndex("Status");
 
                     b.ToTable("Runs");
+                });
+
+            modelBuilder.Entity("MailInsights.Data.Entities.PipelineRunAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("EmailsProcessed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("EmailsRead")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ProcessedFrom")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ProcessedTo")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProcessedToEmailId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId");
+
+                    b.HasIndex("AccountId", "Status");
+
+                    b.ToTable("RunAccounts");
                 });
 
             modelBuilder.Entity("MailInsights.Data.Entities.Purchase", b =>
@@ -286,6 +402,25 @@ namespace MailInsights.Data.Migrations
                     b.Navigation("Email");
                 });
 
+            modelBuilder.Entity("MailInsights.Data.Entities.PipelineRunAccount", b =>
+                {
+                    b.HasOne("MailInsights.Data.Entities.MailAccount", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MailInsights.Data.Entities.PipelineRun", "Run")
+                        .WithMany("Accounts")
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Account");
+
+                    b.Navigation("Run");
+                });
+
             modelBuilder.Entity("MailInsights.Data.Entities.Purchase", b =>
                 {
                     b.HasOne("MailInsights.Data.Entities.Email", "Email")
@@ -315,6 +450,11 @@ namespace MailInsights.Data.Migrations
                     b.Navigation("Purchase");
 
                     b.Navigation("Statement");
+                });
+
+            modelBuilder.Entity("MailInsights.Data.Entities.PipelineRun", b =>
+                {
+                    b.Navigation("Accounts");
                 });
 #pragma warning restore 612, 618
         }

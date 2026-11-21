@@ -118,7 +118,7 @@ public sealed class RunTests : IDisposable
     [Fact]
     public async Task Capped_run_continues_where_it_stopped()
     {
-        _factory.MaxEmailsPerRun = 2;
+        _factory.MaxEmailsPerAccount = 2;
         Email("a", Initial.AddDays(1));
         Email("b", Initial.AddDays(1));
         Email("c", Initial.AddDays(1));

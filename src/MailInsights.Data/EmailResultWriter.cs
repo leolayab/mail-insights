@@ -8,7 +8,11 @@ using Microsoft.EntityFrameworkCore;
 namespace MailInsights.Data;
 
 /// <summary>What the writer needs besides the result: when, which prompt version, and which model each agent used.</summary>
-public sealed record SaveContext(DateTime ClassifiedAt, string? PromptVersion, IReadOnlyDictionary<string, string> AgentModels);
+public sealed record SaveContext(DateTime ClassifiedAt, string? PromptVersion, IReadOnlyDictionary<string, string> AgentModels)
+{
+    /// <summary>The mailbox the email came from; null keeps the stored value.</summary>
+    public Guid? AccountId { get; init; }
+}
 
 /// <param name="NeedsReview">The saved row needs review (including a duplicate order found in the database).</param>
 /// <param name="KeptReview">A human decision already existed, so only the metadata was refreshed.</param>
@@ -62,6 +66,7 @@ public sealed class EmailResultWriter(AppDbContext db)
             }
 
             SetMetadata(email, message);
+            email.AccountId = context.AccountId ?? email.AccountId;
 
             if (email.Classification is { ReviewStatus: not (ReviewStatus.Pending or ReviewStatus.NotRequired) } reviewed)
             {

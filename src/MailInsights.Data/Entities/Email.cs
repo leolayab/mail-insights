@@ -6,6 +6,9 @@ public sealed class Email
     /// <summary>Unique id from the mail source.</summary>
     public required string Id { get; set; }
 
+    /// <summary>The mailbox it came from (null only for rows saved before Phase 6b, which are the demo mailbox).</summary>
+    public Guid? AccountId { get; set; }
+
     public string FromName { get; set; } = string.Empty;
 
     /// <summary>Lower-case sender address.</summary>

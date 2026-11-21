@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { useAccounts } from '../lib/queries';
 import { useRunTracker } from '../lib/runTracker';
 
 export { POLL_MS } from '../lib/runTracker';
@@ -8,10 +10,13 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function RunButton() {
   const { run, active, finished, startError, start } = useRunTracker();
   const reprocess = run?.kind === 'ReprocessReview';
+  const accounts = useAccounts();
+  // No enabled mailbox can be read (e.g. Gmail not connected, or its connection expired): the API would refuse.
+  const blocked = accounts.data?.canRun === false ? (accounts.data.cannotRunReason ?? 'Connect a mailbox in Settings') : null;
 
   return (
     <div className="run-now">
-      <button type="button" className="button button-primary" onClick={() => start('new-emails')} disabled={active} aria-busy={active}>
+      <button type="button" className="button button-primary" onClick={() => start('new-emails')} disabled={active || blocked !== null} aria-busy={active}>
         {active ? 'Running…' : 'Run now'}
       </button>
       <div className="run-status" role="status" aria-live="polite">
@@ -36,6 +41,11 @@ export function RunButton() {
         )}
         {!active && finished?.status === 'Failed' && <span className="run-failed">Run failed: {finished.errorMessage ?? 'unknown error'}</span>}
         {!active && startError && <span className="run-failed">{startError}</span>}
+        {!active && blocked && !finished && !startError && (
+          <span className="run-blocked">
+            {blocked}. <Link to="/settings">Open Settings</Link>
+          </span>
+        )}
       </div>
     </div>
   );

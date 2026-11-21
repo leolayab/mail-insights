@@ -17,6 +17,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<PipelineRun> Runs => Set<PipelineRun>();
 
+    public DbSet<PipelineRunAccount> RunAccounts => Set<PipelineRunAccount>();
+
+    public DbSet<MailAccount> MailAccounts => Set<MailAccount>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         ArgumentNullException.ThrowIfNull(configurationBuilder);
@@ -41,6 +45,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(x => x.ReceivedAt);
             e.HasIndex(x => x.FromAddress);
             e.HasIndex(x => x.FromDomain);
+            // No foreign key on purpose: adding one makes SQLite rebuild the whole Emails table during the upgrade.
+            e.HasIndex(x => x.AccountId);
             e.HasOne(x => x.Classification).WithOne(x => x.Email).HasForeignKey<Classification>(x => x.EmailId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Purchase).WithOne(x => x.Email).HasForeignKey<Purchase>(x => x.EmailId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Statement).WithOne(x => x.Email).HasForeignKey<Statement>(x => x.EmailId).OnDelete(DeleteBehavior.Cascade);
@@ -83,6 +89,32 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Kind).HasDefaultValue(RunKind.NewEmails).HasSentinel(RunKind.NewEmails);
             e.Property(x => x.TraceId).HasMaxLength(32);
             e.Property(x => x.TriggeredBy).HasMaxLength(64);
+            e.HasMany(x => x.Accounts).WithOne(x => x.Run).HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PipelineRunAccount>(e =>
+        {
+            e.HasIndex(x => new { x.AccountId, x.Status });
+            e.Property(x => x.Provider).HasMaxLength(16);
+            e.Property(x => x.ErrorMessage).HasMaxLength(500);
+            e.HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MailAccount>(e =>
+        {
+            e.Property(x => x.Provider).HasMaxLength(16);
+            e.Property(x => x.DisplayName).HasMaxLength(128);
+            e.Property(x => x.Scopes).HasMaxLength(512);
+            e.HasIndex(x => x.Provider);
+            e.Ignore(x => x.IsDemo);
+            e.HasData(new MailAccount
+            {
+                Id = MailAccount.DemoAccountId,
+                Provider = MailAccount.DemoProvider,
+                DisplayName = "Demo mailbox (Json)",
+                Enabled = true,
+                CreatedAt = new DateTime(2026, 11, 21, 0, 0, 0, DateTimeKind.Utc),
+            });
         });
     }
 

@@ -15,4 +15,23 @@ public interface IMailSource
 
     /// <summary>The full message, or null when the id is unknown.</summary>
     Task<EmailMessage?> GetMessageAsync(string id, CancellationToken ct);
+
+    /// <summary>
+    /// Full messages for <paramref name="ids"/>, in the same order; unknown ids are left out. The default reads them
+    /// one at a time; sources with a batch API (Gmail, Graph) override it to save round trips.
+    /// </summary>
+    async Task<IReadOnlyList<EmailMessage>> GetMessagesAsync(IReadOnlyList<string> ids, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var messages = new List<EmailMessage>(ids.Count);
+        foreach (var id in ids)
+        {
+            if (await GetMessageAsync(id, ct).ConfigureAwait(false) is { } message)
+            {
+                messages.Add(message);
+            }
+        }
+
+        return messages;
+    }
 }

@@ -34,6 +34,14 @@ public sealed class RunsOptions
 
     /// <summary>Summaries requested per page from the mail source.</summary>
     public int PageSize { get; set; } = 50;
+
+    /// <summary>Most emails one run reads from EACH enabled mailbox (1..200). Pipeline:MaxEmailsPerRun is for evals only.</summary>
+    public int MaxEmailsPerAccount { get; set; } = DefaultMaxEmailsPerAccount;
+
+    public const int DefaultMaxEmailsPerAccount = 20;
+
+    /// <summary>Days a Gmail account's first run reads (later runs continue from its watermark).</summary>
+    public int GmailInitialSinceDays { get; set; } = 30;
 }
 
 /// <summary>Section "Mail".</summary>

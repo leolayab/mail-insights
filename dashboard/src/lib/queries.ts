@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiGet, type Query } from '../api/client';
 import type {
+  AccountsDto,
   AppSettingsDto,
   DayTotal,
   EducationMonth,
@@ -51,3 +52,7 @@ export const useAppSettings = () =>
     staleTime: Infinity,
     retry: false,
   });
+
+/** Mailboxes and whether Run now can start. Under "data", so a finished run refreshes it (last read, expiry). */
+export const useAccounts = () =>
+  useQuery({ queryKey: ['data', 'accounts'], queryFn: ({ signal }) => apiGet<AccountsDto>('/api/accounts', undefined, signal) });
