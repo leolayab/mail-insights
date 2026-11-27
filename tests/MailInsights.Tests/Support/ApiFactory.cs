@@ -47,6 +47,15 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public int? MaxEmailsPerRun { get; set; }
 
+    /// <summary>Runs:MaxEmailsPerAccount; 200 by default in tests so the fake dataset fits in one run.</summary>
+    public int? MaxEmailsPerAccount { get; set; } = 200;
+
+    /// <summary>Fake gmail.googleapis.com / oauth2.googleapis.com; set with <see cref="GmailConfigured"/> to connect Gmail.</summary>
+    internal FakeGmailServer Gmail { get; } = new();
+
+    /// <summary>Sets a (fake) Google client id and secret so Gmail can be connected.</summary>
+    public bool GmailConfigured { get; set; }
+
     /// <summary>One model price (per 1M tokens) for cost tests.</summary>
     public (string Model, decimal InputPerMillion, decimal OutputPerMillion)? Pricing { get; set; }
 
@@ -94,6 +103,17 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             builder.UseSetting("Pipeline:MaxEmailsPerRun", max.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
+        if (MaxEmailsPerAccount is { } perAccount)
+        {
+            builder.UseSetting("Runs:MaxEmailsPerAccount", perAccount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        if (GmailConfigured)
+        {
+            builder.UseSetting("Gmail:ClientId", "test-client-id.apps.googleusercontent.com");
+            builder.UseSetting("Gmail:ClientSecret", "test-client-secret-not-real");
+        }
+
         if (Pricing is { } price)
         {
             var c = System.Globalization.CultureInfo.InvariantCulture;
@@ -122,6 +142,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 services.RemoveAll<AgentClients>();
                 services.AddSingleton(_ => Agents ?? AgentClients.RulesOnly());
             }
+
+            // Every Google call (Gmail API and OAuth) goes to the in-memory fake: tests never reach the network.
+            services.AddHttpClient(MailInsights.Api.Accounts.MailProvidersSetup.GmailHttpClient)
+                .ConfigurePrimaryHttpMessageHandler(() => new NonDisposing(Gmail));
+            services.AddHttpClient(MailInsights.Api.Accounts.OAuthClient.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new NonDisposing(Gmail));
 
             if (MailSources is { } sources)
             {
@@ -194,6 +220,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         base.Dispose(disposing);
         if (disposing)
         {
+            Gmail.Dispose();
             SqliteConnection.ClearAllPools();
             try
             {

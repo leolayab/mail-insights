@@ -21,6 +21,8 @@ export interface Filters {
   category?: string;
   sender?: string;
   currency?: string;
+  /** Mailbox id (GET /api/accounts). */
+  account?: string;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -64,6 +66,7 @@ export function rangeFor(preset: Preset, today: string, custom: { from?: string;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Reads filters from the URL, ignoring values the API would reject. */
 export function readFilters(params: URLSearchParams): Filters {
@@ -79,13 +82,14 @@ export function readFilters(params: URLSearchParams): Filters {
     category: pick('category', (v) => (CATEGORIES as string[]).includes(v)),
     sender: pick('sender', (v) => v.length <= 254),
     currency: pick('currency', (v) => (CURRENCIES as readonly string[]).includes(v)),
+    account: pick('account', (v) => GUID.test(v)),
   };
 }
 
 /** API query for the filters (dates resolved from the preset and today's date in the app zone). */
 export function toQuery(filters: Filters, today: string): Query {
   const { from, to } = rangeFor(filters.preset, today, filters);
-  return { from, to, category: filters.category, sender: filters.sender, currency: filters.currency };
+  return { from, to, category: filters.category, sender: filters.sender, currency: filters.currency, account: filters.account };
 }
 
 /** Filters kept in the URL query string, so a view can be bookmarked or shared. Changing a filter resets paging. */

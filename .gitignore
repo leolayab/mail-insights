@@ -35,6 +35,9 @@ appsettings.*.local.json
 *.db-shm
 *.db-wal
 /data/real/
+# Data Protection key rings (they decrypt stored OAuth tokens)
+keys/
+key-*.xml
 
 # OS
 .DS_Store

@@ -1,4 +1,5 @@
 using MailInsights.Agents;
+using MailInsights.Api.Accounts;
 using MailInsights.Api.Pipeline;
 using MailInsights.Data;
 using MailInsights.Data.Entities;
@@ -29,7 +30,20 @@ public sealed record RunDto(
     string? ErrorMessage,
     string? TraceId,
     TriggerSource? TriggerSource,
-    string? TriggeredBy);
+    string? TriggeredBy,
+    IReadOnlyList<RunAccountDto> Accounts);
+
+/// <summary>What a run did for one mailbox (masked name only). Times are UTC.</summary>
+public sealed record RunAccountDto(
+    Guid AccountId,
+    string Provider,
+    string DisplayName,
+    RunStatus Status,
+    int EmailsRead,
+    int EmailsProcessed,
+    DateTimeOffset? ProcessedFrom,
+    DateTimeOffset? ProcessedTo,
+    string? ErrorMessage);
 
 public sealed record RunAccepted(Guid Id);
 
@@ -43,7 +57,7 @@ public static class RunEndpoints
         var group = app.MapGroup("/api/runs").WithTags("Runs");
 
         group.MapPost("/", StartAsync)
-            .WithSummary("Start a run that processes the emails received since the last successful run.");
+            .WithSummary("Start a run that reads every enabled mailbox from its own watermark. 400 when no enabled mailbox can be read (connect or enable one in Settings).");
         group.MapPost("/reprocess-review", ReprocessReviewAsync)
             .WithSummary("Start a run that sends the emails still waiting for review back through the pipeline (needs a model). Approved, corrected and rejected emails are never touched; the watermark does not move.");
         group.MapGet("/{id:guid}", GetAsync)
@@ -54,12 +68,19 @@ public static class RunEndpoints
         return app;
     }
 
-    private static async Task<Results<Accepted<RunAccepted>, Conflict<RunConflict>>> StartAsync(
+    private static async Task<Results<Accepted<RunAccepted>, Conflict<RunConflict>, ProblemHttpResult>> StartAsync(
         RunCoordinator coordinator,
         RunIdentity identity,
+        MailAccountService accounts,
         HttpRequest http,
         CancellationToken ct)
     {
+        var (canRun, reason) = await accounts.CanRunAsync(ct).ConfigureAwait(false);
+        if (!canRun)
+        {
+            return TypedResults.Problem(reason, statusCode: StatusCodes.Status400BadRequest, title: "No mailbox to read");
+        }
+
         var request = await coordinator.RequestAsync(RunKind.NewEmails, TriggerOf(identity, http), ct).ConfigureAwait(false);
         return request.Started
             ? TypedResults.Accepted($"/api/runs/{request.RunId}", new RunAccepted(request.RunId))
@@ -94,7 +115,7 @@ public static class RunEndpoints
 
     private static async Task<Results<Ok<RunDto>, NotFound>> GetAsync(Guid id, AppDbContext db, IOptions<PricingOptions> pricing, CancellationToken ct)
     {
-        var run = await db.Runs.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false);
+        var run = await db.Runs.AsNoTracking().Include(r => r.Accounts).ThenInclude(a => a.Account).SingleOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false);
         return run is null ? TypedResults.NotFound() : TypedResults.Ok(ToDto(run, pricing.Value.Currency));
     }
 
@@ -110,7 +131,13 @@ public static class RunEndpoints
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["limit"] = ["Must be between 1 and 200."] });
         }
 
-        var runs = await db.Runs.AsNoTracking().OrderByDescending(r => r.StartedAt).Take(take).ToListAsync(ct).ConfigureAwait(false);
+        var runs = await db.Runs.AsNoTracking()
+            .Include(r => r.Accounts).ThenInclude(a => a.Account)
+            .OrderByDescending(r => r.StartedAt)
+            .Take(take)
+            .AsSplitQuery()
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
         return TypedResults.Ok(runs.Select(r => ToDto(r, pricing.Value.Currency)).ToList());
     }
 
@@ -137,7 +164,21 @@ public static class RunEndpoints
             r.ErrorMessage,
             r.TraceId,
             r.TriggerSource,
-            r.TriggeredBy);
+            r.TriggeredBy,
+            r.Accounts
+                .OrderBy(a => a.Account?.IsDemo == true ? 0 : 1)
+                .ThenBy(a => a.Provider, StringComparer.Ordinal)
+                .Select(a => new RunAccountDto(
+                    a.AccountId,
+                    a.Provider,
+                    a.Account?.DisplayName ?? a.Provider,
+                    a.Status,
+                    a.EmailsRead,
+                    a.EmailsProcessed,
+                    a.ProcessedFrom is { } af ? Utc(af) : null,
+                    a.ProcessedTo is { } at ? Utc(at) : null,
+                    a.ErrorMessage))
+                .ToList());
     }
 
     /// <summary>Dashboard when the client header says so, Api otherwise; TriggeredBy never comes from the request.</summary>

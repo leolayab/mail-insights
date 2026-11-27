@@ -26,6 +26,7 @@ const run = (patch: Partial<RunDto>): RunDto => ({
   traceId: null,
   triggerSource: 'Dashboard',
   triggeredBy: 'local-user',
+  accounts: [],
   ...patch,
 });
 

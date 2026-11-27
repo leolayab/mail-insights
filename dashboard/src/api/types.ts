@@ -21,6 +21,12 @@ export type RunStatus = S['RunStatus'];
 export type EmailCategory = S['EmailCategory'];
 export type ReviewStatus = S['ReviewStatus'];
 export type AppSettingsDto = S['AppSettingsDto'];
+export type AccountsDto = S['AccountsDto'];
+export type MailAccountDto = S['MailAccountDto'];
+export type MailProviderDto = S['MailProviderDto'];
+export type AccountStatus = S['AccountStatus'];
+export type RunAccountDto = S['RunAccountDto'];
+export type AccountUpdate = S['AccountUpdate'];
 
 export const CATEGORIES: EmailCategory[] = ['Advertising', 'Education', 'Purchases', 'Financial', 'Other'];
 export const CURRENCIES = ['COP', 'USD'] as const;

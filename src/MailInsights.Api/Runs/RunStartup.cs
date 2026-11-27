@@ -28,6 +28,16 @@ public static partial class RunStartup
                     .SetProperty(r => r.FinishedAt, now),
                 ct)
             .ConfigureAwait(false);
+        await db.RunAccounts
+            .Where(r => r.Status == RunStatus.Queued || r.Status == RunStatus.Running)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(r => r.Status, RunStatus.Failed)
+                    .SetProperty(r => r.ErrorMessage, InterruptedMessage)
+                    .SetProperty(r => r.ProcessedTo, (DateTime?)null)
+                    .SetProperty(r => r.ProcessedToEmailId, (string?)null)
+                    .SetProperty(r => r.FinishedAt, now),
+                ct)
+            .ConfigureAwait(false);
         if (interrupted > 0)
         {
             LogInterrupted(logger, interrupted);

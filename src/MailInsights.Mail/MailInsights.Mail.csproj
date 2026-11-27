@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Mailbox providers (Strategy per provider). Read-only: no provider may call a method that changes a mailbox. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\MailInsights.Core\MailInsights.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Google.Apis.Gmail.v1" />
+    <PackageReference Include="Google.Apis.Auth" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MailInsights.Tests" />
+  </ItemGroup>
+
+</Project>

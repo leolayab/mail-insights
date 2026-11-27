@@ -31,6 +31,7 @@ function run(overrides: Partial<RunDto>): RunDto {
     traceId: TRACE,
     triggerSource: 'Dashboard',
     triggeredBy: 'local-user',
+  accounts: [],
     ...overrides,
   };
 }

@@ -37,6 +37,27 @@ type Handler = (url: URL, init?: RequestInit) => Response | Promise<Response>;
 const DEFAULTS: Record<string, Handler> = {
   'GET /api/runs': () => json([]),
   'GET /api/settings': () => json({ timeZone: 'America/Bogota' }),
+  'GET /api/accounts': () =>
+    json({
+      accounts: [
+        {
+          id: '00000000-0000-0000-0000-00000000de30',
+          provider: 'json',
+          providerName: 'Demo mailbox',
+          displayName: 'Demo mailbox (Json)',
+          isDemo: true,
+          enabled: true,
+          status: 'Ready',
+          problem: null,
+          connectedAt: null,
+          lastSuccessfulReadAt: null,
+          expiredAt: null,
+        },
+      ],
+      providers: [{ key: 'gmail', displayName: 'Gmail', configured: true }],
+      canRun: true,
+      cannotRunReason: null,
+    }),
 };
 
 /** Replaces fetch with a router of handlers keyed by "METHOD /path". */

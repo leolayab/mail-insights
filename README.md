@@ -26,7 +26,8 @@ Reads a mailbox (read-only), classifies emails into **Advertising, Education, Pu
 src/
   MailInsights.Core     Domain records and deterministic rules (no AI dependencies)
   MailInsights.Agents   Classifier and extractor agents
-  MailInsights.Mcp      MCP server exposing read-only mail tools
+  MailInsights.Mcp      MCP server exposing read-only mail tools (Json dataset)
+  MailInsights.Mail     Mailbox providers (Strategy per provider): Gmail source, MIME parser, retries
   MailInsights.Data     EF Core + SQLite: AppDbContext, entities, migrations, result writer
   MailInsights.Api      Minimal API: runs (background processor), stats, review queue, health
   MailInsights.Evals    Evals runner
@@ -227,10 +228,15 @@ Review decisions carry the item's `version` (from the queue). If the item change
 
 | Endpoint | Purpose |
 | --- | --- |
-| `POST /api/runs` | Start a run: `202` with its id, or `409` with the active run's id |
+| `POST /api/runs` | Start a run over every enabled mailbox: `202` with its id, `409` with the active run's id, or `400` when no enabled mailbox can be read |
 | `POST /api/runs/reprocess-review` | Reprocess the emails waiting for review with the model: `202`, `409` while a run is active, or `400` without a model |
 | `GET /api/runs/{id}` | Status and live counters (read, processed, rules, LLM, in review, tokens, cost) |
 | `GET /api/runs` | Run history, latest first |
+| `GET /api/accounts` | Mailboxes (masked addresses only), providers that can be connected, `canRun` and `cannotRunReason` |
+| `PATCH /api/accounts/{id}` | `{"enabled": false}`: include or skip a mailbox in the next runs |
+| `POST /api/accounts/{id}/disconnect` | Revoke the mailbox's token at the provider and delete it locally (`400` for the demo mailbox) |
+| `GET /api/accounts/gmail/connect` | Browser navigation: redirects to Google's consent page (read-only scope, state, PKCE) |
+| `GET /api/accounts/gmail/callback` | OAuth redirect URI: checks state and scopes, stores the encrypted refresh token, redirects to `/settings` |
 | `GET /api/settings` | `{ "timeZone": "America/Bogota" }`: the zone the dashboard uses for Today, Last 7 days and This month |
 | `GET /api/stats/summary` | Trusted counts per category, totals per currency, % rules vs LLM, % in review |
 | `GET /api/stats/purchases-by-day`, `/purchases-by-month` | Trusted purchase totals per currency |
@@ -242,15 +248,64 @@ Review decisions carry the item's `version` (from the queue). If the item change
 | `GET /api/review-queue` | Paged items waiting for review (`status=Pending`, default) or rejected ones (`status=Rejected`): metadata, reasons, extracted values; no body, no evidence |
 | `PATCH /api/review-queue/{emailId}` | `{"action":"Approve"}`, `{"action":"Reject"}` or `{"action":"Correct","category":"Purchases","purchase":{"amount":45.99,"currency":"USD"}}`. A rejected email accepts only `Correct` (`409` otherwise) |
 
-Common filters on every stats endpoint and the lists: `from`, `to` (dates between 2000-01-01 and 2100-12-31, inclusive, in `App:TimeZone`, default America/Bogota, applied to the received date), `category`, `sender` (an address, or a domain that also matches subdomains), `currency` (`COP` or `USD`).
+Common filters on every stats endpoint and the lists: `from`, `to` (dates between 2000-01-01 and 2100-12-31, inclusive, in `App:TimeZone`, default America/Bogota, applied to the received date), `category`, `sender` (an address, or a domain that also matches subdomains), `currency` (`COP` or `USD`), `account` (a mailbox id from `GET /api/accounts`).
 
 **Health checks.** `GET /health` runs every check, `GET /health/live` only the process check, and `GET /health/ready` only the SQLite check. Each returns `200 ok` or `503 unhealthy`.
 
 ### Known limitations
 
 - **No authentication.** This is a local personal app. The API and dashboard ports are published on `127.0.0.1` only; do not expose them beyond localhost. CORS allows only the dashboard origin (`Dashboard:Origin`).
-- The mail source is the JSON dataset in `data/emails` (mounted read-only). A real mailbox is Phase 6.
+- Mailboxes: the JSON demo dataset in `data/emails` (mounted read-only) and Gmail (read-only, see [Real Gmail](#real-gmail-phase-6b)). Outlook is not implemented yet; it would be one new provider class.
 - No backups yet (Phase 7).
+
+## Real Gmail (Phase 6b)
+
+MailInsights can read your real Gmail **read-only** next to the demo dataset. Which mailboxes a run reads is chosen in the dashboard (**Settings**), not in configuration: Run now reads every enabled mailbox one after another (the demo mailbox first, then Gmail accounts), each from its own watermark. One mailbox failing (for example an expired connection) does not stop the others.
+
+- **Scope:** `https://www.googleapis.com/auth/gmail.readonly` only. After consent the granted scopes are checked; if Google granted anything else, the token is revoked and discarded and Settings shows an error.
+- **Calls:** only `users.messages.list`, `users.messages.get` (in batches of up to 50) and `users.getProfile`. Nothing that modifies, trashes, deletes, sends or labels mail exists in the code (a test fails if it appears).
+- **What is read:** received mail only (`-in:spam -in:trash -in:drafts -in:sent -in:chats`). The first run of an account reads the last `Runs:GmailInitialSinceDays` days (30); later runs continue from the account's watermark minus a 10-minute overlap (already-saved emails are skipped by id). Each run reads at most `Runs:MaxEmailsPerAccount` emails per mailbox (default 20; override it in `.env`, 1 to 200). If more than 50,000 emails match since the starting point, that mailbox fails with a clear message (lower `Runs:GmailInitialSinceDays`) instead of skipping the oldest ones; its watermark does not move.
+- **Bodies:** text/plain is preferred, text/html is the fallback; nested multipart, base64url and charsets (UTF-8, ISO-8859-1, Windows-1252) are handled. Attachments: file names only, never downloaded. Bodies are never stored or logged (only metadata and extracted values are saved, as with the demo data).
+- **Tokens:** the refresh token is encrypted with ASP.NET Core Data Protection and stored in the `MailAccounts` table; the keys live in the data volume (`/data/keys`). Access tokens stay in memory. No endpoint returns a token or the full address (`l***@gmail.com` only). Note: on Linux the Data Protection key files themselves are not encrypted (the startup log says so); they protect the database file if it is copied on its own, not someone with access to the whole volume.
+- **Rate limits:** 429 and 403 `rateLimitExceeded`/`userRateLimitExceeded` are retried with exponential backoff and jitter (whole calls and single batch items). Watch the `mailinsights.mail.requests` metric (tags `operation`, `outcome`).
+- **Expired connection:** the run fails with `Gmail connection expired, reconnect from Settings`, that mailbox's watermark does not move, Settings shows **Expired** with a Reconnect button and a banner appears on every page.
+
+### Google Cloud setup (once)
+
+1. Open <https://console.cloud.google.com/> and create a project (for example `mailinsights-local`).
+2. **APIs & Services > Library**: enable the **Gmail API**.
+3. **APIs & Services > OAuth consent screen** (Google Auth Platform): user type **External**, publishing status **Testing**. Add your own Gmail address under **Test users**. Under **Data access** add only the scope `.../auth/gmail.readonly`.
+4. **APIs & Services > Credentials > Create credentials > OAuth client ID**: application type **Web application**. Under **Authorized redirect URIs** add exactly:
+
+   ```
+   http://localhost:8081/api/accounts/gmail/callback
+   ```
+
+   It must match character for character (scheme, `localhost`, port `8081`, path, no trailing slash). It is the dashboard's public URL in docker-compose; nginx forwards `/api` to the API. Leave Authorized JavaScript origins empty.
+5. Copy the client id and secret into your local `.env` (git-ignored; never commit them):
+
+   ```
+   GOOGLE_CLIENT_ID=1234567890-abc.apps.googleusercontent.com
+   GOOGLE_CLIENT_SECRET=GOCSPX-...
+   ```
+
+6. Recreate the api container: `docker compose up -d --build api`.
+
+**Testing status:** while the Google app is in Testing, Google expires refresh tokens after about **7 days**. The next run then fails with the reconnect message: open Settings and click **Reconnect**.
+
+### Connect, switch and disconnect
+
+- **Connect:** dashboard > **Settings** > **Connect Gmail** > choose your account > allow read-only access. You come back to Settings with the mailbox listed as Connected. Connecting the same address again updates it; another address adds a second Gmail mailbox.
+- **Switch what is read:** Settings > **Disable** / **Enable** per mailbox. For example, disable the demo mailbox to read only Gmail, or disable Gmail for demos. Nothing in `.env` changes. Use the **Mailbox** filter on Overview and Emails to see one mailbox at a time.
+- **Run now** is disabled (with the reason, e.g. "Connect Gmail in Settings") when no enabled mailbox can be read.
+- **Disconnect:** Settings > **Disconnect** revokes the token at Google and deletes it locally; the mailbox stays listed (disabled) with its history. You can also remove access at <https://myaccount.google.com/permissions>.
+- **Running without Docker** (`dotnet run` + Vite on 5173): the redirect URI is fixed to port 8081 by default. Either use Docker for connecting, or register `http://localhost:5173/api/accounts/gmail/callback` as a second redirect URI and set `Gmail__RedirectUri` to it.
+
+### Privacy
+
+- Portfolio screenshots and demos must use the **demo mailbox (Json)** only: disable Gmail first or filter by the demo mailbox.
+- Real email data never goes into the repository: the database and keys live in the Docker volume (or `.local/` for `dotnet run`), both git-ignored. Telemetry carries counts, durations, provider and outcome for Gmail calls; never subjects, addresses, bodies, queries, tokens or the account email (a test checks it with a unique marker).
+- The MCP server stays on the Json dataset (real mailboxes there are planned for Phase 6c).
 
 ## Observability (Phase 6a)
 
@@ -291,6 +346,9 @@ pipeline.run                     run.id, run.kind, run.trigger_source, run.trigg
 | `mailinsights.llm.cost` | counter (pricing.json currency) | `agent` |
 | `mailinsights.email.duration` | histogram, ms | |
 | `mailinsights.run.duration` | histogram, s | `status`, `run.kind` |
+| `mailinsights.mail.requests` | counter (one per provider HTTP call, retries included) | `mail.provider`, `operation` (list\|get\|get_batch\|profile), `outcome` (success\|rate_limited\|not_found\|auth_expired\|error) |
+
+Mailbox spans (source `MailInsights.Mail`): `mail.list` (tags `mail.provider`, `mail.page_count`, `mail.message_count`, `outcome`) and `mail.get_batch` (`mail.batch_size`, `mail.message_count`, `mail.format`, `outcome`). Counts and durations only. Google calls get no HTTP client span, because their URLs carry message ids and queries.
 
 Plus ASP.NET Core and HttpClient metrics and Agent Framework's `gen_ai.client.*` metrics (meters `MailInsights.Agents` and `*Microsoft.Agents.AI`).
 
@@ -385,5 +443,6 @@ The containers have no Docker `HEALTHCHECK` (the .NET runtime images do not incl
 - [x] **Phase 5**: Manual runs, SQLite persistence, stats API and dashboard
 - [ ] **Phase 6**: Observability + real mailbox
   - [x] **Phase 6a**: OpenTelemetry tracing, metrics and logs; Aspire dashboard; who triggered each run
-  - [ ] **Phase 6b**: Real mailbox
+  - [x] **Phase 6b**: Read-only Gmail with OAuth, several mailboxes per run, Settings page
+  - [ ] **Phase 6c**: MCP over real mailboxes and readiness health checks (see [docs/phase-6c.md](docs/phase-6c.md))
 - [ ] **Phase 7**: Backup and recovery for the SQLite database (dated backups outside Docker, retention, documented restore)

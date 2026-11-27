@@ -18,6 +18,12 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
     private IQueryable<Email> Emails(ParsedFilter f)
     {
         var q = db.Emails.AsNoTracking().Where(e => e.Classification != null);
+        if (f.AccountId is { } account)
+        {
+            q = account == MailAccount.DemoAccountId
+                ? q.Where(e => e.AccountId == account || e.AccountId == null)
+                : q.Where(e => e.AccountId == account);
+        }
         if (f.FromUtc is { } from)
         {
             q = q.Where(e => e.ReceivedAt >= from);

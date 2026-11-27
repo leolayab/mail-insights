@@ -18,6 +18,7 @@ COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/MailInsights.Core/MailInsights.Core.csproj     src/MailInsights.Core/
 COPY src/MailInsights.Agents/MailInsights.Agents.csproj src/MailInsights.Agents/
 COPY src/MailInsights.Data/MailInsights.Data.csproj     src/MailInsights.Data/
+COPY src/MailInsights.Mail/MailInsights.Mail.csproj     src/MailInsights.Mail/
 COPY src/MailInsights.Mcp/MailInsights.Mcp.csproj       src/MailInsights.Mcp/
 COPY src/MailInsights.Api/MailInsights.Api.csproj       src/MailInsights.Api/
 COPY src/MailInsights.Evals/MailInsights.Evals.csproj   src/MailInsights.Evals/

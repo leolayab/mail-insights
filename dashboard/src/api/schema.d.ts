@@ -20,6 +20,7 @@ export interface paths {
                     category?: string;
                     sender?: string;
                     currency?: string;
+                    account?: string;
                     page?: number;
                     pageSize?: number;
                     reviewStatus?: string;
@@ -134,7 +135,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Start a run that processes the emails received since the last successful run. */
+        /** Start a run that reads every enabled mailbox from its own watermark. 400 when no enabled mailbox can be read (connect or enable one in Settings). */
         post: {
             parameters: {
                 query?: never;
@@ -248,6 +249,7 @@ export interface paths {
                     category?: string;
                     sender?: string;
                     currency?: string;
+                    account?: string;
                 };
                 header?: never;
                 path?: never;
@@ -299,6 +301,7 @@ export interface paths {
                     category?: string;
                     sender?: string;
                     currency?: string;
+                    account?: string;
                 };
                 header?: never;
                 path?: never;
@@ -350,6 +353,7 @@ export interface paths {
                     category?: string;
                     sender?: string;
                     currency?: string;
+                    account?: string;
                 };
                 header?: never;
                 path?: never;
@@ -401,6 +405,7 @@ export interface paths {
                     category?: string;
                     sender?: string;
                     currency?: string;
+                    account?: string;
                     limit?: number;
                 };
                 header?: never;
@@ -453,6 +458,7 @@ export interface paths {
                     category?: string;
                     sender?: string;
                     currency?: string;
+                    account?: string;
                 };
                 header?: never;
                 path?: never;
@@ -504,6 +510,7 @@ export interface paths {
                     category?: string;
                     sender?: string;
                     currency?: string;
+                    account?: string;
                     limit?: number;
                 };
                 header?: never;
@@ -556,6 +563,7 @@ export interface paths {
                     category?: string;
                     sender?: string;
                     currency?: string;
+                    account?: string;
                 };
                 header?: never;
                 path?: never;
@@ -607,6 +615,7 @@ export interface paths {
                     category?: string;
                     sender?: string;
                     currency?: string;
+                    account?: string;
                     page?: number;
                     pageSize?: number;
                     status?: string;
@@ -701,10 +710,151 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mailboxes (masked addresses only), the providers that can be connected, and whether Run now can start. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccountsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Enable or disable a mailbox for the next runs. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AccountUpdate"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailAccountDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/accounts/{id}/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke the mailbox's token at the provider and delete it locally. The demo mailbox cannot be disconnected. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailAccountDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountsDto: {
+            accounts: components["schemas"]["MailAccountDto"][];
+            providers: components["schemas"]["MailProviderDto"][];
+            canRun: boolean;
+            cannotRunReason: null | string;
+        };
+        /** @enum {unknown} */
+        AccountStatus: "Ready" | "Disabled" | "Disconnected" | "Expired" | "NotConfigured";
+        AccountUpdate: {
+            enabled: boolean;
+        };
         AppSettingsDto: {
             timeZone: string;
         };
@@ -772,6 +922,28 @@ export interface components {
             errors?: {
                 [key: string]: string[];
             };
+        };
+        MailAccountDto: {
+            /** Format: uuid */
+            id: string;
+            provider: string;
+            providerName: string;
+            displayName: string;
+            isDemo: boolean;
+            enabled: boolean;
+            status: components["schemas"]["AccountStatus"];
+            problem: null | string;
+            /** Format: date-time */
+            connectedAt: null | string;
+            /** Format: date-time */
+            lastSuccessfulReadAt: null | string;
+            /** Format: date-time */
+            expiredAt: null | string;
+        };
+        MailProviderDto: {
+            key: string;
+            displayName: string;
+            configured: boolean;
         };
         MerchantTotal: {
             merchant: string;
@@ -851,6 +1023,22 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        RunAccountDto: {
+            /** Format: uuid */
+            accountId: string;
+            provider: string;
+            displayName: string;
+            status: components["schemas"]["RunStatus"];
+            /** Format: int32 */
+            emailsRead: number;
+            /** Format: int32 */
+            emailsProcessed: number;
+            /** Format: date-time */
+            processedFrom: null | string;
+            /** Format: date-time */
+            processedTo: null | string;
+            errorMessage: null | string;
+        };
         RunConflict: {
             /** Format: uuid */
             activeRunId: string;
@@ -890,6 +1078,7 @@ export interface components {
             traceId: null | string;
             triggerSource: null | components["schemas"]["TriggerSource"];
             triggeredBy: null | string;
+            accounts: components["schemas"]["RunAccountDto"][];
         };
         /** @enum {unknown} */
         RunKind: "NewEmails" | "ReprocessReview";

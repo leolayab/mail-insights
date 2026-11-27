@@ -42,10 +42,10 @@ public sealed class PipelineRun
 
     public RunKind Kind { get; set; } = RunKind.NewEmails;
 
-    /// <summary>UTC lower bound used for this run (the previous watermark or Runs:InitialSince); null means "from the start".</summary>
+    /// <summary>UTC lower bound used for this run (earliest of its accounts'); null means "from the start". Per-account values are in <see cref="Accounts"/>.</summary>
     public DateTime? ProcessedFrom { get; set; }
 
-    /// <summary>UTC ReceivedAt of the last email this run saved: the watermark for the next run.</summary>
+    /// <summary>UTC ReceivedAt of the latest email this run saved (any account). Watermarks are per account, in <see cref="Accounts"/>.</summary>
     public DateTime? ProcessedTo { get; set; }
 
     /// <summary>Id of the last email saved, so emails that share <see cref="ProcessedTo"/> are never skipped.</summary>
@@ -80,4 +80,7 @@ public sealed class PipelineRun
     /// address. Null for runs saved before Phase 6a.
     /// </summary>
     public string? TriggeredBy { get; set; }
+
+    /// <summary>One row per account the run read (NewEmails runs).</summary>
+    public List<PipelineRunAccount> Accounts { get; set; } = [];
 }

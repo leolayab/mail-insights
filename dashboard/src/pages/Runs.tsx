@@ -56,6 +56,7 @@ export function RunsPage() {
                 <tr>
                   <th scope="col">Started</th>
                   <th scope="col">Status</th>
+                  <th scope="col">Mailboxes</th>
                   <th scope="col">Emails received</th>
                   <th scope="col" className="num">
                     Processed
@@ -85,6 +86,15 @@ export function RunsPage() {
                     <td>
                       <span className={`badge badge-run-${r.status.toLowerCase()}`}>{r.status}</span>
                       {r.kind === 'ReprocessReview' && <span className="secondary-text">Reprocess review</span>}
+                    </td>
+                    <td>
+                      {r.accounts.length === 0
+                        ? '—'
+                        : r.accounts.map((a) => (
+                            <span key={a.accountId} className={`secondary-text ${a.status === 'Failed' ? 'error-text' : ''}`}>
+                              {a.displayName}: {formatCount(a.emailsProcessed)} {a.status === 'Failed' ? '(failed)' : ''}
+                            </span>
+                          ))}
                     </td>
                     <td className="nowrap">
                       {r.kind === 'ReprocessReview' ? (

@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using MailInsights.Agents;
 using MailInsights.Api;
+using MailInsights.Api.Accounts;
 using MailInsights.Api.Health;
 using MailInsights.Api.Pipeline;
 using MailInsights.Api.Review;
@@ -24,7 +25,11 @@ builder.Services.Configure<AppOptions>(builder.Configuration.GetSection(AppOptio
 
 // Traces, metrics and logs (OTLP export only when OTEL_EXPORTER_OTLP_ENDPOINT is set).
 builder.AddMailInsightsTelemetry();
-builder.Services.Configure<RunsOptions>(builder.Configuration.GetSection(RunsOptions.SectionName));
+builder.Services.AddOptions<RunsOptions>()
+    .Bind(builder.Configuration.GetSection(RunsOptions.SectionName))
+    .Validate(o => o.MaxEmailsPerAccount is >= 1 and <= MailInsights.Core.MailLimits.MaxListLimit, "Runs:MaxEmailsPerAccount must be between 1 and 200.")
+    .Validate(o => o.GmailInitialSinceDays is >= 1 and <= 3650, "Runs:GmailInitialSinceDays must be between 1 and 3650.")
+    .ValidateOnStart();
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection(MailOptions.SectionName));
 builder.Services.Configure<DashboardOptions>(builder.Configuration.GetSection(DashboardOptions.SectionName));
 builder.Services.Configure<PipelineOptions>(builder.Configuration.GetSection(PipelineOptions.SectionName));
@@ -45,6 +50,9 @@ builder.Services.AddSingleton(sp => AgentClients.FromConfiguration(
     sp.GetRequiredService<IConfiguration>(),
     sp.GetRequiredService<ILoggerFactory>().CreateLogger<AgentClients>()));
 builder.Services.AddSingleton<IMailSourceFactory, JsonFolderMailSourceFactory>();
+
+// Mailboxes: one Strategy per provider (Json demo, Gmail); which accounts a run reads is data, set in Settings.
+builder.AddMailProviders();
 builder.Services.AddSingleton<PipelineFactory>();
 
 // Runs: one at a time, processed in the background.
@@ -94,6 +102,7 @@ app.MapMailInsightsHealthChecks();
 app.MapRunEndpoints();
 app.MapStatsEndpoints();
 app.MapReviewEndpoints();
+app.MapAccountEndpoints();
 app.MapGet("/api/settings", (IOptions<AppOptions> options) => TypedResults.Ok(new AppSettingsDto(options.Value.TimeZone)))
     .WithTags("Settings")
     .WithSummary("Settings the dashboard needs, such as the time zone that dates and presets use.");

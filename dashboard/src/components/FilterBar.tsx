@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { CATEGORIES, CURRENCIES } from '../api/types';
 import { PRESETS, useFilters, type Preset } from '../lib/filters';
+import { useAccounts } from '../lib/queries';
 
 /** One row of filters above every card and table; state lives in the URL. */
 export function FilterBar() {
   const { filters, update, reset } = useFilters();
   const [sender, setSender] = useState(filters.sender ?? '');
+  const accounts = useAccounts();
+  const mailboxes = accounts.data?.accounts ?? [];
 
   useEffect(() => setSender(filters.sender ?? ''), [filters.sender]);
 
@@ -62,6 +65,19 @@ export function FilterBar() {
           ))}
         </select>
       </label>
+      {(mailboxes.length > 1 || filters.account) && (
+        <label>
+          <span>Mailbox</span>
+          <select value={filters.account ?? ''} onChange={(e) => update({ account: e.target.value || undefined })}>
+            <option value="">All</option>
+            {mailboxes.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.isDemo ? a.displayName : `${a.providerName} ${a.displayName}`}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="filter-sender">
         <span>Sender</span>
         <input
