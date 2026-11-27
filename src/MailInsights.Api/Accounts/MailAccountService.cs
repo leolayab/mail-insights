@@ -53,8 +53,24 @@ public sealed record AccountsDto(
 /// <summary>Body of PATCH /api/accounts/{id}.</summary>
 public sealed record AccountUpdate(bool Enabled);
 
+/// <summary>Section "Accounts".</summary>
+public sealed class AccountOptions
+{
+    public const string SectionName = "Accounts";
+
+    /// <summary>Longest wait for the provider to revoke a token on disconnect; the local copy is deleted either way.</summary>
+    public TimeSpan RevokeTimeout { get; set; } = TimeSpan.FromSeconds(10);
+}
+
 /// <summary>Mailbox accounts: list, enable/disable, disconnect, and save a new connection.</summary>
-public sealed class MailAccountService(AppDbContext db, MailProviderRegistry providers, AccountSecrets secrets, OAuthClient oauth, AccessTokenCache cache, TimeProvider time)
+public sealed class MailAccountService(
+    AppDbContext db,
+    MailProviderRegistry providers,
+    AccountSecrets secrets,
+    OAuthClient oauth,
+    AccessTokenCache cache,
+    TimeProvider time,
+    Microsoft.Extensions.Options.IOptions<AccountOptions> options)
 {
     public async Task<AccountsDto> ListAsync(CancellationToken ct)
     {
@@ -90,7 +106,10 @@ public sealed class MailAccountService(AppDbContext db, MailProviderRegistry pro
         return ToDto(account);
     }
 
-    /// <summary>Revokes the token at the provider (best effort) and deletes it locally. The account row (history) stays, disabled.</summary>
+    /// <summary>
+    /// Revokes the token at the provider (best effort, with its own timeout) and ALWAYS deletes it locally, even when the
+    /// request is cancelled meanwhile (e.g. the browser is closed). The account row (history) stays, disabled.
+    /// </summary>
     public async Task<(MailAccountDto? Account, bool IsDemo)> DisconnectAsync(Guid id, CancellationToken ct)
     {
         var account = await db.MailAccounts.SingleOrDefaultAsync(a => a.Id == id, ct).ConfigureAwait(false);
@@ -118,7 +137,16 @@ public sealed class MailAccountService(AppDbContext db, MailProviderRegistry pro
 
             if (token is not null)
             {
-                await oauth.RevokeAsync(settings, token, ct).ConfigureAwait(false);
+                // Not the request's token: cancelling the request must not skip the local deletion below.
+                using var timeout = new CancellationTokenSource(options.Value.RevokeTimeout);
+                try
+                {
+                    await oauth.RevokeAsync(settings, token, timeout.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Google did not answer in time; the token is still deleted here and expires unused.
+                }
             }
         }
 

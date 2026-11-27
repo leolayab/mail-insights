@@ -35,6 +35,7 @@ public static class MailProvidersSetup
                 }
             });
 
+        services.Configure<AccountOptions>(configuration.GetSection(AccountOptions.SectionName));
         services.AddHttpClient(OAuthClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
         services.AddHttpClient(GmailHttpClient)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All });

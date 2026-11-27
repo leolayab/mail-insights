@@ -7,6 +7,7 @@ using MailInsights.Api.Accounts;
 using MailInsights.Data.Entities;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MailInsights.Tests.Integration.Api;
 
@@ -190,6 +191,30 @@ public sealed class GmailAccountTests : IDisposable
         account.EncryptedRefreshToken.Should().BeNull();
         account.Enabled.Should().BeFalse();
         (await GmailConnect.AccountsAsync(client)).Accounts.Single(a => a.Id == id).Status.Should().Be(AccountStatus.Disconnected);
+    }
+
+    [Fact]
+    public async Task Disconnect_deletes_the_token_locally_even_if_the_request_is_cancelled_while_google_hangs()
+    {
+        _factory.Settings["Accounts:RevokeTimeout"] = "00:00:01";
+        await GmailConnect.ConnectAsync(_factory);
+        var id = (await GmailAccountsAsync()).Single().Id;
+
+        // The browser goes away exactly while Google's revoke call is in flight, and Google never answers.
+        using var request = new CancellationTokenSource();
+        _factory.Gmail.OnRevoke = request.Cancel;
+        _factory.Gmail.RevokeHangs = true;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var service = scope.ServiceProvider.GetRequiredService<MailAccountService>();
+            var (result, _) = await service.DisconnectAsync(id, request.Token);
+            result!.Status.Should().Be(AccountStatus.Disconnected);
+        }
+
+        request.IsCancellationRequested.Should().BeTrue("the request was cancelled during the revoke");
+        var account = (await GmailAccountsAsync()).Single();
+        account.EncryptedRefreshToken.Should().BeNull("the local token is deleted whatever happens to the request or to Google");
+        account.Enabled.Should().BeFalse();
     }
 
     [Fact]

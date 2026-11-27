@@ -508,7 +508,7 @@ public sealed partial class RunExecutor(
         }
 
         // Messages we wrote ourselves, shown as is (e.g. "Gmail connection expired, reconnect from Settings").
-        if (ex is MailConnectionExpiredException or AccountNotReadyException or AccountsFailedException or NoMailboxException)
+        if (ex is MailConnectionExpiredException or MailListingTooLargeException or AccountNotReadyException or AccountsFailedException or NoMailboxException)
         {
             return Cap(ex.Message);
         }

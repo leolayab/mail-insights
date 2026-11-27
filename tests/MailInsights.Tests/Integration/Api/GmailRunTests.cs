@@ -17,6 +17,7 @@ public sealed class GmailRunTests : IDisposable
     private static readonly DateTimeOffset Initial = new(2026, 8, 1, 0, 0, 0, TimeSpan.FromHours(-5));
     private readonly ApiFactory _factory = new() { GmailConfigured = true, InitialSince = Initial };
     private readonly DateTimeOffset _now = DateTimeOffset.UtcNow;
+    private string _gmail = "gmail:?:";
 
     public void Dispose() => _factory.Dispose();
 
@@ -29,6 +30,8 @@ public sealed class GmailRunTests : IDisposable
     private async Task<HttpClient> ConnectedClientAsync(bool demo = false)
     {
         (await GmailConnect.ConnectAsync(_factory)).ToString().Should().Be("/settings?account=connected");
+        var account = await _factory.WithDbAsync(db => db.MailAccounts.SingleAsync(a => a.Provider == "gmail"));
+        _gmail = GmailMailSource.IdPrefixFor(account.Id);
         var client = _factory.CreateClient();
         if (!demo)
         {
@@ -51,7 +54,7 @@ public sealed class GmailRunTests : IDisposable
         run.EmailsProcessed.Should().Be(2);
         run.Accounts.Should().ContainSingle().Which.Should().Match<RunAccountDto>(a => a.Provider == "gmail" && a.DisplayName == "s***@gmail.com" && a.EmailsProcessed == 2);
         var emails = await _factory.WithDbAsync(db => db.Emails.OrderBy(e => e.ReceivedAt).ToListAsync());
-        emails.Select(e => e.Id).Should().Equal("gmail:g1", "gmail:g2");
+        emails.Select(e => e.Id).Should().Equal(_gmail + "g1", _gmail + "g2");
         var accountId = run.Accounts.Single().AccountId;
         emails.Should().AllSatisfy(e => e.AccountId.Should().Be(accountId));
         var account = await _factory.WithDbAsync(db => db.MailAccounts.SingleAsync(a => a.Id == accountId));
@@ -68,7 +71,7 @@ public sealed class GmailRunTests : IDisposable
         var run = await _factory.RunAndWaitAsync(client);
 
         run.EmailsProcessed.Should().Be(1);
-        (await _factory.WithDbAsync(db => db.Emails.Select(e => e.Id).ToListAsync())).Should().Equal("gmail:recent");
+        (await _factory.WithDbAsync(db => db.Emails.Select(e => e.Id).ToListAsync())).Should().Equal(_gmail + "recent");
         var after = long.Parse(_factory.Gmail.Queries.First().Split(' ')[0]["after:".Length..], System.Globalization.CultureInfo.InvariantCulture);
         after.Should().BeCloseTo(_now.AddDays(-30).ToUnixTimeSeconds() - 1, 120);
         run.Accounts.Single().ProcessedFrom.Should().BeCloseTo(_now.AddDays(-30), TimeSpan.FromMinutes(2));
@@ -129,7 +132,7 @@ public sealed class GmailRunTests : IDisposable
         var json = await RowsAsync("json");
         var gmail = await RowsAsync("gmail");
         json.Select(r => r.ProcessedToEmailId).Should().Equal("j1", "j2", "j2");
-        gmail.Select(r => r.ProcessedToEmailId).Should().Equal("gmail:g1", "gmail:g1", "gmail:g2");
+        gmail.Select(r => r.ProcessedToEmailId).Should().Equal(_gmail + "g1", _gmail + "g1", _gmail + "g2");
     }
 
     [Fact]
@@ -145,9 +148,47 @@ public sealed class GmailRunTests : IDisposable
         var demo = await client.GetFromJsonAsync<MailInsights.Api.Stats.EmailPage>(new Uri($"/api/emails?account={MailAccount.DemoAccountId}", UriKind.Relative), ApiFactory.Json);
         var summary = await client.GetFromJsonAsync<MailInsights.Api.Stats.SummaryDto>(new Uri($"/api/stats/summary?account={gmailId}", UriKind.Relative), ApiFactory.Json);
 
-        gmail!.Items.Select(i => i.Id).Should().Equal("gmail:g1");
+        gmail!.Items.Select(i => i.Id).Should().Equal(_gmail + "g1");
         demo!.Items.Select(i => i.Id).Should().Equal("j1");
         summary!.TotalEmails.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Two_gmail_mailboxes_with_the_same_message_id_keep_two_emails()
+    {
+        // The fake serves the same messages (same Gmail ids) to every connected mailbox.
+        GmailEmail("g1", _now.AddDays(-1));
+        using var client = await ConnectedClientAsync();
+        _factory.Gmail.ProfileAddress = "another.box@gmail.com";
+        (await GmailConnect.ConnectAsync(_factory)).ToString().Should().Be("/settings?account=connected");
+
+        var run = await _factory.RunAndWaitAsync(client);
+
+        run.Status.Should().Be(RunStatus.Completed);
+        run.Accounts.Should().HaveCount(2).And.OnlyContain(a => a.EmailsProcessed == 1);
+        var emails = await _factory.WithDbAsync(db => db.Emails.ToListAsync());
+        emails.Should().HaveCount(2);
+        emails.Select(e => e.AccountId).Should().OnlyHaveUniqueItems();
+        emails.Should().AllSatisfy(e => e.Id.Should().Be(GmailMailSource.IdPrefixFor(e.AccountId!.Value) + "g1"));
+    }
+
+    [Fact]
+    public async Task A_mailbox_over_the_listing_limit_fails_clearly_and_keeps_its_watermark()
+    {
+        _factory.Settings["Gmail:MaxListedIds"] = "3";
+        for (var i = 0; i < 5; i++)
+        {
+            GmailEmail($"g{i}", _now.AddDays(-2).AddMinutes(i));
+        }
+
+        using var client = await ConnectedClientAsync();
+
+        var run = await _factory.RunAndWaitAsync(client);
+
+        run.Status.Should().Be(RunStatus.Failed);
+        run.ErrorMessage.Should().StartWith("Gmail has more than 3 emails to read since ").And.EndWith("; lower Runs:GmailInitialSinceDays");
+        run.Accounts.Single().Should().Match<RunAccountDto>(a => a.Status == RunStatus.Failed && a.ProcessedTo == null);
+        (await _factory.WithDbAsync(db => db.Emails.CountAsync())).Should().Be(0);
     }
 
     [Fact]
@@ -167,7 +208,7 @@ public sealed class GmailRunTests : IDisposable
         first.EmailsProcessed.Should().Be(3);
         second.EmailsProcessed.Should().Be(2);
         (await _factory.WithDbAsync(db => db.Emails.Select(e => e.Id).OrderBy(i => i).ToListAsync()))
-            .Should().Equal("gmail:g0", "gmail:g1", "gmail:g2", "gmail:g3", "gmail:g4");
+            .Should().Equal(_gmail + "g0", _gmail + "g1", _gmail + "g2", _gmail + "g3", _gmail + "g4");
     }
 
     [Fact]
@@ -189,7 +230,7 @@ public sealed class GmailRunTests : IDisposable
         failed.ProcessedTo.Should().BeNull();
         failed.Accounts.Single().Should().Match<RunAccountDto>(a => a.Status == RunStatus.Failed && a.ErrorMessage == Expired && a.ProcessedTo == null);
         var rows = await RowsAsync("gmail");
-        rows.Last(r => r.Status == RunStatus.Completed).ProcessedToEmailId.Should().Be("gmail:g1", "the watermark does not advance");
+        rows.Last(r => r.Status == RunStatus.Completed).ProcessedToEmailId.Should().Be(_gmail + "g1", "the watermark does not advance");
 
         var accounts = await GmailConnect.AccountsAsync(client);
         accounts.Accounts.Single(a => a.Provider == "gmail").Status.Should().Be(MailInsights.Api.Accounts.AccountStatus.Expired);

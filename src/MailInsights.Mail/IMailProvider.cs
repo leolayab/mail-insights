@@ -96,6 +96,35 @@ public sealed class MailConnectionExpiredException : Exception
     public string ProviderName { get; } = "Mail";
 }
 
+/// <summary>
+/// The mailbox has more emails to read since the floor than the safety limit. The read fails (its watermark does not
+/// move) instead of skipping mail; lowering the first-run lookback fixes it.
+/// </summary>
+public sealed class MailListingTooLargeException : Exception
+{
+    public MailListingTooLargeException()
+        : this("Mail", 0, null)
+    {
+    }
+
+    public MailListingTooLargeException(string message)
+        : base(message)
+    {
+    }
+
+    public MailListingTooLargeException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+
+    public MailListingTooLargeException(string providerName, int limit, DateTimeOffset? since)
+        : base($"{providerName} has more than {limit.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} emails to read"
+            + (since is { } s ? $" since {s:yyyy-MM-dd}" : string.Empty)
+            + "; lower Runs:GmailInitialSinceDays")
+    {
+    }
+}
+
 /// <summary>Resolves a provider by the key stored on an account.</summary>
 public sealed class MailProviderRegistry
 {

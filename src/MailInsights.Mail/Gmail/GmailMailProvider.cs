@@ -28,7 +28,8 @@ public sealed class GmailOptions
     /// <summary>Mail read again before the watermark on every run, in minutes.</summary>
     public int OverlapMinutes { get; set; } = 10;
 
-    public int MaxListedIds { get; set; } = 5000;
+    /// <summary>Safety limit on ids per listing; above it the read fails instead of skipping mail.</summary>
+    public int MaxListedIds { get; set; } = 50_000;
 
     public int MaxBodyChars { get; set; } = 100_000;
 }
@@ -89,10 +90,12 @@ public sealed class GmailMailProvider : IMailProvider
 
     public IMailSource CreateSource(MailAccountRef account, ITokenProvider tokens)
     {
+        ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(tokens);
         var service = CreateService(tokens);
         return new GmailMailSource(
             new GoogleGmailApi(service, tokens, _policy, _delay),
+            account.Id,
             new GmailSourceSettings { MaxListedIds = Math.Max(1, _options.MaxListedIds), MaxBodyChars = Math.Max(1000, _options.MaxBodyChars) });
     }
 

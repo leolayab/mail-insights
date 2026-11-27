@@ -41,7 +41,7 @@ export function RunButton() {
         )}
         {!active && finished?.status === 'Failed' && <span className="run-failed">Run failed: {finished.errorMessage ?? 'unknown error'}</span>}
         {!active && startError && <span className="run-failed">{startError}</span>}
-        {!active && blocked && !finished && !startError && (
+        {!active && blocked && (
           <span className="run-blocked">
             {blocked}. <Link to="/settings">Open Settings</Link>
           </span>

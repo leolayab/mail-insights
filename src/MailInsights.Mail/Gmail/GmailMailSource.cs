@@ -27,8 +27,12 @@ public static class GmailQuery
 /// <summary>Limits for one Gmail source.</summary>
 public sealed record GmailSourceSettings
 {
-    /// <summary>Most ids listed per query (newest first); protects a first run over a very large mailbox.</summary>
-    public int MaxListedIds { get; init; } = 5000;
+    /// <summary>
+    /// Safety limit on ids per listing. Every id is listed down to the true oldest one (so the oldest-first order and the
+    /// watermark stay correct); above this limit the read fails with <see cref="MailListingTooLargeException"/> instead
+    /// of silently dropping mail.
+    /// </summary>
+    public int MaxListedIds { get; init; } = 50_000;
 
     /// <summary>Longest text and HTML body kept per email (each), in characters.</summary>
     public int MaxBodyChars { get; init; } = 100_000;
@@ -37,38 +41,49 @@ public sealed record GmailSourceSettings
 }
 
 /// <summary>
-/// Read-only <see cref="IMailSource"/> over one Gmail account, valid for one run. Ids are namespaced ("gmail:&lt;id&gt;")
-/// so they never collide with other providers. Listing pages through every id after the floor (cheap), then fetches
-/// metadata in batches of up to 50 from the oldest end and orders by (internalDate, id), so runs read oldest first and
-/// the watermark never skips mail. Bodies are fetched only by <see cref="GetMessagesAsync"/>, one batch per page.
+/// Read-only <see cref="IMailSource"/> over one Gmail account, valid for one run. Ids are namespaced by account
+/// ("gmail:&lt;account id&gt;:&lt;Gmail id&gt;"): Gmail ids are unique only within one mailbox, so two connected mailboxes never
+/// share an email row, and a source only ever fetches its own account's ids. Listing pages through every id after the
+/// floor (cheap), then fetches metadata in batches of up to 50 from the oldest end and orders by (internalDate, id).
+/// A page is returned only once a batch newer than its last email was seen (so a group of emails sharing one
+/// internalDate is always complete), plus one extra batch for small differences in Gmail's list order: runs read
+/// oldest first and the watermark never skips mail. Bodies are fetched only by <see cref="GetMessagesAsync"/>, one batch per page.
 /// Metadata seen during the run is kept in memory for the run; bodies are never cached or stored.
 /// </summary>
 public sealed class GmailMailSource : IMailSource
 {
-    public const string IdPrefix = "gmail:";
+    public const string ProviderPrefix = "gmail:";
 
     private readonly IGmailApi _api;
     private readonly GmailSourceSettings _settings;
+    private readonly string _prefix;
     private readonly Dictionary<string, EmailSummary> _metadata = new(StringComparer.Ordinal);
     private string? _listedQuery;
     private List<string> _newestFirst = [];
     private int _walkedFromOldest;
+    private DateTimeOffset? _lastBatchNewest;
 
-    public GmailMailSource(IGmailApi api, GmailSourceSettings? settings = null)
+    public GmailMailSource(IGmailApi api, Guid accountId, GmailSourceSettings? settings = null)
     {
         _api = api ?? throw new ArgumentNullException(nameof(api));
         _settings = settings ?? new GmailSourceSettings();
         ArgumentOutOfRangeException.ThrowIfLessThan(_settings.BatchSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(_settings.BatchSize, GoogleGmailApi.MaxBatchSize);
+        ArgumentOutOfRangeException.ThrowIfLessThan(_settings.MaxListedIds, 1);
+        _prefix = IdPrefixFor(accountId);
     }
 
-    public static string ToRawId(string id) =>
-        id.StartsWith(IdPrefix, StringComparison.Ordinal) ? id[IdPrefix.Length..] : string.Empty;
+    /// <summary>"gmail:&lt;account id, 32 hex&gt;:".</summary>
+    public static string IdPrefixFor(Guid accountId) => $"{ProviderPrefix}{accountId:N}:";
+
+    /// <summary>The Gmail id inside one of THIS account's ids; empty for any other id (another account or provider).</summary>
+    public string ToRawId(string id) =>
+        id.StartsWith(_prefix, StringComparison.Ordinal) ? id[_prefix.Length..] : string.Empty;
 
     public async Task<IReadOnlyList<EmailSummary>> ListMessagesAsync(DateTimeOffset? since, int limit, CancellationToken ct)
     {
         var take = MailLimits.ClampListLimit(limit);
-        var ids = await ListIdsAsync(GmailQuery.Build(since), ct).ConfigureAwait(false);
+        var ids = await ListIdsAsync(since, ct).ConfigureAwait(false);
         var missing = ids.Take(take).Where(id => !_metadata.ContainsKey(id)).ToList();
         await FetchMetadataAsync(missing, ct).ConfigureAwait(false);
         return ids.Take(take)
@@ -83,36 +98,42 @@ public sealed class GmailMailSource : IMailSource
     public async Task<IReadOnlyList<EmailSummary>> ListMessagesAfterAsync(DateTimeOffset? since, MailCursor? after, int limit, CancellationToken ct)
     {
         var take = MailLimits.ClampListLimit(limit);
-        await ListIdsAsync(GmailQuery.Build(since ?? after?.ReceivedAt), ct).ConfigureAwait(false);
+        await ListIdsAsync(since ?? after?.ReceivedAt, ct).ConfigureAwait(false);
 
         bool Wanted(EmailSummary s) =>
             (since is null || s.ReceivedAt >= since.Value) && (after is null || after.IsBefore(s.ReceivedAt, s.Id));
 
-        // Gmail lists newest first, so walk from the oldest end. One extra batch after reaching the page size absorbs
-        // small differences between Gmail's list order and internalDate.
-        var extra = 0;
-        var oldestFirst = Enumerable.Reverse(_newestFirst).ToList();
-        while (_walkedFromOldest < oldestFirst.Count)
-        {
-            if (_metadata.Values.Count(Wanted) >= take)
-            {
-                if (extra++ >= 1)
-                {
-                    break;
-                }
-            }
-
-            var window = oldestFirst.Skip(_walkedFromOldest).Take(_settings.BatchSize).ToList();
-            _walkedFromOldest += window.Count;
-            await FetchMetadataAsync(window.Where(id => !_metadata.ContainsKey(id)).ToList(), ct).ConfigureAwait(false);
-        }
-
-        return _metadata.Values
+        List<EmailSummary> Page() => _metadata.Values
             .Where(Wanted)
             .OrderBy(s => s.ReceivedAt.UtcDateTime)
             .ThenBy(s => s.Id, StringComparer.Ordinal)
             .Take(take)
             .ToList();
+
+        // Gmail lists newest first, so walk from the oldest end. The page is final only when the last batch read holds
+        // an email strictly newer than the page's last one (a tie group sharing that internalDate is then complete,
+        // however large), plus one extra batch that absorbs small differences between Gmail's list order and internalDate.
+        var extra = 0;
+        var oldestFirst = Enumerable.Reverse(_newestFirst).ToList();
+        while (_walkedFromOldest < oldestFirst.Count)
+        {
+            var page = Page();
+            if (page.Count >= take && _lastBatchNewest is { } newest && newest > page[^1].ReceivedAt && extra++ >= 1)
+            {
+                break;
+            }
+
+            var window = oldestFirst.Skip(_walkedFromOldest).Take(_settings.BatchSize).ToList();
+            _walkedFromOldest += window.Count;
+            await FetchMetadataAsync(window.Where(id => !_metadata.ContainsKey(id)).ToList(), ct).ConfigureAwait(false);
+            var seen = window.Where(_metadata.ContainsKey).Select(id => _metadata[id].ReceivedAt).ToList();
+            if (seen.Count > 0)
+            {
+                _lastBatchNewest = seen.Max();
+            }
+        }
+
+        return Page();
     }
 
     public async Task<EmailMessage?> GetMessageAsync(string id, CancellationToken ct) =>
@@ -126,15 +147,19 @@ public sealed class GmailMailSource : IMailSource
         foreach (var chunk in raw.Chunk(_settings.BatchSize))
         {
             var messages = await GetBatchTracedAsync(chunk, GmailFormat.Full, ct).ConfigureAwait(false);
-            result.AddRange(messages.Select(m => GmailMimeParser.Parse(m, IdPrefix + m.Id, _settings.MaxBodyChars)));
+            result.AddRange(messages.Select(m => GmailMimeParser.Parse(m, _prefix + m.Id, _settings.MaxBodyChars)));
         }
 
         return result;
     }
 
-    /// <summary>All ids for the query (newest first, up to MaxListedIds), listed once per query and source.</summary>
-    private async Task<IReadOnlyList<string>> ListIdsAsync(string query, CancellationToken ct)
+    /// <summary>
+    /// Every id for the floor (newest first), down to the true oldest one, listed once per query and source.
+    /// </summary>
+    /// <exception cref="MailListingTooLargeException">More than MaxListedIds ids: nothing is dropped silently.</exception>
+    private async Task<IReadOnlyList<string>> ListIdsAsync(DateTimeOffset? floor, CancellationToken ct)
     {
+        var query = GmailQuery.Build(floor);
         if (_listedQuery == query)
         {
             return _newestFirst;
@@ -151,10 +176,14 @@ public sealed class GmailMailSource : IMailSource
             {
                 var page = await _api.ListIdsAsync(query, token, ct).ConfigureAwait(false);
                 pages++;
-                ids.AddRange(page.Ids.Select(id => IdPrefix + id));
+                ids.AddRange(page.Ids.Select(id => _prefix + id));
                 token = page.NextPageToken;
+                if (ids.Count > _settings.MaxListedIds)
+                {
+                    throw new MailListingTooLargeException(GoogleGmailApi.ProviderName, _settings.MaxListedIds, floor);
+                }
             }
-            while (token is not null && ids.Count < _settings.MaxListedIds);
+            while (token is not null);
         }
         catch (Exception ex)
         {
@@ -164,12 +193,13 @@ public sealed class GmailMailSource : IMailSource
         }
 
         span?.SetTag(MailTelemetry.Tags.PageCount, pages);
-        span?.SetTag(MailTelemetry.Tags.MessageCount, Math.Min(ids.Count, _settings.MaxListedIds));
+        span?.SetTag(MailTelemetry.Tags.MessageCount, ids.Count);
         span?.SetTag(MailTelemetry.Tags.Outcome, MailTelemetry.Outcomes.Success);
 
         _listedQuery = query;
-        _newestFirst = ids.Distinct(StringComparer.Ordinal).Take(_settings.MaxListedIds).ToList();
+        _newestFirst = ids.Distinct(StringComparer.Ordinal).ToList();
         _walkedFromOldest = 0;
+        _lastBatchNewest = null;
         return _newestFirst;
     }
 
@@ -180,7 +210,7 @@ public sealed class GmailMailSource : IMailSource
             var messages = await GetBatchTracedAsync(chunk, GmailFormat.Metadata, ct).ConfigureAwait(false);
             foreach (var message in messages)
             {
-                var id = IdPrefix + message.Id;
+                var id = _prefix + message.Id;
                 _metadata[id] = GmailMimeParser.ParseSummary(message, id);
             }
         }

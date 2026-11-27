@@ -136,6 +136,40 @@ describe('Run now and the connection banner', () => {
     expect(screen.getByRole('link', { name: 'Open Settings' })).toHaveAttribute('href', '/settings');
   });
 
+  it('keeps showing why Run now is off after a run finished', async () => {
+    let readable = true;
+    mockFetch({
+      'GET /api/accounts': () =>
+        json(
+          readable
+            ? accounts()
+            : accounts({ accounts: [{ ...demo, enabled: false, status: 'Disabled' }], canRun: false, cannotRunReason: 'Connect Gmail in Settings' }),
+        ),
+      'POST /api/runs': () => json({ id: 'r1' }, 202),
+      'GET /api/runs/r1': () =>
+        json({
+          id: 'r1', kind: 'NewEmails', status: 'Completed', startedAt: '2026-11-27T10:00:00Z', finishedAt: '2026-11-27T10:01:00Z',
+          processedFrom: null, processedTo: null, emailsRead: 3, emailsProcessed: 3, byRules: 3, byLlm: 0, inReview: 0,
+          inputTokens: 0, outputTokens: 0, estimatedCost: null, costCurrency: 'USD', errorMessage: null, traceId: null,
+          triggerSource: 'Dashboard', triggeredBy: 'local-user', accounts: [],
+        }),
+    });
+    const user = userEvent.setup();
+    const { queryClient } = renderWithProviders(<RunButton />);
+
+    await user.click(await screen.findByRole('button', { name: 'Run now' }));
+    expect(await screen.findByText('Done: 3 new emails, 0 sent to review.')).toBeInTheDocument();
+
+    // The last readable mailbox is disabled in Settings.
+    readable = false;
+    await queryClient.invalidateQueries({ queryKey: ['data'] });
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Run now' })).toBeDisabled());
+    expect(screen.getByText(/Connect Gmail in Settings/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Settings' })).toHaveAttribute('href', '/settings');
+    expect(screen.getByText('Done: 3 new emails, 0 sent to review.')).toBeInTheDocument();
+  });
+
   it('Run now stays enabled when a mailbox can be read', async () => {
     mockFetch({ 'GET /api/accounts': () => json(accounts()) });
 

@@ -54,6 +54,12 @@ internal sealed partial class FakeGmailServer : HttpMessageHandler
 
     public List<string> RevokedTokens { get; } = [];
 
+    /// <summary>The revoke endpoint never answers (until the caller gives up).</summary>
+    public bool RevokeHangs { get; set; }
+
+    /// <summary>Called when a revoke request arrives (e.g. to cancel the caller's request at that exact moment).</summary>
+    public Action? OnRevoke { get; set; }
+
     /// <summary>Every request's method and full URL (for read-only checks).</summary>
     public List<string> Requests { get; } = [];
 
@@ -73,6 +79,16 @@ internal sealed partial class FakeGmailServer : HttpMessageHandler
 
         if (uri.Host == "oauth2.googleapis.com")
         {
+            if (uri.AbsolutePath == "/revoke")
+            {
+                OnRevoke?.Invoke();
+            }
+
+            if (RevokeHangs && uri.AbsolutePath == "/revoke")
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
             return OAuth(request, uri, body);
         }
 
