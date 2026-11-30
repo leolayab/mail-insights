@@ -51,7 +51,28 @@ public sealed class AnthropicStrategy : ILlmProviderStrategy
         ArgumentNullException.ThrowIfNull(options);
         Validate(options);
 
-        var client = new AnthropicClient().WithOptions(o =>
+        var client = BuildClient(options, httpClient);
+
+        var maxTokens = options.EffectiveMaxOutputTokens;
+        return new LlmClients(
+            client.AsIChatClient(options.ClassifierDeployment, maxTokens),
+            client.AsIChatClient(options.ExtractorDeployment, maxTokens),
+            client);
+    }
+
+    /// <summary>Models API lookup of the classifier model: free, and it checks the key and the model id together.</summary>
+    public async Task ProbeAsync(LlmOptions options, HttpClient? httpClient, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        Validate(options);
+        var client = BuildClient(options, httpClient);
+        using var owned = client as IDisposable;
+        _ = await client.Models.Retrieve(options.ClassifierDeployment!, cancellationToken: ct).ConfigureAwait(false);
+    }
+
+    private static IAnthropicClient BuildClient(LlmOptions options, HttpClient? httpClient)
+    {
+        return new AnthropicClient().WithOptions(o =>
         {
             var configured = o with
             {
@@ -75,12 +96,6 @@ public sealed class AnthropicStrategy : ILlmProviderStrategy
 
             return configured;
         });
-
-        var maxTokens = options.EffectiveMaxOutputTokens;
-        return new LlmClients(
-            client.AsIChatClient(options.ClassifierDeployment, maxTokens),
-            client.AsIChatClient(options.ExtractorDeployment, maxTokens),
-            client);
     }
 
     public void ConfigureChatOptions(ChatOptions chatOptions, LlmOptions options)

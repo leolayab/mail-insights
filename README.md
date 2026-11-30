@@ -26,8 +26,8 @@ Reads a mailbox (read-only), classifies emails into **Advertising, Education, Pu
 src/
   MailInsights.Core     Domain records and deterministic rules (no AI dependencies)
   MailInsights.Agents   Classifier and extractor agents
-  MailInsights.Mcp      MCP server exposing read-only mail tools (Json dataset)
-  MailInsights.Mail     Mailbox providers (Strategy per provider): Gmail source, MIME parser, retries
+  MailInsights.Mcp      MCP server exposing read-only mail tools (Json dataset; connected mailboxes on opt-in)
+  MailInsights.Mail     Mailbox providers (Strategy per provider): Gmail source, MIME parser, retries, OAuth and token encryption
   MailInsights.Data     EF Core + SQLite: AppDbContext, entities, migrations, result writer
   MailInsights.Api      Minimal API: runs (background processor), stats, review queue, health
   MailInsights.Evals    Evals runner
@@ -250,7 +250,12 @@ Review decisions carry the item's `version` (from the queue). If the item change
 
 Common filters on every stats endpoint and the lists: `from`, `to` (dates between 2000-01-01 and 2100-12-31, inclusive, in `App:TimeZone`, default America/Bogota, applied to the received date), `category`, `sender` (an address, or a domain that also matches subdomains), `currency` (`COP` or `USD`), `account` (a mailbox id from `GET /api/accounts`).
 
-**Health checks.** `GET /health` runs every check, `GET /health/live` only the process check, and `GET /health/ready` only the SQLite check. Each returns `200 ok` or `503 unhealthy`.
+**Health checks.** `GET /health` runs every check except the dependency checks, `GET /health/live` only the process check, `GET /health/ready` only the SQLite check, and `GET /health/dependencies` only the dependency checks. Each returns `200 ok` or `503 unhealthy`.
+
+- `mail-accounts` (dependencies): unhealthy only when there are enabled mailboxes and **none** of them can be read (all expired, disconnected or not configured). One expired mailbox shows in Settings, not as a 503. Reads the database only; no call to Google.
+- `model-provider` (dependencies): healthy in rules-only mode (no `Llm` settings), unhealthy when the `Llm` settings are invalid. Otherwise it looks up the classifier model at the provider (Claude: Models API; Azure OpenAI: list models), which spends no tokens; the answer is cached for 5 minutes.
+
+The dependency checks are kept off `/health`, `/health/live` and `/health/ready` on purpose: an expired Gmail connection or a model outage never makes the API itself look down.
 
 ### Known limitations
 
@@ -305,7 +310,18 @@ MailInsights can read your real Gmail **read-only** next to the demo dataset. Wh
 
 - Portfolio screenshots and demos must use the **demo mailbox (Json)** only: disable Gmail first or filter by the demo mailbox.
 - Real email data never goes into the repository: the database and keys live in the Docker volume (or `.local/` for `dotnet run`), both git-ignored. Telemetry carries counts, durations, provider and outcome for Gmail calls; never subjects, addresses, bodies, queries, tokens or the account email (a test checks it with a unique marker).
-- The MCP server stays on the Json dataset (real mailboxes there are planned for Phase 6c).
+- The MCP server reads only the demo dataset unless you opt in (see [MCP over real mailboxes](#mcp-over-real-mailboxes-phase-6c)).
+
+## MCP over real mailboxes (Phase 6c)
+
+By default the MCP server reads only the demo dataset. With `Mcp__MailSource=Accounts` (in `.env`; set only on the `mcp` service) it reads the mailboxes connected in the dashboard **Settings** instead.
+
+> **Privacy warning.** With `Accounts`, the MCP client you connect (Claude Code, Claude Desktop, ...) receives **real email content** and sends it to its own model provider. Card and account numbers are masked and bodies are wrapped as untrusted content, as for the demo data, but subjects, senders and the rest of the text are real. Turn it on only on purpose, and turn it off (`Json`) for demos and screenshots.
+
+- **Read-only, everywhere.** The `mailinsights-data` volume is mounted **read-only** in the `mcp` container. The database is opened with `Mode=ReadOnly` (when the API is stopped, as immutable, since nobody writes then). MCP never writes the database: no refresh-token updates, no "expired" marks. Data Protection key generation is **disabled** in MCP; only the API creates or rotates keys. Access tokens stay in MCP's memory.
+- **Same keys, same client.** Refresh tokens are decrypted with the API's key ring (`/data/keys`, application name `MailInsights`). Refreshing them needs `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, which compose passes to the `mcp` service from `.env`.
+- **Tools.** `list_accounts` lists the mailboxes (id, provider, masked address, enabled, status). `list_messages` and `get_message` take an optional `account_id`. Without it, `list_messages` reads every enabled mailbox whose status is Ready (newest first across mailboxes), and `get_message` finds the mailbox from the email id. Gmail reads the last 30 days when `since` is not given.
+- **Errors.** A disabled, disconnected or expired mailbox asked for by id gives a clear tool error. When Google rejects the refresh token, the tool answers `Gmail connection expired, reconnect from the dashboard Settings` and nothing is written; the next API run marks the mailbox Expired as usual.
 
 ## Observability (Phase 6a)
 
@@ -412,7 +428,7 @@ On Linux, the container writes to `./evals` as UID/GID 1000 by default. If your 
 HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm evals
 ```
 
-To use the MCP server from a client through Docker, build the images first, then set the `mail` server in `.mcp.json` (the client must start it from the repo root). It reads `data/emails` mounted read-only.
+To use the MCP server from a client through Docker, build the images first, then set the `mail` server in `.mcp.json` (the client must start it from the repo root). It reads `data/emails` mounted read-only; with `Mcp__MailSource=Accounts` in `.env` it reads the connected mailboxes instead (see [MCP over real mailboxes](#mcp-over-real-mailboxes-phase-6c)).
 
 ```json
 {
@@ -441,8 +457,8 @@ The containers have no Docker `HEALTHCHECK` (the .NET runtime images do not incl
 - [x] **Phase 3**: Classifier and extractor agents with evidence verification
 - [x] **Phase 4**: Evaluation suite, compare mode and quality gate
 - [x] **Phase 5**: Manual runs, SQLite persistence, stats API and dashboard
-- [ ] **Phase 6**: Observability + real mailbox
+- [x] **Phase 6**: Observability + real mailbox
   - [x] **Phase 6a**: OpenTelemetry tracing, metrics and logs; Aspire dashboard; who triggered each run
   - [x] **Phase 6b**: Read-only Gmail with OAuth, several mailboxes per run, Settings page
-  - [ ] **Phase 6c**: MCP over real mailboxes and readiness health checks (see [docs/phase-6c.md](docs/phase-6c.md))
+  - [x] **Phase 6c**: MCP over real mailboxes (opt-in, read-only) and dependency health checks on `/health/dependencies` (see [docs/phase-6c.md](docs/phase-6c.md))
 - [ ] **Phase 7**: Backup and recovery for the SQLite database (dated backups outside Docker, retention, documented restore)

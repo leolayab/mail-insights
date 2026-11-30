@@ -1,4 +1,17 @@
-# Phase 6c (next): MCP over real mailboxes and readiness health checks
+# Phase 6c (done): MCP over real mailboxes and dependency health checks
+
+> **Status: implemented.** Decisions taken when the phase started (confirmed by the owner):
+> - The two health checks run only on a new endpoint, `GET /health/dependencies` (tag `dependencies`), not on `/health`,
+>   `/health/live` or `/health/ready`, so they never change the API's own health. Same writer: `200 ok` / `503 unhealthy`.
+> - `mail-accounts` reports Unhealthy (not Degraded) when no enabled mailbox can be read.
+> - `model-provider` is always registered and is Healthy in rules-only mode (same outcome as "registered only when
+>   configured"); invalid `Llm` settings are Unhealthy.
+> - `list_messages` without `account_id` reads every enabled, Ready mailbox; Gmail defaults to the last 30 days.
+> - A disabled mailbox asked for by id is refused (disabling it in Settings also hides it from MCP).
+> - SQLite on the read-only mount: opened `Mode=ReadOnly`; when the API is stopped (no `-wal` file) it is opened as
+>   immutable, which SQLite needs on a read-only filesystem.
+>
+> The original proposal follows.
 
 Both items were deferred from Phase 6b by decision. They build on the `MailAccount` table and the
 `MailInsights.Mail` project added in 6b.

@@ -1,9 +1,9 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using MailInsights.Mail;
 
-namespace MailInsights.Api.Accounts;
+namespace MailInsights.Mail;
 
 /// <summary>Tokens from a code exchange or a refresh. Kept in memory only.</summary>
 public sealed record OAuthTokens(string AccessToken, string? RefreshToken, IReadOnlyList<string> Scopes, TimeSpan ExpiresIn);
