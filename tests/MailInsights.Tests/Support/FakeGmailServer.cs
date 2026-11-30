@@ -49,6 +49,9 @@ internal sealed partial class FakeGmailServer : HttpMessageHandler
     /// <summary>Refresh answers 400 invalid_grant (the refresh token expired or was revoked).</summary>
     public bool RefreshFails { get; set; }
 
+    /// <summary>When set, the code exchange answers 400 with this OAuth error code (e.g. invalid_client).</summary>
+    public string? ExchangeError { get; set; }
+
     /// <summary>Raw form bodies sent to the token endpoint.</summary>
     public List<string> TokenRequests { get; } = [];
 
@@ -282,6 +285,11 @@ internal sealed partial class FakeGmailServer : HttpMessageHandler
         }
 
         Record("POST token exchange");
+        if (ExchangeError is { } error)
+        {
+            return Json(HttpStatusCode.BadRequest, $$"""{"error":"{{error}}","error_description":"fake"}""");
+        }
+
         return Json(
             HttpStatusCode.OK,
             $$"""{"access_token":"{{AccessToken}}","expires_in":3599,"refresh_token":"{{RefreshToken}}","scope":"{{GrantedScope}}","token_type":"Bearer"}""");

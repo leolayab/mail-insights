@@ -140,7 +140,9 @@ public static partial class AccountEndpoints
         }
         catch (Exception ex) when (ex is OAuthException or HttpRequestException)
         {
-            LogRejected(logger, mailProvider.Key, "exchange");
+            // The HTTP status and the OAuth error code (invalid_client, invalid_grant, redirect_uri_mismatch, ...) say
+            // what to fix; the message never holds the code, the verifier, the secret or a token.
+            LogRejected(logger, mailProvider.Key, $"exchange: {ex.Message}");
             return Back("error", "exchange");
         }
 

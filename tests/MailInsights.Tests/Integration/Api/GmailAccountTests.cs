@@ -71,6 +71,20 @@ public sealed class GmailAccountTests : IDisposable
     }
 
     [Fact]
+    public async Task Refused_code_exchange_logs_googles_error_code_without_secrets()
+    {
+        _factory.Gmail.ExchangeError = "invalid_client";
+
+        var back = await GmailConnect.ConnectAsync(_factory);
+
+        back.ToString().Should().Be("/settings?account=error&reason=exchange");
+        var log = _factory.Telemetry.Logs().Single(l => l.Message != null && l.Message.Contains("rejected", StringComparison.Ordinal));
+        log.Message.Should().Contain("HTTP 400").And.Contain("invalid_client");
+        string.Join(' ', log.AllText()).Should().NotContain("fake-auth-code").And.NotContain("test-client-secret-not-real");
+        (await GmailAccountsAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Callback_without_the_state_cookie_is_rejected()
     {
         using var browser = GmailConnect.BrowserClient(_factory);
