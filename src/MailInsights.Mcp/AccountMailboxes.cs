@@ -102,6 +102,10 @@ public sealed class AccountMailboxes(
         {
             throw new McpException(ex.Message);
         }
+        catch (MailDatabaseUnavailableException ex)
+        {
+            throw new McpException(ex.Message);
+        }
         catch (Microsoft.Data.Sqlite.SqliteException)
         {
             throw new McpException("The MailInsights database could not be read (is the data volume mounted?).");

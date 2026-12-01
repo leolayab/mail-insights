@@ -12,6 +12,19 @@ namespace MailInsights.Agents.Providers;
 /// </summary>
 public sealed class AzureOpenAIStrategy : ILlmProviderStrategy
 {
+    private readonly Lazy<Azure.Core.TokenCredential> _probeCredential;
+
+    public AzureOpenAIStrategy()
+        : this(null)
+    {
+    }
+
+    /// <param name="probeCredential">Credential for keyless probes; one DefaultAzureCredential (reused) when null.</param>
+    public AzureOpenAIStrategy(Azure.Core.TokenCredential? probeCredential)
+    {
+        _probeCredential = new Lazy<Azure.Core.TokenCredential>(() => probeCredential ?? new DefaultAzureCredential());
+    }
+
     public LlmProvider Provider => LlmProvider.AzureOpenAI;
 
     public int DefaultMaxOutputTokens => 800;
@@ -64,10 +77,14 @@ public sealed class AzureOpenAIStrategy : ILlmProviderStrategy
         Validate(options);
         var endpoint = new Uri(options.Endpoint!.TrimEnd('/') + "/openai/models?api-version=" + ProbeApiVersion);
         using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+
+        // One timeout for the whole probe: getting a keyless token can stall too.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
         if (string.IsNullOrWhiteSpace(options.ApiKey))
         {
-            var token = await new DefaultAzureCredential()
-                .GetTokenAsync(new Azure.Core.TokenRequestContext([CognitiveServicesScope]), ct)
+            var token = await _probeCredential.Value
+                .GetTokenAsync(new Azure.Core.TokenRequestContext([CognitiveServicesScope]), timeout.Token)
                 .ConfigureAwait(false);
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token.Token);
         }
@@ -77,8 +94,6 @@ public sealed class AzureOpenAIStrategy : ILlmProviderStrategy
         }
 
         var client = httpClient ?? SharedProbeClient;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
         using var response = await client.SendAsync(request, timeout.Token).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {

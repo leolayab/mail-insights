@@ -43,6 +43,12 @@ public sealed class AgentClients : IDisposable
     /// </summary>
     public string? ConfigurationError { get; private init; }
 
+    /// <summary>
+    /// Required settings still missing when SOME model settings were filled in (e.g. model ids without a key). Runs
+    /// stay rules-only as before; the model-provider health check reports it. Empty when intentionally rules-only.
+    /// </summary>
+    public IReadOnlyList<string> IncompleteSettings { get; private init; } = [];
+
     /// <summary>Agent name -> model or deployment name; empty in rules-only mode.</summary>
     public IReadOnlyDictionary<string, string> AgentModels { get; }
 
@@ -52,6 +58,16 @@ public sealed class AgentClients : IDisposable
         new UnavailableChatClient(),
         new LlmOptions { RetryDelayMilliseconds = 0, TimeoutSeconds = 1 },
         modelConfigured: false);
+
+    /// <summary>Rules-only because some model settings were filled in and others are missing.</summary>
+    public static AgentClients Incomplete(IReadOnlyList<string> missing) => new(
+        new UnavailableChatClient(),
+        new UnavailableChatClient(),
+        new LlmOptions { RetryDelayMilliseconds = 0, TimeoutSeconds = 1 },
+        modelConfigured: false)
+    {
+        IncompleteSettings = missing,
+    };
 
     /// <summary>No model, with the reason the Llm settings were rejected.</summary>
     public static AgentClients Invalid(string reason) => new(
@@ -77,7 +93,7 @@ public sealed class AgentClients : IDisposable
             logger.LogWarning(
                 "No model configured (missing {Missing}): runs are rules-only and undecided emails go to review",
                 string.Join(", ", missing));
-            return RulesOnly();
+            return llm.AnySettingSupplied ? Incomplete(missing) : RulesOnly();
         }
 
         try

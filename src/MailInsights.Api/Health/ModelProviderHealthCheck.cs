@@ -5,8 +5,8 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace MailInsights.Api.Health;
 
 /// <summary>
-/// "model-provider" (tag "dependencies", GET /health/dependencies only). Rules-only setups (no Llm settings) are
-/// Healthy; invalid Llm settings are Unhealthy. Otherwise the provider gets a lightweight request that spends no
+/// "model-provider" (tag "dependencies", GET /health/dependencies only). Rules-only setups (no Llm settings at all)
+/// are Healthy; invalid or incomplete Llm settings (e.g. model ids without a key) are Unhealthy. Otherwise the provider gets a lightweight request that spends no
 /// tokens (a model lookup), and the answer is cached for <see cref="CacheDuration"/> so probes never hammer it.
 /// </summary>
 public sealed class ModelProviderHealthCheck(AgentClients clients, IHttpClientFactory httpClients, TimeProvider time) : IHealthCheck
@@ -25,9 +25,15 @@ public sealed class ModelProviderHealthCheck(AgentClients clients, IHttpClientFa
     {
         if (!clients.ModelConfigured)
         {
-            return clients.ConfigurationError is null
-                ? HealthCheckResult.Healthy("Rules-only: no model configured")
-                : HealthCheckResult.Unhealthy("The Llm settings are invalid (see the startup log)");
+            if (clients.ConfigurationError is not null)
+            {
+                return HealthCheckResult.Unhealthy("The Llm settings are invalid (see the startup log)");
+            }
+
+            // Setting names only, never values.
+            return clients.IncompleteSettings.Count > 0
+                ? HealthCheckResult.Unhealthy($"Incomplete Llm settings: missing {string.Join(", ", clients.IncompleteSettings)}")
+                : HealthCheckResult.Healthy("Rules-only: no model configured");
         }
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);

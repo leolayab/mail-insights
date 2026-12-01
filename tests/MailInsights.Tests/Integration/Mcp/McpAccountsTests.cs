@@ -209,6 +209,46 @@ public sealed class McpAccountsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Database_that_cannot_be_opened_asks_to_start_the_api()
+    {
+        // In Docker the volume is read-only: without the API's -wal/-shm files SQLite cannot open it. A directory in
+        // place of the -wal file gives the same "unable to open" here, without a read-only mount.
+        SqliteConnection.ClearAllPools();
+        File.Exists(_database.Path + "-wal").Should().BeFalse();
+        Directory.CreateDirectory(_database.Path + "-wal");
+        await StartAsync();
+
+        var error = await Server.CallErrorAsync("list_accounts");
+
+        error.Should().Contain("The MailInsights API is not running").And.Contain("docker compose up -d api");
+    }
+
+    [Fact]
+    public async Task Failed_reads_close_their_database_connection()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return; // Counts open files through /proc.
+        }
+
+        SqliteConnection.ClearAllPools();
+        Directory.CreateDirectory(_database.Path + "-wal");
+        var unopenable = new ReadOnlyAccountStore(_database.Path);
+        var corrupt = Path.Combine(_database.Folder, "corrupt.db");
+        await File.WriteAllTextAsync(corrupt, "this is not a SQLite database, it is long enough to have a header....");
+        var notADatabase = new ReadOnlyAccountStore(corrupt);
+
+        for (var i = 0; i < 5; i++)
+        {
+            await ((Func<Task>)(() => unopenable.ListAsync(CancellationToken.None))).Should().ThrowAsync<MailDatabaseUnavailableException>();
+            await ((Func<Task>)(() => notADatabase.ListAsync(CancellationToken.None))).Should().ThrowAsync<SqliteException>();
+        }
+
+        OpenHandlesTo(_database.Path).Should().Be(0);
+        OpenHandlesTo(corrupt).Should().Be(0);
+    }
+
+    [Fact]
     public async Task Gmail_not_configured_for_mcp_is_reported_with_the_fix()
     {
         await StartAsync(configureGmail: false);
@@ -236,6 +276,19 @@ public sealed class McpAccountsTests : IAsyncLifetime
 
         _server = await McpTestServer.StartAsync(options);
     }
+
+    private static int OpenHandlesTo(string path) => Directory.GetFiles("/proc/self/fd")
+        .Count(fd =>
+        {
+            try
+            {
+                return new FileInfo(fd).LinkTarget == path;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+        });
 
     /// <summary>Hash of the database file plus the names and contents of the key files.</summary>
     private string Fingerprint()

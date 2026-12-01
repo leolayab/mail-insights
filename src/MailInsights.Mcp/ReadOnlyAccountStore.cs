@@ -10,13 +10,16 @@ namespace MailInsights.Mcp;
 /// Settings is seen at once). The connection is opened with Mode=ReadOnly: any write fails inside SQLite itself. No
 /// migrations, no PRAGMAs (journal_mode=WAL would be a write).
 /// <para>
-/// The data volume is mounted read-only in the mcp container. SQLite can read a WAL database there only while the API
-/// keeps the -wal/-shm files (it is running). When the API is stopped those files are gone and nobody writes, so the
-/// file is opened as immutable instead.
+/// The data volume is mounted read-only in the mcp container. SQLite can read the WAL database there only while the
+/// API is running (it keeps the -wal/-shm files). When the API is stopped the read fails and MCP refuses with
+/// <see cref="MailDatabaseUnavailableException"/> ("start the API first") instead of guessing that nobody writes.
 /// </para>
 /// </summary>
 public sealed class ReadOnlyAccountStore(string databasePath)
 {
+    /// <summary>SQLITE_CANTOPEN.</summary>
+    private const int CantOpen = 14;
+
     private readonly string _path = Path.GetFullPath(databasePath);
 
     public string DatabasePath => _path;
@@ -40,7 +43,7 @@ public sealed class ReadOnlyAccountStore(string databasePath)
         }
     }
 
-    /// <summary>The connection string used for normal reads (exposed for tests: it must be read-only).</summary>
+    /// <summary>The connection string used for every read (exposed for tests: it must be read-only).</summary>
     public string ReadOnlyConnectionString => new SqliteConnectionStringBuilder
     {
         DataSource = _path,
@@ -48,40 +51,60 @@ public sealed class ReadOnlyAccountStore(string databasePath)
         Pooling = false,
     }.ToString();
 
+    /// <summary>
+    /// Opens and probes the connection (opening is lazy: the WAL index is only touched by the first read). On ANY
+    /// failure, cancellation included, the connection is disposed before the error leaves.
+    /// </summary>
     private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
     {
         var connection = new SqliteConnection(ReadOnlyConnectionString);
         try
         {
-            // Opening is lazy: the WAL index is only touched by the first read, so probe with one.
             await connection.OpenAsync(ct).ConfigureAwait(false);
-            await ProbeAsync(connection, ct).ConfigureAwait(false);
+            var command = connection.CreateCommand();
+            await using (command.ConfigureAwait(false))
+            {
+                command.CommandText = "SELECT count(*) FROM sqlite_master";
+                await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            }
+
             return connection;
         }
-        catch (SqliteException ex) when (ex.SqliteErrorCode == 14 && !File.Exists(_path + "-wal"))
+        catch (SqliteException ex) when (ex.SqliteErrorCode == CantOpen)
         {
-            // SQLITE_CANTOPEN on a read-only mount with no -wal file: the API is not running, so nothing can change
-            // under us. Read the file as immutable (still read-only).
             await connection.DisposeAsync().ConfigureAwait(false);
+            throw new MailDatabaseUnavailableException(ex);
         }
-
-        var immutable = new SqliteConnection(new SqliteConnectionStringBuilder
+        catch
         {
-            DataSource = new Uri(_path).AbsoluteUri + "?immutable=1",
-            Mode = SqliteOpenMode.ReadOnly,
-            Pooling = false,
-        }.ToString());
-        await immutable.OpenAsync(ct).ConfigureAwait(false);
-        return immutable;
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+}
+
+/// <summary>
+/// The database exists but cannot be opened read-only: in Docker, the API is not running (on the read-only mount
+/// SQLite needs the API's -wal/-shm files), or the data volume is not readable.
+/// </summary>
+public sealed class MailDatabaseUnavailableException : Exception
+{
+    public const string ClientMessage =
+        "The MailInsights API is not running: start it (docker compose up -d api) and try again. " +
+        "The MCP server reads mailboxes only while the API is running.";
+
+    public MailDatabaseUnavailableException()
+        : base(ClientMessage)
+    {
     }
 
-    private static async Task ProbeAsync(SqliteConnection connection, CancellationToken ct)
+    public MailDatabaseUnavailableException(Exception innerException)
+        : base(ClientMessage, innerException)
     {
-        var command = connection.CreateCommand();
-        await using (command.ConfigureAwait(false))
-        {
-            command.CommandText = "SELECT count(*) FROM sqlite_master";
-            await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
-        }
+    }
+
+    public MailDatabaseUnavailableException(string message, Exception innerException)
+        : base(message, innerException)
+    {
     }
 }

@@ -151,6 +151,23 @@ public sealed class HealthEndpointTests : IDisposable
         (await GetAsync(client, "/health")).Should().Be((HttpStatusCode.OK, "ok"));
     }
 
+    [Fact]
+    public async Task Incomplete_model_settings_make_only_dependencies_unhealthy()
+    {
+        // Model ids without a key: runs stay rules-only, but the half-finished setup must not look healthy.
+        _factory.LlmSettings = new Dictionary<string, string>
+        {
+            ["Provider"] = "Anthropic",
+            ["ClassifierDeployment"] = "claude-haiku-5-5",
+            ["ExtractorDeployment"] = "claude-sonnet-5-5",
+        };
+        using var client = _factory.CreateClient();
+
+        (await GetAsync(client, "/health/dependencies")).Should().Be((HttpStatusCode.ServiceUnavailable, "unhealthy"));
+        (await GetAsync(client, "/health")).Should().Be((HttpStatusCode.OK, "ok"));
+        (await GetAsync(client, "/health/ready")).Should().Be((HttpStatusCode.OK, "ok"));
+    }
+
     private const string ModelJson =
         """{"type":"model","id":"claude-haiku-5-5","display_name":"Claude Haiku 5.5","created_at":"2026-01-01T00:00:00Z"}""";
 

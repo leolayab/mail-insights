@@ -5,11 +5,12 @@
 >   `/health/live` or `/health/ready`, so they never change the API's own health. Same writer: `200 ok` / `503 unhealthy`.
 > - `mail-accounts` reports Unhealthy (not Degraded) when no enabled mailbox can be read.
 > - `model-provider` is always registered and is Healthy in rules-only mode (same outcome as "registered only when
->   configured"); invalid `Llm` settings are Unhealthy.
+>   configured"); invalid or incomplete `Llm` settings (e.g. model ids without a key) are Unhealthy.
 > - `list_messages` without `account_id` reads every enabled, Ready mailbox; Gmail defaults to the last 30 days.
 > - A disabled mailbox asked for by id is refused (disabling it in Settings also hides it from MCP).
-> - SQLite on the read-only mount: opened `Mode=ReadOnly`; when the API is stopped (no `-wal` file) it is opened as
->   immutable, which SQLite needs on a read-only filesystem.
+> - SQLite on the read-only mount: always opened `Mode=ReadOnly`. MCP over real mailboxes needs the API running; with
+>   the API stopped the tools answer "start the API first". (An earlier "immutable" fallback was removed after review:
+>   it could miss a mailbox disabled while the API was starting.)
 >
 > The original proposal follows.
 
