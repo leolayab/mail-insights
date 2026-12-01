@@ -83,6 +83,21 @@ public sealed class MailTools(IMailboxes mailboxes)
         : Guid.TryParse(accountId.Trim(), out var id) ? id
         : throw new McpException($"account_id '{UntrustedContent.Neutralize(accountId)}' is not a mailbox id. Use list_accounts to see them.");
 
+    /// <summary>What went wrong with the stored connection, and what fixes it. Never a token, a secret or an address.</summary>
+    internal static string ExpiredMessage(MailConnectionExpiredException ex) => ex.Failure switch
+    {
+        MailConnectionFailure.ClientRejected =>
+            $"Google rejected the MCP server's {ex.ProviderName} client id or secret ({ex.Detail}). The mailbox is fine: " +
+            "check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env (the same values as the API), then restart the MCP server.",
+        MailConnectionFailure.NotConfigured =>
+            $"{ex.ProviderName} is not configured for the MCP server: set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the mcp service, then restart it.",
+        MailConnectionFailure.KeysUnreadable =>
+            $"The MCP server could not decrypt the stored {ex.ProviderName} token: the Data Protection keys in the data volume " +
+            "(/data/keys) are missing, unreadable, or not the API's. Check that the mcp service mounts mailinsights-data at /data.",
+        _ => $"{ex.ProviderName} connection expired, reconnect from the dashboard Settings." +
+             (ex.Detail is { } detail ? $" ({detail})" : string.Empty),
+    };
+
     /// <summary>Mailbox failures become clear tool errors (never a token, a body or a full address).</summary>
     private static async Task<T> ReadAsync<T>(Func<Task<T>> read)
     {
@@ -92,7 +107,7 @@ public sealed class MailTools(IMailboxes mailboxes)
         }
         catch (MailConnectionExpiredException ex)
         {
-            throw new McpException($"{ex.ProviderName} connection expired, reconnect from the dashboard Settings.");
+            throw new McpException(ExpiredMessage(ex));
         }
         catch (MailListingTooLargeException ex)
         {

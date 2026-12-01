@@ -144,6 +144,18 @@ public sealed class McpAccountsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Rejected_client_secret_is_reported_as_a_configuration_problem_not_an_expired_mailbox()
+    {
+        _gmail.RefreshError = "invalid_client";
+        await StartAsync();
+
+        var error = await Server.CallErrorAsync("list_messages", new() { ["account_id"] = _gmailId.ToString() });
+
+        error.Should().Contain("rejected the MCP server's Gmail client id or secret").And.Contain("invalid_client")
+            .And.Contain("GOOGLE_CLIENT_SECRET").And.NotContain("expired").And.NotContain("test-client-secret-not-real");
+    }
+
+    [Fact]
     public async Task Expired_or_disabled_accounts_are_skipped_by_default_and_refused_by_id()
     {
         var disabled = Guid.NewGuid();
@@ -180,7 +192,7 @@ public sealed class McpAccountsTests : IAsyncLifetime
 
         var error = await Server.CallErrorAsync("list_messages", new() { ["account_id"] = _gmailId.ToString() });
 
-        error.Should().Contain("reconnect from the dashboard Settings");
+        error.Should().Contain("could not decrypt the stored Gmail token").And.Contain("/data/keys");
         Directory.GetFiles(KeysPath).Should().BeEmpty("only the API creates or rotates keys");
         _gmail.Log.Should().NotContain("POST token refresh");
     }

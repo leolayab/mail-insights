@@ -59,7 +59,7 @@ public sealed class AccountTokenProvider(
         catch (System.Security.Cryptography.CryptographicException)
         {
             // The Data Protection keys were lost (or are not readable here): the stored token can never be read again.
-            throw new MailConnectionExpiredException(provider.DisplayName);
+            throw new MailConnectionExpiredException(provider.DisplayName, MailConnectionFailure.KeysUnreadable);
         }
 
         var tokens = await oauth.RefreshAsync(settings, provider.DisplayName, refreshToken, ct).ConfigureAwait(false);
