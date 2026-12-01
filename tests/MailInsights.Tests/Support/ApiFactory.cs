@@ -71,6 +71,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// <summary>Extra configuration (e.g. App:LocalUserName, OTEL_EXPORTER_OTLP_ENDPOINT).</summary>
     public Dictionary<string, string?> Settings { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Extra test service overrides, applied last (e.g. a fake handler for a named HttpClient).</summary>
+    public Action<IServiceCollection>? TestServices { get; set; }
+
     /// <summary>Host environment name; "Testing" by default.</summary>
     public string Environment { get; set; } = "Testing";
 
@@ -146,7 +149,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             // Every Google call (Gmail API and OAuth) goes to the in-memory fake: tests never reach the network.
             services.AddHttpClient(MailInsights.Api.Accounts.MailProvidersSetup.GmailHttpClient)
                 .ConfigurePrimaryHttpMessageHandler(() => new NonDisposing(Gmail));
-            services.AddHttpClient(MailInsights.Api.Accounts.OAuthClient.HttpClientName)
+            services.AddHttpClient(MailInsights.Mail.OAuthClient.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new NonDisposing(Gmail));
 
             if (MailSources is { } sources)
@@ -154,6 +157,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 services.RemoveAll<IMailSourceFactory>();
                 services.AddSingleton(sources);
             }
+
+            TestServices?.Invoke(services);
         });
     }
 

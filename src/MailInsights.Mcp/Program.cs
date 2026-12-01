@@ -10,8 +10,11 @@ builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogL
 
 var dataPath = MailDataPath.Resolve(args, Environment.GetEnvironmentVariable);
 
+// Mcp:MailSource=Accounts opts in to the mailboxes connected in the dashboard; the default is the Json demo dataset.
+var options = McpMailOptions.FromConfiguration(builder.Configuration, dataPath);
+
 builder.Services
-    .AddMailServer(dataPath)
+    .AddMailServer(options)
     .WithStdioServerTransport();
 
 await builder.Build().RunAsync();

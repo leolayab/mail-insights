@@ -16,8 +16,9 @@ Reads a mailbox (read-only), classifies emails (Advertising, Education, Purchase
 - MCP tool output is model-facing: mask with SensitiveDataMasker and wrap bodies/snippets with UntrustedContent. IMailSource stays raw for deterministic C# code.
 
 ## Health checks (protected area)
-- ALWAYS ask for explicit confirmation before editing anything related to health checks: registrations (AddHealthChecks, AddCheck, AddDbContextCheck), endpoint mappings (/health, /health/live, /health/ready), the ResponseWriter, tags, or HealthEndpointTests. Explain the proposed change and wait for my yes.
+- ALWAYS ask for explicit confirmation before editing anything related to health checks: registrations (AddHealthChecks, AddCheck, AddDbContextCheck), endpoint mappings (/health, /health/live, /health/ready, /health/dependencies), the ResponseWriter, tags, or HealthEndpointTests. Explain the proposed change and wait for my yes.
 - Current contract: GET /health returns 200 "ok" when healthy and 503 "unhealthy" otherwise. Do not change it without confirmation.
+- /health, /health/live and /health/ready never include the "dependencies" checks (mail-accounts, model-provider); those run only on /health/dependencies.
 - When a phase adds a dependency (database, mailbox, model provider), propose the matching health check, but implement it only after confirmation.
 - Mcp and Evals have no health checks (stdio and run-once console apps).
 

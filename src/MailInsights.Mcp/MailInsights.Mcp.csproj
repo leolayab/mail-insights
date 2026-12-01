@@ -6,6 +6,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MailInsights.Core\MailInsights.Core.csproj" />
+    <!-- Mcp:MailSource=Accounts only: connected mailboxes from the API's database (opened read-only) and key ring. -->
+    <ProjectReference Include="..\MailInsights.Data\MailInsights.Data.csproj" />
+    <ProjectReference Include="..\MailInsights.Mail\MailInsights.Mail.csproj" />
   </ItemGroup>
 
   <ItemGroup>

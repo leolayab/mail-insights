@@ -10,6 +10,9 @@
     <PackageReference Include="Google.Apis.Gmail.v1" />
     <PackageReference Include="Google.Apis.Auth" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <!-- Refresh tokens are encrypted at rest; the API and the MCP server share one key ring. -->
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
   </ItemGroup>
 
   <ItemGroup>
