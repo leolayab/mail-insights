@@ -283,8 +283,8 @@ public sealed class GmailRunTests : IDisposable
         GmailEmail("g1", _now.AddDays(-1), subject: "Something unclear", body: "Unclear gmail content");
         using var classifier = new FakeChatClient();
         using var extractor = new FakeChatClient();
-        var unsure = new { category = "Other", confidence = 0.3, reason = "Unsure.", injectionDetected = false };
-        var sure = new { category = "Other", confidence = 0.95, reason = "Generic message.", injectionDetected = false };
+        var unsure = new { categoryId = "1", confidence = 0.3, reason = "Unsure.", injectionDetected = false };
+        var sure = new { categoryId = "1", confidence = 0.95, reason = "Generic message.", injectionDetected = false };
         classifier.ReturnsJson(unsure).ReturnsJson(unsure).ReturnsJson(sure).ReturnsJson(sure);
         var llm = new MailInsights.Agents.LlmOptions { Endpoint = "https://example.openai.azure.com/", ClassifierDeployment = "small", ExtractorDeployment = "medium", RetryDelayMilliseconds = 0 };
         _factory.Agents = new MailInsights.Api.Pipeline.AgentClients(classifier, extractor, llm, modelConfigured: true);

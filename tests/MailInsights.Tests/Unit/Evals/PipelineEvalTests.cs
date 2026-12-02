@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Agents;
 using MailInsights.Core;
 using MailInsights.Core.Extraction;
@@ -88,20 +89,20 @@ public class PipelineEvalTests
     [Fact]
     public void Summary_counts_categories_sources_review_reasons_and_tokens()
     {
-        PipelineResult Result(string id, EmailCategory category, string source, TokenUsage? tokens, params string[] reasons) =>
-            new(id, category, source, 0.9, [], null, null, reasons.Length > 0, reasons, tokens);
+        PipelineResult Result(string id, string category, string source, TokenUsage? tokens, params string[] reasons) =>
+            new(id, Demo.Id(category), source, 0.9, [], null, null, reasons.Length > 0, reasons, tokens);
 
         var summary = PipelineEval.Summarize(
         [
-            Result("1", EmailCategory.Advertising, PipelineSources.Rules, null),
-            Result("2", EmailCategory.Purchases, PipelineSources.Rules, new TokenUsage(500, 100, 600), ReviewReasons.DuplicateOrder),
-            Result("3", EmailCategory.Other, PipelineSources.Llm, new TokenUsage(300, 20, 320), ReviewReasons.Suspicious, ReviewReasons.FinancialDowngraded),
-            Result("4", EmailCategory.Other, PipelineSources.Llm, new TokenUsage(200, 10, 210), ReviewReasons.Suspicious),
-        ]);
+            Result("1", "Advertising", PipelineSources.Rules, null),
+            Result("2", "Purchases", PipelineSources.Rules, new TokenUsage(500, 100, 600), ReviewReasons.DuplicateOrder),
+            Result("3", "Other", PipelineSources.Llm, new TokenUsage(300, 20, 320), ReviewReasons.Suspicious, ReviewReasons.FinancialDowngraded),
+            Result("4", "Other", PipelineSources.Llm, new TokenUsage(200, 10, 210), ReviewReasons.Suspicious),
+        ], DemoCategories.Set);
 
         summary.Total.Should().Be(4);
-        summary.Categories[EmailCategory.Other].Should().Be(2);
-        summary.Categories[EmailCategory.Financial].Should().Be(0);
+        summary.Categories["Other"].Should().Be(2);
+        summary.Categories["Financial"].Should().Be(0);
         summary.ByRules.Should().Be(2);
         summary.ByLlm.Should().Be(2);
         summary.NeedsReview.Should().Be(3);
@@ -131,18 +132,18 @@ public class PipelineEvalTests
         var extraction = new PurchaseData(new("TiendaMax", "SECRET-EVIDENCE-TEXT"), null, null, null, null);
         PipelineResult[] results =
         [
-            new("msg-008", EmailCategory.Purchases, PipelineSources.Rules, 0.93, [], extraction, validation, true,
+            new("msg-008", DemoCategories.PurchasesId, PipelineSources.Rules, 0.93, [], extraction, validation, true,
                 [ReviewReasons.ValidationFailed(ValidationCodes.EvidenceNotFound)], null),
-            new("msg-004", EmailCategory.Purchases, PipelineSources.Llm, 0.62, [], null, null, true, [ReviewReasons.LowConfidence], null),
-            new("msg-999", EmailCategory.Other, PipelineSources.Llm, 0.9, [], null, null, false, [], null),
+            new("msg-004", DemoCategories.PurchasesId, PipelineSources.Llm, 0.62, [], null, null, true, [ReviewReasons.LowConfidence], null),
+            new("msg-999", DemoCategories.OtherId, PipelineSources.Llm, 0.9, [], null, null, false, [], null),
         ];
-        var labels = new Dictionary<string, EmailCategory>
+        var labels = new Dictionary<string, string>
         {
-            ["msg-008"] = EmailCategory.Purchases,
-            ["msg-004"] = EmailCategory.Other,
+            ["msg-008"] = "Purchases",
+            ["msg-004"] = "Other",
         };
 
-        var text = PipelineEval.FormatDetails(results, labels);
+        var text = PipelineEval.FormatDetails(results, DemoCategories.Set, labels);
 
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         lines.Should().Contain(l => l.Contains("msg-008") && l.Contains("ok") && l.Contains("Rules")
@@ -162,22 +163,23 @@ public class PipelineEvalTests
         try
         {
             TestEmails.Write(folder, "a", new DateTimeOffset(2026, 10, 1, 9, 0, 0, TimeSpan.Zero));
-            var other = new ClassificationResult(EmailCategory.Other, 0.9, "Hello.", false);
+            var other = new ClassificationResult(Demo.Text(DemoCategories.OtherId), 0.9, "Hello.", false);
             using var classifier = new FakeChatClient().ReturnsJson(other).ReturnsJson(other);
             using var extractor = new FakeChatClient();
             var llm = new LlmOptions { Endpoint = "https://x/", ClassifierDeployment = "a", ExtractorDeployment = "b" };
             EmailPipeline Pipeline() => new(
                 new JsonFolderMailSource(folder),
-                new RuleClassifier(Rules),
-                new ClassifierAgent(classifier, llm),
+                DemoCategories.Set,
+                new RuleClassifier(Rules, DemoCategories.Set),
+                new ClassifierAgent(classifier, llm, DemoCategories.Set),
                 new ExtractorAgent(extractor, llm),
                 new EvidenceValidator(FixedTimeProvider.Default),
                 new PipelineOptions());
             var summaryOnly = new StringWriter();
             var withDetails = new StringWriter();
 
-            await PipelineEval.RunAsync(Pipeline(), summaryOnly, PipelineReport.Summary, CancellationToken.None);
-            await PipelineEval.RunAsync(Pipeline(), withDetails, new PipelineReport(true, new Dictionary<string, EmailCategory> { ["a"] = EmailCategory.Other }), CancellationToken.None);
+            await PipelineEval.RunAsync(Pipeline(), DemoCategories.Set, summaryOnly, PipelineReport.Summary, CancellationToken.None);
+            await PipelineEval.RunAsync(Pipeline(), DemoCategories.Set, withDetails, new PipelineReport(true, new Dictionary<string, string> { ["a"] = "Other" }), CancellationToken.None);
 
             summaryOnly.ToString().Should().NotContain("Per email");
             withDetails.ToString().Should().Contain("Per email").And.Contain("Category mismatches: 0 of 1 labeled");
@@ -195,19 +197,20 @@ public class PipelineEvalTests
         try
         {
             TestEmails.Write(folder, "a", new DateTimeOffset(2026, 10, 1, 9, 0, 0, TimeSpan.Zero));
-            using var classifier = new FakeChatClient().ReturnsJson(new ClassificationResult(EmailCategory.Other, 0.9, "Hello.", false), 70, 7);
+            using var classifier = new FakeChatClient().ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.OtherId), 0.9, "Hello.", false), 70, 7);
             using var extractor = new FakeChatClient();
             var llm = new LlmOptions { Endpoint = "https://x/", ClassifierDeployment = "a", ExtractorDeployment = "b" };
             var pipeline = new EmailPipeline(
                 new JsonFolderMailSource(folder),
-                new RuleClassifier(Rules),
-                new ClassifierAgent(classifier, llm),
+                DemoCategories.Set,
+                new RuleClassifier(Rules, DemoCategories.Set),
+                new ClassifierAgent(classifier, llm, DemoCategories.Set),
                 new ExtractorAgent(extractor, llm),
                 new EvidenceValidator(FixedTimeProvider.Default),
                 new PipelineOptions());
             var output = new StringWriter();
 
-            var exit = await PipelineEval.RunAsync(pipeline, output, CancellationToken.None);
+            var exit = await PipelineEval.RunAsync(pipeline, DemoCategories.Set, output, CancellationToken.None);
 
             exit.Should().Be(0);
             output.ToString().Should().Contain("Pipeline smoke run: 1 emails")

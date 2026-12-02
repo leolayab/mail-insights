@@ -44,6 +44,7 @@ internal static class AgentSetup
         string? model,
         bool enableSensitiveData,
         ILoggerFactory? loggerFactory,
+        string? promptVersion,
         string? extractionKind = null)
     {
         var agent = new ChatClientAgent(chatClient, Options(telemetryName, instructions, llm), loggerFactory);
@@ -56,7 +57,10 @@ internal static class AgentSetup
                 {
                     TelemetryContext.AddModelCallTags(span);
                     span.SetTag(PipelineTelemetry.Tags.AgentName, telemetryName);
-                    span.SetTag(PipelineTelemetry.Tags.PromptVersion, PromptVersion.Value);
+                    if (promptVersion is not null)
+                    {
+                        span.SetTag(PipelineTelemetry.Tags.PromptVersion, promptVersion);
+                    }
                     if (model is not null)
                     {
                         span.SetTag(PipelineTelemetry.Tags.RequestModel, model);
@@ -72,6 +76,4 @@ internal static class AgentSetup
             })
             .Build();
     }
-
-    private static readonly Lazy<string> PromptVersion = new(PromptHash.PipelineVersion);
 }

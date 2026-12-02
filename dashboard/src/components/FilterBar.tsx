@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { CATEGORIES, CURRENCIES } from '../api/types';
+import { CURRENCIES } from '../api/types';
+import { useCategoryLookup } from '../lib/categories';
 import { PRESETS, useFilters, type Preset } from '../lib/filters';
 import { useAccounts } from '../lib/queries';
 
@@ -8,6 +9,7 @@ export function FilterBar() {
   const { filters, update, reset } = useFilters();
   const [sender, setSender] = useState(filters.sender ?? '');
   const accounts = useAccounts();
+  const categories = useCategoryLookup();
   const mailboxes = accounts.data?.accounts ?? [];
 
   useEffect(() => setSender(filters.sender ?? ''), [filters.sender]);
@@ -45,11 +47,11 @@ export function FilterBar() {
       )}
       <label>
         <span>Category</span>
-        <select value={filters.category ?? ''} onChange={(e) => update({ category: e.target.value || undefined })}>
+        <select value={filters.categoryId ?? ''} onChange={(e) => update({ categoryId: e.target.value || undefined })}>
           <option value="">All</option>
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {c}
+          {categories.all.map((c) => (
+            <option key={c.id} value={String(c.id)}>
+              {c.isActive ? c.name : `${c.name} (archived)`}
             </option>
           ))}
         </select>

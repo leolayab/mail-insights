@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Agents;
 using MailInsights.Core;
 using MailInsights.Core.Cleaning;
@@ -26,10 +27,10 @@ public class AgentLatencyTests
     {
         var clock = new ManualTimeProvider();
         using var fake = new FakeChatClient()
-            .ReturnsJson(new ClassificationResult(EmailCategory.Purchases, 0.9, "Order.", false))
+            .ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.PurchasesId), 0.9, "Order.", false))
             .OnEachCall(_ => clock.Advance(TimeSpan.FromMilliseconds(250)));
 
-        var outcome = await new ClassifierAgent(fake, Options, timeProvider: clock)
+        var outcome = await new ClassifierAgent(fake, Options, DemoCategories.Set, timeProvider: clock)
             .ClassifyAsync(Email(), new RuleResult(null, 0.3, [], false), null, CancellationToken.None);
 
         outcome.Duration.Should().Be(TimeSpan.FromMilliseconds(250));
@@ -41,10 +42,10 @@ public class AgentLatencyTests
         var clock = new ManualTimeProvider();
         using var fake = new FakeChatClient()
             .Returns("not json")
-            .ReturnsJson(new ClassificationResult(EmailCategory.Other, 0.9, "Personal.", false))
+            .ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.OtherId), 0.9, "Personal.", false))
             .OnEachCall(_ => clock.Advance(TimeSpan.FromMilliseconds(100)));
 
-        var outcome = await new ClassifierAgent(fake, Options, timeProvider: clock)
+        var outcome = await new ClassifierAgent(fake, Options, DemoCategories.Set, timeProvider: clock)
             .ClassifyAsync(Email(), new RuleResult(null, 0.3, [], false), null, CancellationToken.None);
 
         outcome.Value.Should().NotBeNull();

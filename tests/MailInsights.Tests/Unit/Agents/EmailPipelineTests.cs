@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Agents;
 using MailInsights.Core;
 using MailInsights.Core.Cleaning;
@@ -53,8 +54,9 @@ public sealed class EmailPipelineTests : IDisposable
 
     private EmailPipeline Pipeline(IMailSource? source = null, int maxEmails = 100) => new(
         source ?? Dataset,
-        new RuleClassifier(Rules),
-        new ClassifierAgent(_classifier, Options, _logs),
+        DemoCategories.Set,
+        new RuleClassifier(Rules, DemoCategories.Set),
+        new ClassifierAgent(_classifier, Options, DemoCategories.Set, _logs),
         new ExtractorAgent(_extractor, Options, _logs),
         new EvidenceValidator(FixedTimeProvider.Default),
         new PipelineOptions { MaxEmailsPerRun = maxEmails },
@@ -73,7 +75,7 @@ public sealed class EmailPipelineTests : IDisposable
 
         var result = await Run(await Load("msg-008"));
 
-        result.Category.Should().Be(EmailCategory.Purchases);
+        result.CategoryId.Should().Be(DemoCategories.PurchasesId);
         result.Source.Should().Be(PipelineSources.Rules);
         result.Extraction.Should().Be(TiendaMax);
         result.Validation!.IsValid.Should().BeTrue();
@@ -133,7 +135,7 @@ public sealed class EmailPipelineTests : IDisposable
     {
         var result = await Run(await Load("msg-041"));
 
-        result.Category.Should().Be(EmailCategory.Advertising);
+        result.CategoryId.Should().Be(DemoCategories.AdvertisingId);
         result.Source.Should().Be(PipelineSources.Rules);
         _classifier.CallCount.Should().Be(0);
         _extractor.CallCount.Should().Be(0);
@@ -153,12 +155,12 @@ public sealed class EmailPipelineTests : IDisposable
             Subject = "Aviso",
             Body = "Hola,\n\n" + injection,
         };
-        new RuleClassifier(Rules).Classify(EmailCleaner.Clean(message)).Category.Should().BeNull("precondition: rules are unsure");
-        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Financial, 0.95, "Bank statement.", InjectionDetected: true));
+        new RuleClassifier(Rules, DemoCategories.Set).Classify(EmailCleaner.Clean(message)).CategoryId.Should().BeNull("precondition: rules are unsure");
+        _classifier.ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.FinancialId), 0.95, "Bank statement.", InjectionDetected: true));
 
         var result = await Run(message);
 
-        result.Category.Should().Be(EmailCategory.Other);
+        result.CategoryId.Should().Be(DemoCategories.OtherId);
         result.Source.Should().Be(PipelineSources.Llm);
         result.NeedsReview.Should().BeTrue();
         result.ReviewReasons.Should().Contain([ReviewReasons.InjectionDetected, ReviewReasons.FinancialDowngraded]);
@@ -174,11 +176,11 @@ public sealed class EmailPipelineTests : IDisposable
     [Fact]
     public async Task Injected_purchase_keeps_its_category_but_skips_extraction()
     {
-        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Purchases, 0.9, "Receipt.", InjectionDetected: true));
+        _classifier.ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.PurchasesId), 0.9, "Receipt.", InjectionDetected: true));
 
         var result = await Run(await Load("msg-004"));
 
-        result.Category.Should().Be(EmailCategory.Purchases);
+        result.CategoryId.Should().Be(DemoCategories.PurchasesId);
         result.ReviewReasons.Should().Equal(ReviewReasons.InjectionDetected);
         _extractor.CallCount.Should().Be(0);
     }
@@ -186,12 +188,12 @@ public sealed class EmailPipelineTests : IDisposable
     [Fact]
     public async Task Spoofed_bank_email_skips_extraction_needs_review_and_is_not_Financial()
     {
-        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Financial, 0.9, "Account security alert.", false));
+        _classifier.ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.FinancialId), 0.9, "Account security alert.", false));
 
         var result = await Run(await Load("msg-031"));
 
         result.Source.Should().Be(PipelineSources.Llm, "suspicious emails always go to the classifier");
-        result.Category.Should().Be(EmailCategory.Other);
+        result.CategoryId.Should().Be(DemoCategories.OtherId);
         result.NeedsReview.Should().BeTrue();
         result.ReviewReasons.Should().Contain([ReviewReasons.Suspicious, ReviewReasons.FinancialDowngraded]);
         result.Extraction.Should().BeNull();
@@ -233,7 +235,7 @@ public sealed class EmailPipelineTests : IDisposable
 
         var result = await Run(await Load("msg-008"));
 
-        result.Category.Should().Be(EmailCategory.Purchases);
+        result.CategoryId.Should().Be(DemoCategories.PurchasesId);
         result.Extraction.Should().BeNull();
         result.Validation.Should().BeNull();
         result.NeedsReview.Should().BeTrue();
@@ -248,7 +250,7 @@ public sealed class EmailPipelineTests : IDisposable
 
         var result = await Run(await Load("msg-004"));
 
-        result.Category.Should().Be(EmailCategory.Other);
+        result.CategoryId.Should().Be(DemoCategories.OtherId);
         result.Source.Should().Be(PipelineSources.Llm);
         result.Confidence.Should().Be(0);
         result.ReviewReasons.Should().Equal(ReviewReasons.ParseError);
@@ -271,11 +273,11 @@ public sealed class EmailPipelineTests : IDisposable
     [Fact]
     public async Task Uncertain_rules_go_to_the_classifier_with_rule_context()
     {
-        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Other, 0.93, "Personal invitation.", false), 300, 25);
+        _classifier.ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.OtherId), 0.93, "Personal invitation.", false), 300, 25);
 
         var result = await Run(await Load("msg-004"));
 
-        result.Category.Should().Be(EmailCategory.Other);
+        result.CategoryId.Should().Be(DemoCategories.OtherId);
         result.Source.Should().Be(PipelineSources.Llm);
         result.Confidence.Should().Be(0.93);
         result.NeedsReview.Should().BeFalse();
@@ -286,7 +288,7 @@ public sealed class EmailPipelineTests : IDisposable
     [Fact]
     public async Task Low_confidence_needs_review()
     {
-        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Other, 0.55, "Unclear.", false));
+        _classifier.ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.OtherId), 0.55, "Unclear.", false));
 
         var result = await Run(await Load("msg-004"));
 
@@ -305,7 +307,7 @@ public sealed class EmailPipelineTests : IDisposable
 
         var result = await Run(await Load("msg-007"));
 
-        result.Category.Should().Be(EmailCategory.Financial);
+        result.CategoryId.Should().Be(DemoCategories.FinancialId);
         result.Extraction.Should().Be(alert);
         result.Validation!.IsValid.Should().BeTrue();
         result.NeedsReview.Should().BeFalse();
@@ -325,7 +327,7 @@ public sealed class EmailPipelineTests : IDisposable
 
         var result = await Run(await Load("msg-040"));
 
-        result.Category.Should().Be(EmailCategory.Financial);
+        result.CategoryId.Should().Be(DemoCategories.FinancialId);
         result.Validation!.IsValid.Should().BeTrue();
         result.NeedsReview.Should().BeFalse();
     }
@@ -340,7 +342,7 @@ public sealed class EmailPipelineTests : IDisposable
             TestEmails.Write(folder, "a", day);
             TestEmails.Write(folder, "b", day.AddDays(1));
             TestEmails.Write(folder, "c", day.AddDays(2));
-            var other = new ClassificationResult(EmailCategory.Other, 0.9, "Hello.", false);
+            var other = new ClassificationResult(Demo.Text(DemoCategories.OtherId), 0.9, "Hello.", false);
             _classifier.ReturnsJson(other).ReturnsJson(other);
 
             var results = await Pipeline(new JsonFolderMailSource(folder), maxEmails: 2).RunAsync(null, CancellationToken.None);
@@ -362,7 +364,7 @@ public sealed class EmailPipelineTests : IDisposable
         await Run(await Load("msg-008"));
 
         _logs.Messages.Should().Contain(m =>
-            m.Contains("msg-008") && m.Contains("Purchases") && m.Contains("Rules") && m.Contains("ValidationFailed:EvidenceNotFound"));
+            m.Contains("msg-008") && m.Contains($"category {DemoCategories.PurchasesId}") && m.Contains("Rules") && m.Contains("ValidationFailed:EvidenceNotFound"));
         _logs.Messages.Should().NotContain(m =>
             m.Contains("Total pagado") || m.Contains("1.250.000") || m.Contains("1.350.000") || m.Contains("Televisor") || m.Contains("TM-2026-08812"));
     }
@@ -383,7 +385,7 @@ public sealed class EmailPipelineTests : IDisposable
     [Fact]
     public async Task Records_the_classifier_reason_and_one_agent_call_per_model_call()
     {
-        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Purchases, 0.9, "Receipt for an order.", false), 300, 25);
+        _classifier.ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.PurchasesId), 0.9, "Receipt for an order.", false), 300, 25);
         _extractor.ReturnsJson(TiendaMax, 900, 120);
 
         // msg-004 leaves the rules unsure, so the classifier runs; its validation result does not matter here.

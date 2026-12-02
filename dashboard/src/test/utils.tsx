@@ -33,8 +33,35 @@ export function json(body: unknown, status = 200): Response {
 
 type Handler = (url: URL, init?: RequestInit) => Response | Promise<Response>;
 
-/** Requests every page makes on load (latest run, app settings); a test can override them. */
+const category = (id: number, name: string, extractionType: string, patch: Record<string, unknown> = {}) => ({
+  id,
+  name,
+  description: `Fictional ${name} test description.`,
+  color: '#2563eb',
+  sortOrder: id,
+  isActive: true,
+  extractionType,
+  isSystem: false,
+  classificationCount: 0,
+  createdAt: '2026-12-01T00:00:00Z',
+  updatedAt: '2026-12-01T00:00:00Z',
+  ...patch,
+});
+
+/** The fictional demo set, as GET /api/categories returns it (Other last). */
+export const DEMO_CATEGORIES = [
+  category(2, 'Advertising', 'None', { color: '#d97706' }),
+  category(3, 'Education', 'None'),
+  category(4, 'Purchases', 'Purchase', { color: '#16a34a' }),
+  category(5, 'Financial', 'Statement'),
+  category(1, 'Other', 'None', { isSystem: true, color: '#6b7280', sortOrder: 9 }),
+];
+
+/** Requests every page makes on load (latest run, app settings, categories); a test can override them. */
 const DEFAULTS: Record<string, Handler> = {
+  'GET /api/categories': () => json(DEMO_CATEGORIES),
+  'GET /api/categories/setup': () => json({ required: false, choice: 'Template', canRun: true }),
+  'GET /api/review-queue/reasons': () => json([]),
   'GET /api/runs': () => json([]),
   'GET /api/settings': () => json({ timeZone: 'America/Bogota' }),
   'GET /api/accounts': () =>

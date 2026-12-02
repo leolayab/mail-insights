@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Agents;
 using MailInsights.Api.Pipeline;
 using MailInsights.Api.Review;
@@ -15,7 +16,7 @@ namespace MailInsights.Tests.Integration.Api;
 public sealed class ReprocessReviewTests : IDisposable
 {
     private static readonly DateTimeOffset Initial = new(2026, 8, 1, 0, 0, 0, TimeSpan.FromHours(-5));
-    private static readonly object Answer = new { category = "Education", confidence = 0.95, reason = "Course update.", injectionDetected = false };
+    private static readonly object Answer = new { categoryId = "3", confidence = 0.95, reason = "Course update.", injectionDetected = false };
 
     private readonly ApiFactory _factory = new() { InitialSince = Initial };
     private readonly FakeChatClient _classifier = new();
@@ -86,14 +87,14 @@ public sealed class ReprocessReviewTests : IDisposable
     {
         using var client = await FailedFirstRunAsync("a", "b", "c");
         await client.PatchAsJsonAsync(new Uri("/api/review-queue/a", UriKind.Relative), new { action = "Reject" }, ApiFactory.Json);
-        await client.PatchAsJsonAsync(new Uri("/api/review-queue/b", UriKind.Relative), new { action = "Correct", category = "Advertising" }, ApiFactory.Json);
+        await client.PatchAsJsonAsync(new Uri("/api/review-queue/b", UriKind.Relative), new { action = "Correct", categoryId = DemoCategories.AdvertisingId }, ApiFactory.Json);
         _classifier.ReturnsJson(Answer);
 
         var run = await ReprocessAndWaitAsync(client);
 
         run.EmailsProcessed.Should().Be(1);
         _classifier.CallCount.Should().Be(4, "3 failed calls in the first run, then only c");
-        var statuses = await _factory.WithDbAsync(db => db.Classifications.OrderBy(c => c.EmailId).Select(c => new { c.EmailId, c.ReviewStatus, c.Category }).ToListAsync());
+        var statuses = await _factory.WithDbAsync(db => db.Classifications.OrderBy(c => c.EmailId).Select(c => new { c.EmailId, c.ReviewStatus, c.CategoryId }).ToListAsync());
         statuses.Select(s => (s.EmailId, s.ReviewStatus)).Should().Equal(("a", ReviewStatus.Rejected), ("b", ReviewStatus.Corrected), ("c", ReviewStatus.NotRequired));
     }
 
@@ -117,7 +118,7 @@ public sealed class ReprocessReviewTests : IDisposable
     public async Task Items_still_uncertain_stay_in_review()
     {
         using var client = await FailedFirstRunAsync("a");
-        _classifier.ReturnsJson(new { category = "Other", confidence = 0.4, reason = "Unclear.", injectionDetected = false });
+        _classifier.ReturnsJson(new { categoryId = "1", confidence = 0.4, reason = "Unclear.", injectionDetected = false });
 
         var run = await ReprocessAndWaitAsync(client);
 

@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Core;
 using MailInsights.Core.Extraction;
 using MailInsights.Core.Pipeline;
@@ -38,7 +39,7 @@ public sealed class EmailResultWriterTests : IDisposable
 
     private static PipelineResult Result(
         string id,
-        EmailCategory category = EmailCategory.Purchases,
+        int category = DemoCategories.PurchasesId,
         object? extraction = null,
         ValidationResult? validation = null,
         IReadOnlyList<string>? reasons = null,
@@ -122,12 +123,12 @@ public sealed class EmailResultWriterTests : IDisposable
             await db.SaveChangesAsync();
         }
 
-        var outcome = await Save(Message("m1"), Result("m1", EmailCategory.Advertising));
+        var outcome = await Save(Message("m1"), Result("m1", DemoCategories.AdvertisingId));
 
         outcome.KeptReview.Should().BeTrue();
         await using var check = _db.CreateContext();
         var saved = await check.Classifications.SingleAsync();
-        saved.Category.Should().Be(EmailCategory.Purchases);
+        saved.CategoryId.Should().Be(DemoCategories.PurchasesId);
         saved.ReviewStatus.Should().Be(ReviewStatus.Approved);
         (await check.Purchases.CountAsync()).Should().Be(1);
     }
@@ -166,7 +167,7 @@ public sealed class EmailResultWriterTests : IDisposable
             new("2026-08", "agosto 2026"),
             new(2_500_000m, "Pago total: $2.500.000 COP"));
 
-        await Save(Message("m1"), Result("m1", EmailCategory.Financial, statement, calls: []));
+        await Save(Message("m1"), Result("m1", DemoCategories.FinancialId, statement, calls: []));
 
         await using var db = _db.CreateContext();
         var saved = await db.Statements.SingleAsync();
@@ -179,7 +180,7 @@ public sealed class EmailResultWriterTests : IDisposable
     public async Task Changing_category_on_reprocess_removes_the_old_extraction()
     {
         await Save(Message("m1"), Result("m1", extraction: Purchase()));
-        await Save(Message("m1"), Result("m1", EmailCategory.Advertising, calls: []));
+        await Save(Message("m1"), Result("m1", DemoCategories.AdvertisingId, calls: []));
 
         await using var db = _db.CreateContext();
         (await db.Purchases.CountAsync()).Should().Be(0);
@@ -218,7 +219,7 @@ public sealed class EmailResultWriterTests : IDisposable
             new("2026-08", "agosto 2026"),
             new(100_000m, "USD 50.00; total COP 100.000"));
 
-        await Save(Message("m1"), Result("m1", EmailCategory.Financial, statement, calls: []));
+        await Save(Message("m1"), Result("m1", DemoCategories.FinancialId, statement, calls: []));
 
         await using var db = _db.CreateContext();
         var saved = await db.Statements.SingleAsync();
@@ -235,7 +236,7 @@ public sealed class EmailResultWriterTests : IDisposable
             new("2026-08", "agosto 2026"),
             new(999m, "Pago total: $2.500.000 COP"));
 
-        await Save(Message("m1"), Result("m1", EmailCategory.Financial, statement, calls: []));
+        await Save(Message("m1"), Result("m1", DemoCategories.FinancialId, statement, calls: []));
 
         await using var db = _db.CreateContext();
         var saved = await db.Statements.SingleAsync();

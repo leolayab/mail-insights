@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Agents;
 using MailInsights.Agents.Telemetry;
 using MailInsights.Core;
@@ -63,8 +64,9 @@ public sealed class PipelineTelemetryTests : IDisposable
 
     private EmailPipeline Pipeline(bool sensitive = false, Func<AgentCall, decimal?>? costOf = null) => new(
         Dataset,
-        new RuleClassifier(Rules),
-        new ClassifierAgent(_classifier, Options, enableSensitiveTelemetry: sensitive),
+        DemoCategories.Set,
+        new RuleClassifier(Rules, DemoCategories.Set),
+        new ClassifierAgent(_classifier, Options, DemoCategories.Set, enableSensitiveTelemetry: sensitive),
         new ExtractorAgent(_extractor, Options, enableSensitiveTelemetry: sensitive),
         new EvidenceValidator(FixedTimeProvider.Default),
         new PipelineOptions(),
@@ -102,7 +104,7 @@ public sealed class PipelineTelemetryTests : IDisposable
         spans.Should().NotContain(s => s.Source.Name == PipelineTelemetry.AgentsSourceName, "no model is called");
         spans.Where(s => s != email).Should().OnlyContain(s => s.ParentSpanId == email.SpanId);
         Tag(email, "source").Should().Be("rules");
-        Tag(email, "category").Should().Be(results.Single().Category.ToString());
+        Tag(email, "category.id").Should().Be(Demo.Text(results.Single().CategoryId));
         Tag(email, "sender.domain").Should().NotBeNullOrEmpty().And.NotContain("@");
         _classifier.CallCount.Should().Be(0);
     }
@@ -110,7 +112,7 @@ public sealed class PipelineTelemetryTests : IDisposable
     [Fact]
     public async Task Unsure_email_calls_the_classifier_with_reason_rules_unsure_and_tagged_model_span()
     {
-        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Other, 0.9, "Generic.", false), 700, 30);
+        _classifier.ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.OtherId), 0.9, "Generic.", false), 700, 30);
 
         var result = (await Pipeline().ProcessAsync([await Load("msg-004")], CancellationToken.None)).Single();
 
@@ -123,7 +125,7 @@ public sealed class PipelineTelemetryTests : IDisposable
         Tag(invoke, "gen_ai.agent.name").Should().Be("classifier");
         Tag(invoke, PipelineTelemetry.Tags.InvocationReason).Should().Be(InvocationReasons.RulesUnsure);
         Tag(invoke, "email.id").Should().Be(_prefix + "msg-004");
-        Tag(invoke, PipelineTelemetry.Tags.PromptVersion).Should().Be(PromptHash.PipelineVersion());
+        Tag(invoke, PipelineTelemetry.Tags.PromptVersion).Should().Be(PromptHash.PipelineVersion(DemoCategories.Set));
         Tag(invoke, "gen_ai.request.model").Should().Be("small");
         Tag(invoke, "gen_ai.usage.input_tokens").Should().Be("700", "token usage is reported on the model span");
         Tag(invoke, "gen_ai.usage.output_tokens").Should().Be("30");
@@ -132,7 +134,7 @@ public sealed class PipelineTelemetryTests : IDisposable
     [Fact]
     public async Task Suspicious_sender_is_classified_with_reason_suspicious_sender()
     {
-        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Financial, 0.9, "Alert.", false));
+        _classifier.ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.FinancialId), 0.9, "Alert.", false));
 
         var result = (await Pipeline().ProcessAsync([await Load("msg-031")], CancellationToken.None)).Single();
 
@@ -185,7 +187,7 @@ public sealed class PipelineTelemetryTests : IDisposable
     [InlineData(true)]
     public async Task Prompts_are_in_model_spans_only_when_sensitive_data_is_enabled(bool sensitive)
     {
-        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Other, 0.9, "Generic.", false));
+        _classifier.ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.OtherId), 0.9, "Generic.", false));
 
         await Pipeline(sensitive).ProcessAsync([await Load("msg-004")], CancellationToken.None);
 
@@ -232,7 +234,7 @@ public sealed class PipelineTelemetryTests : IDisposable
         meters.SetMeasurementEventCallback<long>((i, v, t, _) => Record(i, v, t));
         meters.SetMeasurementEventCallback<double>((i, v, t, _) => Record(i, v, t));
         meters.Start();
-        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Other, 0.9, "Generic.", false), (int)input, 30);
+        _classifier.ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.OtherId), 0.9, "Generic.", false), (int)input, 30);
         var message = await Load("msg-004");
 
         var act = async () => await Pipeline(costOf: _ => 1.25m).ProcessStreamAsync(

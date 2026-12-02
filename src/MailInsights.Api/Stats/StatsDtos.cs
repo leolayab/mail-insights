@@ -1,4 +1,3 @@
-using MailInsights.Core;
 using MailInsights.Data.Entities;
 
 namespace MailInsights.Api.Stats;
@@ -18,7 +17,8 @@ public sealed record SummaryDto(
     IReadOnlyList<CategoryCount> Categories,
     IReadOnlyList<CurrencyTotal> Totals);
 
-public sealed record CategoryCount(EmailCategory Category, int Count);
+/// <summary>Trusted emails in one category; names and colors come from GET /api/categories.</summary>
+public sealed record CategoryCount(int CategoryId, int Count);
 
 /// <summary>Amounts are in minor units (2 decimals for COP and USD). Never mixed or converted between currencies.</summary>
 public sealed record CurrencyTotal(string Currency, long AmountMinor, int Count);
@@ -32,7 +32,8 @@ public sealed record MerchantTotal(string Merchant, string Currency, long Amount
 
 public sealed record SenderCount(string Sender, string Name, int Count);
 
-public sealed record EducationMonth(string Month, int Count, IReadOnlyList<SenderCount> Senders);
+/// <summary>Trusted emails of one category in one month (yyyy-MM, app time zone), with the count per sender.</summary>
+public sealed record CategoryMonth(string Month, int Count, IReadOnlyList<SenderCount> Senders);
 
 public sealed record StatementItem(
     string EmailId,
@@ -49,7 +50,7 @@ public sealed record EmailListItem(
     string FromName,
     string FromAddress,
     string Subject,
-    EmailCategory Category,
+    int CategoryId,
     string Source,
     long? AmountMinor,
     string? Currency,

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using MailInsights.Agents.Telemetry;
 using MailInsights.Core;
+using MailInsights.Core.Categories;
 using MailInsights.Core.Cleaning;
 using MailInsights.Core.Extraction;
 using MailInsights.Core.Pipeline;
@@ -24,13 +25,15 @@ public sealed class PipelineOptions
 
 /// <summary>
 /// Deterministic orchestration: clean -> rules -> classifier (only when rules are unsure or the sender is
-/// suspicious) -> extractor (only Purchases/Financial, never for suspicious or injected emails) -> evidence
-/// validation -> in-run dedup by OrderId. The agents never choose the next step. Anything uncertain sets
-/// NeedsReview with a reason. Logs ids, categories, sources, reasons and tokens only.
+/// suspicious) -> extractor (only categories with Purchase or Statement extraction, never for suspicious or injected
+/// emails) -> evidence validation -> in-run dedup by OrderId. The agents never choose the next step. Anything uncertain
+/// sets NeedsReview with a reason. Logs ids (email and category), sources, reasons and tokens only; never category
+/// names, which are user data.
 /// </summary>
 public sealed partial class EmailPipeline
 {
     private readonly IMailSource _source;
+    private readonly CategorySet _categories;
     private readonly RuleClassifier _rules;
     private readonly ClassifierAgent _classifier;
     private readonly ExtractorAgent _extractor;
@@ -40,8 +43,10 @@ public sealed partial class EmailPipeline
     private readonly Func<AgentCall, decimal?>? _costOf;
 
     /// <param name="costOf">Estimated cost of one model call (null when unknown), for the mailinsights.llm.cost metric.</param>
+    /// <param name="categories">The active categories for this run (the same snapshot the rules and classifier use).</param>
     public EmailPipeline(
         IMailSource source,
+        CategorySet categories,
         RuleClassifier rules,
         ClassifierAgent classifier,
         ExtractorAgent extractor,
@@ -52,6 +57,7 @@ public sealed partial class EmailPipeline
     {
         _costOf = costOf;
         _source = source ?? throw new ArgumentNullException(nameof(source));
+        _categories = categories ?? throw new ArgumentNullException(nameof(categories));
         _rules = rules ?? throw new ArgumentNullException(nameof(rules));
         _classifier = classifier ?? throw new ArgumentNullException(nameof(classifier));
         _extractor = extractor ?? throw new ArgumentNullException(nameof(extractor));
@@ -132,7 +138,7 @@ public sealed partial class EmailPipeline
             var result = await ProcessTracedAsync(message, seenOrders, afterEach, ct).ConfigureAwait(false);
             LogResult(
                 result.EmailId,
-                result.Category,
+                result.CategoryId,
                 result.Source,
                 result.NeedsReview ? string.Join(",", result.ReviewReasons) : "none",
                 result.Tokens?.TotalTokens ?? 0);
@@ -154,7 +160,7 @@ public sealed partial class EmailPipeline
         try
         {
             var result = await ProcessOneAsync(message, seenOrders, span, ct).ConfigureAwait(false);
-            span?.SetTag(PipelineTelemetry.Tags.Category, result.Category.ToString());
+            span?.SetTag(PipelineTelemetry.Tags.CategoryId, result.CategoryId);
             span?.SetTag(PipelineTelemetry.Tags.Source, result.Source.ToLowerInvariant());
             span?.SetTag(PipelineTelemetry.Tags.Confidence, result.Confidence);
 
@@ -199,7 +205,7 @@ public sealed partial class EmailPipeline
     {
         PipelineTelemetry.EmailsProcessed.Add(
             1,
-            new KeyValuePair<string, object?>(PipelineTelemetry.Tags.Category, result.Category.ToString()),
+            new KeyValuePair<string, object?>(PipelineTelemetry.Tags.CategoryId, result.CategoryId),
             new KeyValuePair<string, object?>(PipelineTelemetry.Tags.Source, result.Source.ToLowerInvariant()));
         foreach (var reason in review.Reasons.Distinct(StringComparer.Ordinal))
         {
@@ -265,12 +271,12 @@ public sealed partial class EmailPipeline
         string? classifierReason = null;
         TokenUsage? tokens = null;
 
-        EmailCategory category;
+        int category;
         string source;
         double confidence;
         var injection = false;
 
-        if (rules.Category is { } ruleCategory && !rules.Suspicious)
+        if (rules.CategoryId is { } ruleCategory && !rules.Suspicious)
         {
             (category, source, confidence) = (ruleCategory, PipelineSources.Rules, rules.Confidence);
         }
@@ -296,8 +302,21 @@ public sealed partial class EmailPipeline
             calls.Add(classifyCall);
             if (outcome.Value is { } classification)
             {
-                (category, confidence, injection) = (classification.Category, classification.Confidence, classification.InjectionDetected);
+                (confidence, injection) = (classification.Confidence, classification.InjectionDetected);
                 classifierReason = classification.Reason;
+
+                // The schema restricts the id to active categories, but the answer is checked anyway: an unknown,
+                // archived or malformed id goes to Other and to review, never to a guess.
+                if (_categories.Resolve(classification.CategoryId) is { } resolved)
+                {
+                    category = resolved.Id;
+                }
+                else
+                {
+                    category = _categories.Other.Id;
+                    reasons.Add(ReviewReasons.UnknownCategory);
+                }
+
                 if (confidence < _options.MinConfidence)
                 {
                     reasons.Add(ReviewReasons.LowConfidence);
@@ -305,7 +324,7 @@ public sealed partial class EmailPipeline
             }
             else
             {
-                (category, confidence) = (EmailCategory.Other, 0);
+                (category, confidence) = (_categories.Other.Id, 0);
                 reasons.Add(outcome.Failure ?? ReviewReasons.ModelError);
             }
         }
@@ -321,18 +340,19 @@ public sealed partial class EmailPipeline
         }
 
         var untrusted = rules.Suspicious || injection;
-        if (untrusted && category == EmailCategory.Financial)
+        if (untrusted && _categories.ExtractionOf(category) == ExtractionType.Statement)
         {
-            // Never count a spoofed or manipulated email as Financial, whatever the model said.
-            category = EmailCategory.Other;
+            // Never count a spoofed or manipulated email as a statement or account alert, whatever the model said.
+            category = _categories.Other.Id;
             reasons.Add(ReviewReasons.FinancialDowngraded);
         }
 
         object? extraction = null;
         ValidationResult? validation = null;
-        if (!untrusted && category is EmailCategory.Purchases or EmailCategory.Financial)
+        var extractionType = _categories.ExtractionOf(category);
+        if (!untrusted && extractionType != ExtractionType.None)
         {
-            (extraction, validation, var extractCall, var failure) = await ExtractAsync(clean, category, ct).ConfigureAwait(false);
+            (extraction, validation, var extractCall, var failure) = await ExtractAsync(clean, extractionType, ct).ConfigureAwait(false);
             tokens = TokenUsage.Add(tokens, extractCall.Tokens);
             RecordModelCall(extractCall);
             calls.Add(extractCall);
@@ -374,11 +394,11 @@ public sealed partial class EmailPipeline
 
     private async Task<(object? Extraction, ValidationResult? Validation, AgentCall Call, string? Failure)> ExtractAsync(
         CleanEmail clean,
-        EmailCategory category,
+        ExtractionType extractionType,
         CancellationToken ct)
     {
         const string invocation = InvocationReasons.ExtractionRequired;
-        if (category == EmailCategory.Purchases)
+        if (extractionType == ExtractionType.Purchase)
         {
             var outcome = await ExtractTracedAsync("purchase", () => _extractor.ExtractPurchaseAsync(clean, ct)).ConfigureAwait(false);
             var call = new AgentCall(ExtractorAgent.PurchaseName, outcome.Duration, outcome.Tokens, outcome.Value is not null, invocation);
@@ -429,8 +449,8 @@ public sealed partial class EmailPipeline
         return !seenOrders.Add(orderId.Trim());
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Email {EmailId}: {Category} via {Source}, review {Reasons}, tokens {Tokens}")]
-    private partial void LogResult(string emailId, EmailCategory category, string source, string reasons, long tokens);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Email {EmailId}: category {CategoryId} via {Source}, review {Reasons}, tokens {Tokens}")]
+    private partial void LogResult(string emailId, int categoryId, string source, string reasons, long tokens);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Email {EmailId} was listed but could not be read; skipped")]
     private partial void LogMissing(string emailId);

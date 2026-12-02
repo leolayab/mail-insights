@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using MailInsights.Api.Stats;
 using MailInsights.Core;
+using MailInsights.Core.Categories;
 using MailInsights.Data;
 using MailInsights.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -30,7 +31,55 @@ public enum ReviewOutcomeKind
 public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
 {
     /// <param name="status">Pending (the queue) or Rejected (the rejected view).</param>
-    public async Task<ReviewPage> QueueAsync(ParsedFilter f, ReviewStatus status, int page, int pageSize, CancellationToken ct)
+    /// <param name="reason">Only items with this exact review reason (for example "CategoryReset:Purchases").</param>
+    public async Task<ReviewPage> QueueAsync(ParsedFilter f, ReviewStatus status, int page, int pageSize, CancellationToken ct, string? reason = null)
+    {
+        var q = Queue(f, status);
+        if (reason is not null)
+        {
+            q = q.Where(e => e.Classification!.ReviewReasons.Contains(reason));
+        }
+        var total = await q.CountAsync(ct).ConfigureAwait(false);
+        var rows = await q
+            .Include(e => e.Classification)
+            .Include(e => e.Purchase)
+            .Include(e => e.Statement)
+            .OrderByDescending(e => e.ReceivedAt).ThenBy(e => e.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        var items = rows.Select(e => new ReviewItem(
+            e.Id,
+            StatsService.Utc(e.ReceivedAt),
+            e.FromName,
+            e.FromAddress,
+            e.Subject,
+            e.Classification!.CategoryId,
+            e.Classification.Source,
+            e.Classification.Confidence,
+            e.Classification.ReviewReasons,
+            e.Purchase is { } p ? new PurchaseValues(p.Merchant, p.AmountMinor, p.Currency, p.Date, p.OrderId, p.IsDuplicate) : null,
+            e.Statement is { } s ? new StatementValues(s.Institution, s.Type, s.Period, s.AmountMinor, s.Currency) : null,
+            e.Classification.ReviewStatus,
+            e.Classification.Version)).ToList();
+        return new ReviewPage(items, page, pageSize, total);
+    }
+
+    /// <summary>The review reasons in the queue (or the rejected view) with their counts, most frequent first.</summary>
+    public async Task<List<ReviewReasonCount>> ReasonsAsync(ParsedFilter f, ReviewStatus status, CancellationToken ct)
+    {
+        var lists = await Queue(f, status).Select(e => e.Classification!.ReviewReasons).ToListAsync(ct).ConfigureAwait(false);
+        return lists
+            .SelectMany(r => r.Distinct(StringComparer.Ordinal))
+            .GroupBy(r => r, StringComparer.Ordinal)
+            .Select(g => new ReviewReasonCount(g.Key, g.Count()))
+            .OrderByDescending(r => r.Count).ThenBy(r => r.Reason, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private IQueryable<Email> Queue(ParsedFilter f, ReviewStatus status)
     {
         var q = db.Emails.AsNoTracking().Where(e => e.Classification != null && e.Classification.ReviewStatus == status);
         if (f.FromUtc is { } from)
@@ -54,9 +103,9 @@ public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
             q = q.Where(e => e.FromDomain == domain || e.FromDomain.EndsWith(suffix));
         }
 
-        if (f.Category is { } category)
+        if (f.CategoryId is { } category)
         {
-            q = q.Where(e => e.Classification!.Category == category);
+            q = q.Where(e => e.Classification!.CategoryId == category);
         }
 
         if (f.Currency is { } currency)
@@ -64,32 +113,7 @@ public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
             q = q.Where(e => (e.Purchase != null && e.Purchase.Currency == currency) || (e.Statement != null && e.Statement.Currency == currency));
         }
 
-        var total = await q.CountAsync(ct).ConfigureAwait(false);
-        var rows = await q
-            .Include(e => e.Classification)
-            .Include(e => e.Purchase)
-            .Include(e => e.Statement)
-            .OrderByDescending(e => e.ReceivedAt).ThenBy(e => e.Id)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-
-        var items = rows.Select(e => new ReviewItem(
-            e.Id,
-            StatsService.Utc(e.ReceivedAt),
-            e.FromName,
-            e.FromAddress,
-            e.Subject,
-            e.Classification!.Category,
-            e.Classification.Source,
-            e.Classification.Confidence,
-            e.Classification.ReviewReasons,
-            e.Purchase is { } p ? new PurchaseValues(p.Merchant, p.AmountMinor, p.Currency, p.Date, p.OrderId, p.IsDuplicate) : null,
-            e.Statement is { } s ? new StatementValues(s.Institution, s.Type, s.Period, s.AmountMinor, s.Currency) : null,
-            e.Classification.ReviewStatus,
-            e.Classification.Version)).ToList();
-        return new ReviewPage(items, page, pageSize, total);
+        return q;
     }
 
     public async Task<ReviewOutcome> ReviewAsync(string emailId, ReviewRequest request, CancellationToken ct)
@@ -128,7 +152,7 @@ public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
             return new ReviewOutcome(ReviewOutcomeKind.Invalid, errors);
         }
 
-        if (request.Action != ReviewAction.Correct && (request.Category is not null || request.Purchase is not null || request.Statement is not null))
+        if (request.Action != ReviewAction.Correct && (request.CategoryId is not null || request.Purchase is not null || request.Statement is not null))
         {
             errors["action"] = ["Only Correct accepts a category or corrected fields."];
             return new ReviewOutcome(ReviewOutcomeKind.Invalid, errors);
@@ -141,27 +165,28 @@ public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
 
         if (request.Action == ReviewAction.Correct)
         {
-            if (request.Category is null && request.Purchase is null && request.Statement is null)
+            if (request.CategoryId is null && request.Purchase is null && request.Statement is null)
             {
-                errors["category"] = ["Correct needs a category or corrected fields."];
+                errors["categoryId"] = ["Correct needs a category or corrected fields."];
                 return new ReviewOutcome(ReviewOutcomeKind.Invalid, errors);
             }
 
-            if (request.Category is { } c && !Enum.IsDefined(c))
+            var targetId = request.CategoryId ?? classification.CategoryId;
+            if (request.CategoryId is { } requested && !await IsActiveAsync(requested, ct).ConfigureAwait(false))
             {
-                errors["category"] = [$"Must be one of: {string.Join(", ", Enum.GetNames<EmailCategory>())}."];
+                errors["categoryId"] = ["Must be an active category: archived and deleted categories receive no new classifications."];
                 return new ReviewOutcome(ReviewOutcomeKind.Invalid, errors);
             }
 
-            var target = request.Category ?? classification.Category;
-            if (request.Purchase is not null && target != EmailCategory.Purchases)
+            var targetExtraction = await ExtractionOfAsync(targetId, ct).ConfigureAwait(false);
+            if (request.Purchase is not null && targetExtraction != ExtractionType.Purchase)
             {
-                errors["purchase"] = ["Purchase fields need the Purchases category."];
+                errors["purchase"] = ["Purchase fields need a category with Purchase extraction."];
             }
 
-            if (request.Statement is not null && target != EmailCategory.Financial)
+            if (request.Statement is not null && targetExtraction != ExtractionType.Statement)
             {
-                errors["statement"] = ["Statement fields need the Financial category."];
+                errors["statement"] = ["Statement fields need a category with Statement extraction."];
             }
 
             if (errors.Count > 0)
@@ -169,10 +194,10 @@ public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
                 return new ReviewOutcome(ReviewOutcomeKind.Invalid, errors);
             }
 
-            if (target != classification.Category)
+            if (targetId != classification.CategoryId)
             {
-                classification.OriginalCategory ??= classification.Category;
-                classification.Category = target;
+                classification.OriginalCategoryId ??= classification.CategoryId;
+                classification.CategoryId = targetId;
             }
 
             if (request.Purchase is { } pc)
@@ -190,13 +215,13 @@ public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
                 return new ReviewOutcome(ReviewOutcomeKind.Invalid, errors);
             }
 
-            if (target != EmailCategory.Purchases && email.Purchase is not null)
+            if (targetExtraction != ExtractionType.Purchase && email.Purchase is not null)
             {
                 db.Purchases.Remove(email.Purchase);
                 email.Purchase = null;
             }
 
-            if (target != EmailCategory.Financial && email.Statement is not null)
+            if (targetExtraction != ExtractionType.Statement && email.Statement is not null)
             {
                 db.Statements.Remove(email.Statement);
                 email.Statement = null;
@@ -204,7 +229,7 @@ public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
         }
 
         // Approve or correct: a purchase must be complete and must not repeat another email's order.
-        if (classification.Category == EmailCategory.Purchases)
+        if (await ExtractionOfAsync(classification.CategoryId, ct).ConfigureAwait(false) == ExtractionType.Purchase)
         {
             if (email.Purchase is not { Merchant: not null, AmountMinor: not null, Currency: not null, Date: not null } purchase)
             {
@@ -233,6 +258,13 @@ public sealed partial class ReviewService(AppDbContext db, TimeProvider time)
         var status = request.Action == ReviewAction.Correct ? ReviewStatus.Corrected : ReviewStatus.Approved;
         return await FinishAsync(classification, status, ct).ConfigureAwait(false);
     }
+
+    private Task<bool> IsActiveAsync(int categoryId, CancellationToken ct) =>
+        db.Categories.Visible().AnyAsync(c => c.Id == categoryId && c.IsActive, ct);
+
+    private async Task<ExtractionType> ExtractionOfAsync(int categoryId, CancellationToken ct) =>
+        await db.Categories.Where(c => c.Id == categoryId).Select(c => (ExtractionType?)c.ExtractionType).SingleOrDefaultAsync(ct).ConfigureAwait(false)
+            ?? ExtractionType.None;
 
     private const string StaleMessage = "This item changed since you loaded it (for example, a reprocess run updated it). Reload and review it again.";
 

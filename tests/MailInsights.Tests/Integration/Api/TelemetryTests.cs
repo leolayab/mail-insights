@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Http.Json;
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Agents;
 using MailInsights.Agents.Telemetry;
 using MailInsights.Api.Pipeline;
@@ -63,8 +64,8 @@ public sealed class TelemetryTests : IDisposable
         TestEmails.Write(_factory.EmailsFolder, "note", Day.AddMinutes(1), body, subject);
         TestEmails.Write(_factory.EmailsFolder, "order", Day.AddMinutes(2), "Order ORD-1 total 10.00 USD. " + body, subject);
         _classifier
-            .ReturnsJson(new ClassificationResult(EmailCategory.Other, 0.9, "Generic note.", false), 700, 30)
-            .ReturnsJson(new ClassificationResult(EmailCategory.Purchases, 0.9, "An order.", false), 700, 30);
+            .ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.OtherId), 0.9, "Generic note.", false), 700, 30)
+            .ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.PurchasesId), 0.9, "An order.", false), 700, 30);
         _extractor.ReturnsJson(
             new PurchaseData(null, new(10.00m, "10.00 USD"), new("USD", "USD"), null, new("ORD-1", "ORD-1")),
             900,
@@ -121,12 +122,12 @@ public sealed class TelemetryTests : IDisposable
 
         var promo = emails.Single(e => Tag(e, "email.id") == "promo");
         Tag(promo, "source").Should().Be("rules");
-        Tag(promo, "category").Should().Be("Advertising");
+        Tag(promo, "category.id").Should().Be(Demo.Text(DemoCategories.AdvertisingId));
         Tag(promo, "sender.domain").Should().Be("tiendamax.example");
 
         var order = emails.Single(e => Tag(e, "email.id") == "order");
         Tag(order, "source").Should().Be("llm");
-        Tag(order, "category").Should().Be("Purchases");
+        Tag(order, "category.id").Should().Be(Demo.Text(DemoCategories.PurchasesId));
         spans.Where(s => s.ParentSpanId == order.SpanId).Select(s => s.OperationName).Should()
             .Contain([PipelineTelemetry.Spans.Classify, PipelineTelemetry.Spans.Extract, PipelineTelemetry.Spans.Validate]);
 
@@ -166,7 +167,7 @@ public sealed class TelemetryTests : IDisposable
             Tag(span, PipelineTelemetry.Tags.InvocationReason).Should().BeOneOf(InvocationReasons.All);
             Tag(span, "run.id").Should().Be(run.Id.ToString());
             Tag(span, "email.id").Should().BeOneOf("note", "order");
-            Tag(span, PipelineTelemetry.Tags.PromptVersion).Should().Be(PromptHash.PipelineVersion());
+            Tag(span, PipelineTelemetry.Tags.PromptVersion).Should().Be(PromptHash.PipelineVersion(DemoCategories.Set));
             Tag(span, "gen_ai.request.model").Should().BeOneOf("small", "medium");
             span.GetTagItem("gen_ai.usage.input_tokens").Should().NotBeNull();
             span.GetTagItem("gen_ai.usage.output_tokens").Should().NotBeNull();
@@ -198,7 +199,7 @@ public sealed class TelemetryTests : IDisposable
         points.Should().Contain(p => p.Metric == "mailinsights.llm.tokens"
             && p.Tags.Contains("agent=classifier") && p.Tags.Contains("direction=input") && p.Tags.Contains("invocation.reason=rules_unsure"));
         points.Should().Contain(p => p.Metric == "mailinsights.llm.cost" && p.Tags.Contains("agent=classifier"));
-        points.Should().Contain(p => p.Metric == "mailinsights.emails.processed" && p.Tags.Contains("source=rules") && p.Tags.Contains("category=Advertising"));
+        points.Should().Contain(p => p.Metric == "mailinsights.emails.processed" && p.Tags.Contains("source=rules") && p.Tags.Contains($"category.id={DemoCategories.AdvertisingId}"));
         points.Should().Contain(p => p.Metric == "mailinsights.email.duration");
         points.Should().Contain(p => p.Metric == "mailinsights.run.duration");
     }
@@ -208,7 +209,7 @@ public sealed class TelemetryTests : IDisposable
     {
         UseModel();
         var order = new PurchaseData(new("Shop", "Shop"), new(10.00m, "10.00 USD"), new("USD", "USD"), null, new("ORD-1", "ORD-1"));
-        var asPurchase = new ClassificationResult(EmailCategory.Purchases, 0.9, "An order.", false);
+        var asPurchase = new ClassificationResult(Demo.Text(DemoCategories.PurchasesId), 0.9, "An order.", false);
         _classifier.ReturnsJson(asPurchase).ReturnsJson(asPurchase);
         _extractor.ReturnsJson(order).ReturnsJson(order);
         TestEmails.Write(_factory.EmailsFolder, "first", Day, "Shop order ORD-1 total 10.00 USD.");
@@ -236,8 +237,8 @@ public sealed class TelemetryTests : IDisposable
         TestEmails.Write(_factory.EmailsFolder, "order", Day.AddMinutes(1), $"Order ORD-1 total 10.00 USD {Marker}", $"Your order {Marker}");
         TestEmails.Write(_factory.EmailsFolder, "boom", Day.AddMinutes(2), $"Body {Marker}", $"Subject {Marker}");
         _classifier
-            .ReturnsJson(new ClassificationResult(EmailCategory.Other, 0.9, $"Reason {Marker}", false))
-            .ReturnsJson(new ClassificationResult(EmailCategory.Purchases, 0.9, $"Order {Marker}", false))
+            .ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.OtherId), 0.9, $"Reason {Marker}", false))
+            .ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.PurchasesId), 0.9, $"Order {Marker}", false))
             .Throws(new InvalidOperationException($"Bad request echoing the prompt: {Marker}"));
         _extractor.ReturnsJson(new PurchaseData(
             new($"Shop {Marker}", $"Shop {Marker}"),

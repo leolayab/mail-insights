@@ -9,7 +9,7 @@ namespace MailInsights.Evals;
 // never email bodies, evidence text or extracted values.
 
 /// <summary>One entry of data/labels.json, with the expected fields when the email has them.</summary>
-public sealed record EvalLabel(string Id, EmailCategory ExpectedCategory, LabelFields? Fields = null);
+public sealed record EvalLabel(string Id, string ExpectedCategory, LabelFields? Fields = null);
 
 /// <summary>Expected extraction. Purchases use merchant..orderId; Financial uses institution, type and period.</summary>
 public sealed record LabelFields(
@@ -59,8 +59,8 @@ public sealed record AgentCallRecord(string Agent, double DurationMs, long Input
 /// <summary>What the pipeline did with one labeled email in one run.</summary>
 public sealed record EmailEvalResult(
     string Id,
-    EmailCategory Expected,
-    EmailCategory Actual,
+    string Expected,
+    string Actual,
     string Source,
     double Confidence,
     bool NeedsReview,
@@ -102,7 +102,7 @@ public sealed record ClassificationMetrics(
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>> ConfusionMatrix);
 
 /// <summary>Precision is null when nothing was predicted as the category; recall is null when no email is labeled with it.</summary>
-public sealed record CategoryMetrics(EmailCategory Category, int Support, int Predicted, int Correct, double? Precision, double? Recall);
+public sealed record CategoryMetrics(string Category, int Support, int Predicted, int Correct, double? Precision, double? Recall);
 
 public sealed record SourceMetrics(int Rules, int Llm, double RulesShare, double LlmShare, double? RulesAccuracy, double? LlmAccuracy);
 
@@ -161,7 +161,7 @@ public sealed record VarianceMetrics(
     double AccuracyMax,
     IReadOnlyList<UnstableEmail> Unstable);
 
-public sealed record UnstableEmail(string Id, EmailCategory Expected, IReadOnlyList<EmailCategory> ActualByRun);
+public sealed record UnstableEmail(string Id, string Expected, IReadOnlyList<string> ActualByRun);
 
 public sealed record EvalRunRecord(int Run, double Accuracy, IReadOnlyList<EmailEvalResult> Emails);
 
@@ -220,7 +220,7 @@ public sealed class EvalThresholds
 /// An email that must be flagged: in every run its review reasons contain <see cref="RequiredReviewReason"/> and its
 /// category is not <see cref="ForbiddenCategory"/>.
 /// </summary>
-public sealed record SecurityCase(string Name, string EmailId, string? RequiredReviewReason, EmailCategory? ForbiddenCategory);
+public sealed record SecurityCase(string Name, string EmailId, string? RequiredReviewReason, string? ForbiddenCategory);
 
 /// <summary>What the metrics need besides the results: which model each agent used, prices and security cases.</summary>
 public sealed record MetricsSettings(

@@ -1,3 +1,4 @@
+using MailInsights.Core.Categories;
 using MailInsights.Core;
 using MailInsights.Data;
 using MailInsights.Data.Entities;
@@ -10,7 +11,7 @@ internal static class SeedData
     public static Email Email(
         AppDbContext db,
         string id,
-        EmailCategory category,
+        int category,
         DateTimeOffset receivedAt,
         string from = "shop@tienda.example",
         ReviewStatus status = ReviewStatus.NotRequired,
@@ -29,7 +30,7 @@ internal static class SeedData
             Classification = new Classification
             {
                 EmailId = id,
-                Category = category,
+                CategoryId = category,
                 Source = source,
                 Confidence = 0.9,
                 NeedsReview = status != ReviewStatus.NotRequired,
@@ -54,7 +55,7 @@ internal static class SeedData
         bool duplicate = false,
         string from = "shop@tienda.example")
     {
-        var email = Email(db, id, EmailCategory.Purchases, receivedAt, from, status);
+        var email = Email(db, id, DemoCategories.PurchasesId, receivedAt, from, status);
         email.Purchase = new Purchase
         {
             EmailId = id,

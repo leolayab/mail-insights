@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useAccounts } from '../lib/queries';
+import { useAccounts, useCategorySetup } from '../lib/queries';
 import { useRunTracker } from '../lib/runTracker';
 
 export { POLL_MS } from '../lib/runTracker';
@@ -11,8 +11,14 @@ export function RunButton() {
   const { run, active, finished, startError, start } = useRunTracker();
   const reprocess = run?.kind === 'ReprocessReview';
   const accounts = useAccounts();
-  // No enabled mailbox can be read (e.g. Gmail not connected, or its connection expired): the API would refuse.
-  const blocked = accounts.data?.canRun === false ? (accounts.data.cannotRunReason ?? 'Connect a mailbox in Settings') : null;
+  const setup = useCategorySetup();
+  // The API would refuse: no enabled mailbox can be read, or Other is the only active category.
+  const blocked =
+    accounts.data?.canRun === false
+      ? (accounts.data.cannotRunReason ?? 'Connect a mailbox in Settings')
+      : setup.data?.canRun === false
+        ? 'Create at least one active category besides Other'
+        : null;
 
   return (
     <div className="run-now">

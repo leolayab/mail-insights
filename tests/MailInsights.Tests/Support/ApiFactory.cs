@@ -74,6 +74,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// <summary>Extra test service overrides, applied last (e.g. a fake handler for a named HttpClient).</summary>
     public Action<IServiceCollection>? TestServices { get; set; }
 
+    /// <summary>
+    /// Seeds the FICTIONAL demo categories (fixed ids, see DemoCategories) into the temp database once the API has
+    /// migrated it. False leaves only the system category Other, like a brand-new real database.
+    /// </summary>
+    public bool SeedDemoCategories { get; set; } = true;
+
     /// <summary>Host environment name; "Testing" by default.</summary>
     public string Environment { get; set; } = "Testing";
 
@@ -160,6 +166,23 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
             TestServices?.Invoke(services);
         });
+    }
+
+    protected override Microsoft.Extensions.Hosting.IHost CreateHost(Microsoft.Extensions.Hosting.IHostBuilder builder)
+    {
+        var host = base.CreateHost(builder);
+        if (SeedDemoCategories)
+        {
+            // The API migrated the database during startup; seed into that temporary database only.
+            using var scope = host.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Categories.Any(c => !c.IsSystem))
+            {
+                DemoCategorySeeder.SeedDemoAsync(db, DateTime.UtcNow, CancellationToken.None).GetAwaiter().GetResult();
+            }
+        }
+
+        return host;
     }
 
     public AppDbContext CreateDbContext() => Services.CreateScope().ServiceProvider.GetRequiredService<AppDbContext>();

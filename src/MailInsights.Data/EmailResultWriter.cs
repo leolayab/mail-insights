@@ -89,8 +89,8 @@ public sealed class EmailResultWriter(AppDbContext db)
                 classification.Version++;
             }
 
-            classification.Category = result.Category;
-            classification.OriginalCategory = null;
+            classification.CategoryId = result.CategoryId;
+            classification.OriginalCategoryId = null;
             classification.Source = result.Source;
             classification.Confidence = result.Confidence;
             classification.MatchedRules = [.. result.MatchedRules];
@@ -127,7 +127,8 @@ public sealed class EmailResultWriter(AppDbContext db)
 
     private void SetPurchase(Email email, PipelineResult result, List<string> reasons)
     {
-        if (result.Category != EmailCategory.Purchases || result.Extraction is not PurchaseData data)
+        // The pipeline only extracts for a category with Purchase extraction, so the extraction decides.
+        if (result.Extraction is not PurchaseData data)
         {
             if (email.Purchase is not null)
             {
@@ -171,7 +172,7 @@ public sealed class EmailResultWriter(AppDbContext db)
 
     private void SetStatement(Email email, PipelineResult result)
     {
-        if (result.Category != EmailCategory.Financial || result.Extraction is not StatementData data)
+        if (result.Extraction is not StatementData data)
         {
             if (email.Statement is not null)
             {

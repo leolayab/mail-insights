@@ -23,9 +23,9 @@ public sealed partial class StatsFilter
     [FromQuery(Name = "to")]
     public DateOnly? To { get; set; }
 
-    /// <summary>Advertising, Education, Purchases, Financial or Other.</summary>
-    [FromQuery(Name = "category")]
-    public string? Category { get; set; }
+    /// <summary>A category id from GET /api/categories.</summary>
+    [FromQuery(Name = "categoryId")]
+    public int? CategoryId { get; set; }
 
     /// <summary>Sender address ("news@shop.example") or domain ("shop.example").</summary>
     [FromQuery(Name = "sender")]
@@ -63,17 +63,9 @@ public sealed partial class StatsFilter
             errors["from"] = ["Must be on or before 'to'."];
         }
 
-        EmailCategory? category = null;
-        if (!string.IsNullOrWhiteSpace(Category))
+        if (CategoryId is < 1)
         {
-            if (Enum.TryParse<EmailCategory>(Category.Trim(), ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) && !int.TryParse(Category, out _))
-            {
-                category = parsed;
-            }
-            else
-            {
-                errors["category"] = [$"Must be one of: {string.Join(", ", Enum.GetNames<EmailCategory>())}."];
-            }
+            errors["categoryId"] = ["Must be a category id from /api/categories."];
         }
 
         string? currency = null;
@@ -108,7 +100,7 @@ public sealed partial class StatsFilter
         return new ParsedFilter(
             From is { } from ? StartOfDayUtc(from, zone) : null,
             To is { } to ? StartOfDayUtc(to.AddDays(1), zone) : null,
-            category,
+            CategoryId is >= 1 ? CategoryId : null,
             address,
             domain,
             currency)
@@ -124,11 +116,11 @@ public sealed partial class StatsFilter
     private static partial Regex SenderPattern();
 }
 
-/// <summary>Validated filter: UTC bounds [FromUtc, ToUtcExclusive), sender address or domain, category and currency.</summary>
+/// <summary>Validated filter: UTC bounds [FromUtc, ToUtcExclusive), sender address or domain, category id and currency.</summary>
 public sealed record ParsedFilter(
     DateTime? FromUtc,
     DateTime? ToUtcExclusive,
-    EmailCategory? Category,
+    int? CategoryId,
     string? SenderAddress,
     string? SenderDomain,
     string? Currency)

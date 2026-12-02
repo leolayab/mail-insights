@@ -17,15 +17,107 @@ namespace MailInsights.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
 
+            modelBuilder.Entity("MailInsights.Data.Entities.AppState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("CategorySetupAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CategorySetupChoice")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AppStates");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1
+                        });
+                });
+
+            modelBuilder.Entity("MailInsights.Data.Entities.Category", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExtractionType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsSystem")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL");
+
+                    b.HasIndex("IsActive", "SortOrder");
+
+                    b.ToTable("Categories");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Color = "#6b7280",
+                            CreatedAt = new DateTime(2026, 12, 2, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Anything that fits no other category: personal mail, notifications, phishing and spam that match none of the categories above.",
+                            ExtractionType = "None",
+                            IsActive = true,
+                            IsSystem = true,
+                            Name = "Other",
+                            SortOrder = 0,
+                            UpdatedAt = new DateTime(2026, 12, 2, 0, 0, 0, 0, DateTimeKind.Utc)
+                        });
+                });
+
             modelBuilder.Entity("MailInsights.Data.Entities.Classification", b =>
                 {
                     b.Property<string>("EmailId")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Category")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("TEXT");
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("ClassifiedAt")
                         .HasColumnType("TEXT");
@@ -43,9 +135,8 @@ namespace MailInsights.Data.Migrations
                     b.Property<bool>("NeedsReview")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("OriginalCategory")
-                        .HasMaxLength(16)
-                        .HasColumnType("TEXT");
+                    b.Property<int?>("OriginalCategoryId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("PromptVersion")
                         .HasColumnType("TEXT");
@@ -73,9 +164,11 @@ namespace MailInsights.Data.Migrations
 
                     b.HasKey("EmailId");
 
+                    b.HasIndex("OriginalCategoryId");
+
                     b.HasIndex("ReviewStatus");
 
-                    b.HasIndex("Category", "NeedsReview");
+                    b.HasIndex("CategoryId", "NeedsReview");
 
                     b.ToTable("Classifications");
                 });
@@ -393,13 +486,28 @@ namespace MailInsights.Data.Migrations
 
             modelBuilder.Entity("MailInsights.Data.Entities.Classification", b =>
                 {
+                    b.HasOne("MailInsights.Data.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("MailInsights.Data.Entities.Email", "Email")
                         .WithOne("Classification")
                         .HasForeignKey("MailInsights.Data.Entities.Classification", "EmailId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("MailInsights.Data.Entities.Category", "OriginalCategory")
+                        .WithMany()
+                        .HasForeignKey("OriginalCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Category");
+
                     b.Navigation("Email");
+
+                    b.Navigation("OriginalCategory");
                 });
 
             modelBuilder.Entity("MailInsights.Data.Entities.PipelineRunAccount", b =>

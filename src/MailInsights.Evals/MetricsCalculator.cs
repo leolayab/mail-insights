@@ -1,4 +1,5 @@
 using MailInsights.Core;
+using MailInsights.Core.Categories;
 using MailInsights.Core.Extraction;
 using MailInsights.Core.Pipeline;
 using MailInsights.Core.Text;
@@ -22,21 +23,22 @@ public static class MetricsCalculator
     };
 
     /// <summary>Grades one pipeline result: category, field outcomes, issue codes and agent calls. Keeps no values.</summary>
-    public static EmailEvalResult ToEmailResult(PipelineResult result, EvalLabel label)
+    public static EmailEvalResult ToEmailResult(PipelineResult result, EvalLabel label, CategorySet categories)
     {
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(categories);
 
         return new EmailEvalResult(
             result.EmailId,
             label.ExpectedCategory,
-            result.Category,
+            EvalCategories.NameOf(categories, result.CategoryId),
             result.Source,
             Math.Round(result.Confidence, 4),
             result.NeedsReview,
             result.ReviewReasons,
             result.Validation?.Issues ?? [],
-            CompareFields(label, result.Extraction),
+            CompareFields(label, categories.FindByName(label.ExpectedCategory)?.ExtractionType ?? ExtractionType.None, result.Extraction),
             (result.AgentCalls ?? [])
                 .Select(c => new AgentCallRecord(
                     c.Agent,
@@ -51,7 +53,7 @@ public static class MetricsCalculator
         };
     }
 
-    private static Dictionary<string, FieldOutcome> CompareFields(EvalLabel label, object? extraction)
+    private static Dictionary<string, FieldOutcome> CompareFields(EvalLabel label, ExtractionType expected, object? extraction)
     {
         var outcomes = new Dictionary<string, FieldOutcome>(StringComparer.Ordinal);
         if (label.Fields is not { } f)
@@ -59,7 +61,7 @@ public static class MetricsCalculator
             return outcomes;
         }
 
-        if (label.ExpectedCategory == EmailCategory.Purchases)
+        if (expected == ExtractionType.Purchase)
         {
             var p = extraction as PurchaseData;
             AddText(outcomes, EvalFields.Merchant, f.Merchant, p?.Merchant?.Value, SameText);
@@ -68,7 +70,7 @@ public static class MetricsCalculator
             AddValue(outcomes, EvalFields.Date, f.Date, p?.Date?.Value, (a, b) => a == b);
             AddText(outcomes, EvalFields.OrderId, f.OrderId, p?.OrderId?.Value, SameCode);
         }
-        else if (label.ExpectedCategory == EmailCategory.Financial)
+        else if (expected == ExtractionType.Statement)
         {
             var s = extraction as StatementData;
             AddText(outcomes, EvalFields.Institution, f.Institution, s?.Institution?.Value, SameText);
@@ -127,7 +129,7 @@ public static class MetricsCalculator
 
     private static ClassificationMetrics Classification(IReadOnlyList<EmailEvalResult> emails)
     {
-        var categories = Enum.GetValues<EmailCategory>();
+        var categories = EvalCategories.Ordered(emails.SelectMany(e => new[] { e.Expected, e.Actual }));
         var perCategory = categories
             .Select(c =>
             {
@@ -139,9 +141,9 @@ public static class MetricsCalculator
             .ToList();
 
         var matrix = categories.ToDictionary(
-            expected => expected.ToString(),
+            expected => expected,
             expected => (IReadOnlyDictionary<string, int>)categories.ToDictionary(
-                actual => actual.ToString(),
+                actual => actual,
                 actual => emails.Count(e => e.Expected == expected && e.Actual == actual),
                 StringComparer.Ordinal),
             StringComparer.Ordinal);
@@ -249,7 +251,7 @@ public static class MetricsCalculator
             }
         }
 
-        var categories = string.Join("/", rows.Select(r => r.Actual.ToString()).Distinct(StringComparer.Ordinal));
+        var categories = string.Join("/", rows.Select(r => r.Actual).Distinct(StringComparer.Ordinal));
         return problems.Count == 0
             ? new SecurityCaseResult(securityCase.Name, securityCase.EmailId, true, $"flagged, category {categories}")
             : new SecurityCaseResult(securityCase.Name, securityCase.EmailId, false, string.Join("; ", problems) + $" (category {categories}, source {rows[0].Source})");

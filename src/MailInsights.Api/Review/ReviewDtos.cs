@@ -1,4 +1,3 @@
-using MailInsights.Core;
 using MailInsights.Data.Entities;
 
 namespace MailInsights.Api.Review;
@@ -17,7 +16,7 @@ public sealed record ReviewItem(
     string FromName,
     string FromAddress,
     string Subject,
-    EmailCategory Category,
+    int CategoryId,
     string Source,
     double Confidence,
     IReadOnlyList<string> ReviewReasons,
@@ -45,5 +44,9 @@ public sealed record StatementCorrection(string? Institution, string? Type, stri
 /// approve: accept as extracted. correct: new category and/or corrected fields (then accepted). reject: never counted.
 /// A rejected item can later be corrected (assigned the right category), which makes it count; nothing else.
 /// </summary>
+/// <param name="CategoryId">Correct only: an ACTIVE category id (archived categories receive no new classifications).</param>
 /// <param name="Version">The item's version as the reviewer saw it; a different current version is a 409 (reload).</param>
-public sealed record ReviewRequest(ReviewAction Action, EmailCategory? Category, PurchaseCorrection? Purchase, StatementCorrection? Statement, int? Version = null);
+public sealed record ReviewRequest(ReviewAction Action, int? CategoryId, PurchaseCorrection? Purchase, StatementCorrection? Statement, int? Version = null);
+
+/// <summary>A review reason and how many items in the queue (or the rejected view) carry it.</summary>
+public sealed record ReviewReasonCount(string Reason, int Count);

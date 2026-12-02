@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using MailInsights.Agents;
 using MailInsights.Api;
 using MailInsights.Api.Accounts;
+using MailInsights.Api.Categories;
 using MailInsights.Api.Health;
 using MailInsights.Api.Pipeline;
 using MailInsights.Api.Review;
@@ -66,6 +67,7 @@ builder.Services.AddHostedService<RunProcessor>();
 builder.Services.AddSingleton(sp => AppTime.ResolveZone(sp.GetRequiredService<IOptions<AppOptions>>().Value.TimeZone));
 builder.Services.AddScoped<StatsService>();
 builder.Services.AddScoped<ReviewService>();
+builder.Services.AddScoped<CategoryService>();
 
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
@@ -78,7 +80,7 @@ builder.Services.AddCors();
 builder.Services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>()
     .Configure<IOptions<DashboardOptions>>((cors, dashboard) => cors.AddDefaultPolicy(policy => policy
         .WithOrigins(dashboard.Value.Origin)
-        .WithMethods("GET", "POST", "PATCH")
+        .WithMethods("GET", "POST", "PATCH", "PUT", "DELETE")
         .WithHeaders("Content-Type", ClientHeader.Name)));
 
 builder.Services.AddMailInsightsHealthChecks();
@@ -103,6 +105,7 @@ app.MapRunEndpoints();
 app.MapStatsEndpoints();
 app.MapReviewEndpoints();
 app.MapAccountEndpoints();
+app.MapCategoryEndpoints();
 app.MapGet("/api/settings", (IOptions<AppOptions> options) => TypedResults.Ok(new AppSettingsDto(options.Value.TimeZone)))
     .WithTags("Settings")
     .WithSummary("Settings the dashboard needs, such as the time zone that dates and presets use.");

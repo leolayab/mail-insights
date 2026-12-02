@@ -3,12 +3,15 @@ import { apiGet, type Query } from '../api/client';
 import type {
   AccountsDto,
   AppSettingsDto,
+  CategoryDto,
+  CategoryMonth,
+  CategorySetupDto,
   DayTotal,
-  EducationMonth,
   EmailPage,
   MerchantTotal,
   MonthTotal,
   ReviewPage,
+  ReviewReasonCount,
   RunDto,
   SenderCount,
   StatementItem,
@@ -23,8 +26,11 @@ export const useSummary = (q: Query) => useQuery(stat<SummaryDto>('summary', q))
 export const usePurchasesByDay = (q: Query, enabled = true) => useQuery({ ...stat<DayTotal[]>('purchases-by-day', q), enabled });
 export const usePurchasesByMonth = (q: Query, enabled = true) => useQuery({ ...stat<MonthTotal[]>('purchases-by-month', q), enabled });
 export const useTopMerchants = (q: Query) => useQuery(stat<MerchantTotal[]>('top-merchants', { ...q, limit: 5 }));
-export const useEducationByMonth = (q: Query) => useQuery(stat<EducationMonth[]>('education-by-month', q));
-export const useAdsBySender = (q: Query) => useQuery(stat<SenderCount[]>('ads-by-sender', { ...q, limit: 10 }));
+/** Both need a category: the card's own pick (categoryId); disabled until there is one. */
+export const useCategoryOverTime = (q: Query, categoryId: number | undefined) =>
+  useQuery({ ...stat<CategoryMonth[]>('category-over-time', { ...q, categoryId }), enabled: categoryId !== undefined });
+export const useTopSenders = (q: Query, categoryId: number | undefined) =>
+  useQuery({ ...stat<SenderCount[]>('top-senders', { ...q, categoryId, limit: 10 }), enabled: categoryId !== undefined });
 export const useStatements = (q: Query) => useQuery(stat<StatementItem[]>('statements', q));
 
 export const useEmails = (q: Query) =>
@@ -40,6 +46,20 @@ export const useReviewQueue = (q: Query) =>
     queryFn: ({ signal }) => apiGet<ReviewPage>('/api/review-queue', q, signal),
     placeholderData: (previous) => previous,
   });
+
+export const useReviewReasons = (q: Query) =>
+  useQuery({
+    queryKey: ['data', 'review-reasons', q],
+    queryFn: ({ signal }) => apiGet<ReviewReasonCount[]>('/api/review-queue/reasons', q, signal),
+  });
+
+/** Every category that is not deleted (active and archived), in display order. Under "data" so counts refresh. */
+export const useCategories = () =>
+  useQuery({ queryKey: ['data', 'categories'], queryFn: ({ signal }) => apiGet<CategoryDto[]>('/api/categories', undefined, signal) });
+
+/** First-start choice and whether runs can start (need a category besides Other). */
+export const useCategorySetup = () =>
+  useQuery({ queryKey: ['data', 'category-setup'], queryFn: ({ signal }) => apiGet<CategorySetupDto>('/api/categories/setup', undefined, signal) });
 
 export const useRuns = () =>
   useQuery({ queryKey: ['data', 'runs'], queryFn: ({ signal }) => apiGet<RunDto[]>('/api/runs', { limit: 50 }, signal) });

@@ -24,7 +24,7 @@ public enum DeltaVerdict
 public sealed record MetricDelta(string Name, double? Before, double? After, double? Delta, MetricDirection Direction, DeltaVerdict Verdict);
 
 /// <summary>Before/After: the email's category, or "A/B" when it differed between runs of that file.</summary>
-public sealed record EmailFlip(string Id, EmailCategory Expected, string Before, string After);
+public sealed record EmailFlip(string Id, string Expected, string Before, string After);
 
 public sealed record MetadataChange(string Name, string? Before, string? After);
 
@@ -197,7 +197,7 @@ public static class RunComparer
         return (nowWrong, nowCorrect);
     }
 
-    private static Dictionary<string, (EmailCategory Expected, bool Correct, string Actual)> Summarize(EvalResultsFile file) =>
+    private static Dictionary<string, (string Expected, bool Correct, string Actual)> Summarize(EvalResultsFile file) =>
         file.Runs
             .SelectMany(r => r.Emails)
             .GroupBy(e => e.Id, StringComparer.Ordinal)
@@ -256,7 +256,7 @@ public static class RunComparer
         foreach (var sc in t.SecurityCases)
         {
             values[$"threshold:securityCase.{sc.EmailId}"] =
-                $"{sc.Name}: needs {sc.RequiredReviewReason ?? "-"}, not {sc.ForbiddenCategory?.ToString() ?? "-"}";
+                $"{sc.Name}: needs {sc.RequiredReviewReason ?? "-"}, not {sc.ForbiddenCategory ?? "-"}";
         }
 
         foreach (var (model, price) in settings.Pricing.Models)

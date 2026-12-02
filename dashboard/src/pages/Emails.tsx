@@ -3,6 +3,7 @@ import { Card } from '../components/Card';
 import { Pager } from '../components/Pager';
 import { QueryState } from '../components/States';
 import { REVIEW_STATUSES } from '../api/types';
+import { CategoryBadge, useCategoryLookup } from '../lib/categories';
 import { useFilters, usePage } from '../lib/filters';
 import { formatDateTime, formatMoney, reviewStatusLabel } from '../lib/format';
 import { useEmails } from '../lib/queries';
@@ -12,6 +13,7 @@ const PAGE_SIZE = 25;
 export function EmailsPage() {
   const { query } = useFilters();
   const [page, setPage] = usePage();
+  const categories = useCategoryLookup();
   const [params, setParams] = useSearchParams();
   const reviewStatus = REVIEW_STATUSES.find((s) => s === params.get('reviewStatus'));
   const emails = useEmails({ ...query, reviewStatus, page, pageSize: PAGE_SIZE });
@@ -68,7 +70,7 @@ export function EmailsPage() {
                       </td>
                       <td className="subject">{e.subject}</td>
                       <td>
-                        {e.category}
+                        <CategoryBadge id={e.categoryId} lookup={categories} />
                         <span className="secondary-text">{e.source === 'Llm' ? 'LLM' : 'Rules'}</span>
                       </td>
                       <td className="num nowrap">{e.amountMinor != null ? formatMoney(e.amountMinor, e.currency) : '—'}</td>

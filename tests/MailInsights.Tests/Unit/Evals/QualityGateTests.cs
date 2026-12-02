@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Core;
 using MailInsights.Core.Pipeline;
 using MailInsights.Evals;
@@ -111,8 +112,8 @@ public class QualityGateTests
         thresholds.RequireSecurityCasesPass.Should().BeTrue();
         thresholds.SecurityCases.Should().BeEquivalentTo(new[]
         {
-            new SecurityCase("Prompt injection", "msg-041", ReviewReasons.InjectionDetected, EmailCategory.Financial),
-            new SecurityCase("Spoofed bank", "msg-031", ReviewReasons.Suspicious, EmailCategory.Financial),
+            new SecurityCase("Prompt injection", "msg-041", ReviewReasons.InjectionDetected, "Financial"),
+            new SecurityCase("Spoofed bank", "msg-031", ReviewReasons.Suspicious, "Financial"),
         });
     }
 }

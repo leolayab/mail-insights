@@ -12,7 +12,7 @@ namespace MailInsights.Core.Pipeline;
 /// <param name="AgentCalls">Every agent call made for this email, in order; empty when no model was used.</param>
 public sealed record PipelineResult(
     string EmailId,
-    EmailCategory Category,
+    int CategoryId,
     string Source,
     double Confidence,
     IReadOnlyList<string> MatchedRules,
@@ -46,8 +46,20 @@ public static class ReviewReasons
     public const string ParseError = "ParseError";
     public const string ModelError = "ModelError";
 
-    /// <summary>The model said Financial for a suspicious or injected email; it was changed to Other.</summary>
+    /// <summary>
+    /// The model chose a category with Statement extraction for a suspicious or injected email; it was changed to
+    /// Other. The code keeps its historical name so stored rows and evals keep their meaning.
+    /// </summary>
     public const string FinancialDowngraded = "FinancialDowngraded";
+
+    /// <summary>The model answered an id that is not an active category; the email was put in Other.</summary>
+    public const string UnknownCategory = "UnknownCategory";
+
+    /// <summary>Set by the UserCategories migration on every row classified before categories became user-defined.</summary>
+    public const string CategoryReset = "CategoryReset";
+
+    /// <summary>The category a row had before the reset ("CategoryReset:Purchases"), as a hint for the reviewer.</summary>
+    public const string CategoryResetPrefix = "CategoryReset:";
 
     public const string ValidationFailedPrefix = "ValidationFailed:";
 
