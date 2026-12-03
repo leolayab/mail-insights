@@ -11,7 +11,7 @@ namespace MailInsights.Tests.Dataset;
 /// <summary>The real config/rules.json against the dataset: precise first, complete second.</summary>
 public class RulesDatasetTests
 {
-    private static readonly RuleClassifier Classifier = new(RulesConfigLoader.Load(RepoPaths.RulesFile), DemoCategories.Set);
+    private static readonly RuleEngine Classifier = new(DemoRules.Config, DemoCategories.Set);
     private static readonly JsonFolderMailSource Source = new(RepoPaths.EmailsFolder);
 
     private static async Task<RuleResult> ClassifyAsync(string id)

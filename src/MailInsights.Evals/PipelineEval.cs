@@ -21,15 +21,15 @@ public static class PipelineEval
     public static Task<int> RunAsync(
         IConfiguration configuration,
         IMailSource source,
-        RulesConfig rules,
+        string fixturePath,
         TextWriter output,
         CancellationToken ct) =>
-        RunAsync(configuration, source, rules, output, PipelineReport.Summary, ct);
+        RunAsync(configuration, source, fixturePath, output, PipelineReport.Summary, ct);
 
     public static async Task<int> RunAsync(
         IConfiguration configuration,
         IMailSource source,
-        RulesConfig rules,
+        string fixturePath,
         TextWriter output,
         PipelineReport report,
         CancellationToken ct)
@@ -48,12 +48,12 @@ public static class PipelineEval
 
         using var loggerFactory = LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning));
         using var clients = LlmProviders.For(llm).CreateClients(llm);
-        var categories = await EvalCategories.LoadDemoAsync(ct).ConfigureAwait(false);
+        var (categories, rules) = await EvalCategories.LoadDemoAsync(fixturePath, ct).ConfigureAwait(false);
         var version = PromptHash.PipelineVersion(categories);
         var pipeline = new EmailPipeline(
             source,
             categories,
-            new RuleClassifier(rules, categories),
+            new RuleEngine(rules, categories),
             new ClassifierAgent(clients.Classifier, llm, categories, loggerFactory),
             new ExtractorAgent(clients.Extractor, llm, loggerFactory, promptVersion: version),
             new EvidenceValidator(TimeProvider.System),

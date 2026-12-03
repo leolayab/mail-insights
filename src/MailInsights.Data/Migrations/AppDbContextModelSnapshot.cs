@@ -173,6 +173,37 @@ namespace MailInsights.Data.Migrations
                     b.ToTable("Classifications");
                 });
 
+            modelBuilder.Entity("MailInsights.Data.Entities.ClassificationSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("MinConfidence")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("MinEvidence")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("MinMargin")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ClassificationSettings");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            MinConfidence = 0.84999999999999998,
+                            MinEvidence = 3.0,
+                            MinMargin = 0.20000000000000001
+                        });
+                });
+
             modelBuilder.Entity("MailInsights.Data.Entities.Email", b =>
                 {
                     b.Property<string>("Id")
@@ -450,6 +481,52 @@ namespace MailInsights.Data.Migrations
                     b.ToTable("Purchases");
                 });
 
+            modelBuilder.Entity("MailInsights.Data.Entities.Rule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsExclusion")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Weight")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId", "Type", "Value")
+                        .IsUnique();
+
+                    b.ToTable("Rules");
+                });
+
             modelBuilder.Entity("MailInsights.Data.Entities.Statement", b =>
                 {
                     b.Property<int>("Id")
@@ -482,6 +559,42 @@ namespace MailInsights.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Statements");
+                });
+
+            modelBuilder.Entity("MailInsights.Data.Entities.TrustedSenderEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Domain")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OrganizationName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Domain")
+                        .IsUnique();
+
+                    b.ToTable("TrustedSenders", (string)null);
                 });
 
             modelBuilder.Entity("MailInsights.Data.Entities.Classification", b =>
@@ -540,6 +653,17 @@ namespace MailInsights.Data.Migrations
                     b.Navigation("Email");
                 });
 
+            modelBuilder.Entity("MailInsights.Data.Entities.Rule", b =>
+                {
+                    b.HasOne("MailInsights.Data.Entities.Category", "Category")
+                        .WithMany("Rules")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+                });
+
             modelBuilder.Entity("MailInsights.Data.Entities.Statement", b =>
                 {
                     b.HasOne("MailInsights.Data.Entities.Email", "Email")
@@ -549,6 +673,11 @@ namespace MailInsights.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Email");
+                });
+
+            modelBuilder.Entity("MailInsights.Data.Entities.Category", b =>
+                {
+                    b.Navigation("Rules");
                 });
 
             modelBuilder.Entity("MailInsights.Data.Entities.Email", b =>

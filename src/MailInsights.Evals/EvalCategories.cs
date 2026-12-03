@@ -1,18 +1,22 @@
 using MailInsights.Core.Categories;
+using MailInsights.Core.Rules;
 using MailInsights.Data;
+using MailInsights.Data.Config;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace MailInsights.Evals;
 
 /// <summary>
-/// Evals run on the FICTIONAL demo set only: it is seeded into a temporary SQLite database (migrated like the real one)
-/// and loaded back as the pipeline would load it, then the database is deleted. Labels and reports use category
+/// Evals run on the FICTIONAL demo set only: the demo categories and the demo rules (data/demo/demo-config.json) are
+/// seeded into a temporary SQLite database (migrated like the real one) and loaded back as a run would load them, then
+/// the database is deleted. Labels and reports use category
 /// names; results map the pipeline's category ids back to names here.
 /// </summary>
 public static class EvalCategories
 {
-    public static async Task<CategorySet> LoadDemoAsync(CancellationToken ct)
+    /// <param name="fixturePath">The demo configuration (rules, trusted senders, settings), data/demo/demo-config.json.</param>
+    public static async Task<DemoSet> LoadDemoAsync(string fixturePath, CancellationToken ct)
     {
         var folder = Path.Combine(Path.GetTempPath(), "mail-insights-evals-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -24,8 +28,8 @@ public static class EvalCategories
             await using (db.ConfigureAwait(false))
             {
                 await db.Database.MigrateAsync(ct).ConfigureAwait(false);
-                await DemoCategorySeeder.SeedDemoAsync(db, DateTime.UtcNow, ct).ConfigureAwait(false);
-                return await db.LoadActiveSetAsync(ct).ConfigureAwait(false);
+                await DemoConfigSeeder.SeedAsync(db, fixturePath, TimeProvider.System, ct).ConfigureAwait(false);
+                return new DemoSet(await db.LoadActiveSetAsync(ct).ConfigureAwait(false), await RuleConfigCache.LoadAsync(db, ct).ConfigureAwait(false));
             }
         }
         finally
@@ -71,3 +75,6 @@ public static class EvalCategories
         }
     }
 }
+
+/// <summary>The demo categories and rules as a run sees them.</summary>
+public sealed record DemoSet(CategorySet Categories, RuleConfig Rules);

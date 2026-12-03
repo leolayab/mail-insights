@@ -17,7 +17,7 @@ namespace MailInsights.Tests.Unit.Agents;
 public sealed class DynamicCategoryPipelineTests : IDisposable
 {
     private static readonly JsonFolderMailSource Dataset = new(RepoPaths.EmailsFolder);
-    private static readonly RulesConfig Rules = RulesConfigLoader.Load(RepoPaths.RulesFile);
+    private static readonly RuleConfig Rules = DemoRules.Config;
 
     private static readonly LlmOptions Options = new()
     {
@@ -40,7 +40,7 @@ public sealed class DynamicCategoryPipelineTests : IDisposable
     private EmailPipeline Pipeline(CategorySet categories) => new(
         Dataset,
         categories,
-        new RuleClassifier(Rules, categories),
+        new RuleEngine(Rules, categories),
         new ClassifierAgent(_classifier, Options, categories, _logs),
         new ExtractorAgent(_extractor, Options, _logs),
         new EvidenceValidator(FixedTimeProvider.Default),

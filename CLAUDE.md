@@ -3,7 +3,7 @@
 Reads a mailbox (read-only), classifies emails into user-defined categories (stored only in the database; the system category Other is the fallback) with a deterministic + agentic pipeline, extracts purchase and statement data, and shows a dashboard.
 
 ## Architecture rules
-- Pipeline order: clean -> rules -> classifier agent (only if rules are unsure) -> extractor agent (only categories whose ExtractionType is Purchase or Statement) -> validation -> store.
+- Pipeline order: clean -> rules (RuleEngine, from the database) -> classifier agent (only if rules are unsure) -> extractor agent (only categories whose ExtractionType is Purchase or Statement) -> validation -> store.
 - Categories are data, never code: no logic may depend on a category name. Use the id, IsSystem or ExtractionType. The classifier prompt and its JSON schema are built at runtime from the active categories, and the model's answer is checked in code (unknown or inactive id -> Other + NeedsReview).
 - Deterministic code owns facts: amounts, dates, dedup and validation are C#, never the model.
 - Agents use Microsoft Agent Framework, structured output (JSON schema records), temperature 0.
@@ -30,7 +30,8 @@ Reads a mailbox (read-only), classifies emails into user-defined categories (sto
 - Tests: xUnit + FluentAssertions; write tests before rules and validators.
 - Test layout (tests/MailInsights.Tests): Unit/<Project>/ for fast isolated tests, Dataset/ for data/emails + labels.json checks, Integration/<Project>/ for tests that run real hosts (mark the class [Trait("Category", "Integration")]), Support/ for shared helpers. Namespaces follow folders.
 - MCP tools are registered once in MailServerSetup.AddMailServer; Program (stdio) and integration tests (in-memory pipes) both use it. New tools go there and get an integration test.
-- The fictional demo set lives in MailInsights.Core/Categories/DemoCategories.cs (and the demo rules in config/rules.json until rules move to the database; API runs apply them only to the demo mailbox). Tests and evals seed it into temporary databases only (TempDatabase, ApiFactory, EvalCategories); the API never seeds it automatically.
+- The fictional demo set lives in MailInsights.Core/Categories/DemoCategories.cs (categories) and data/demo/demo-config.json (rules, trusted senders, settings, in the export format). Tests and evals seed it into temporary databases only (TempDatabase, ApiFactory, DemoRules, EvalCategories); the API never seeds it automatically.
+- Rules, trusted senders and settings live in the database. Every write to them (or to categories) calls RuleConfigCache.Invalidate() after it is committed. Matched rules are stored as ids ("rule:42:SubjectContains:4:+2"), never values.
 - Small commits per phase; run `dotnet test` and the evals runner before each commit.
 
 ## Commands

@@ -7,6 +7,7 @@ using MailInsights.Api.Pipeline;
 using MailInsights.Core;
 using MailInsights.Core.Categories;
 using MailInsights.Core.Pipeline;
+using MailInsights.Core.Rules;
 using MailInsights.Data;
 using MailInsights.Data.Entities;
 using MailInsights.Mail;
@@ -28,6 +29,7 @@ public sealed partial class RunExecutor(
     AccountSources mailSources,
     MailProviderRegistry providers,
     PipelineFactory pipelines,
+    RuleConfigCache ruleCache,
     AgentClients clients,
     IOptions<RunsOptions> runsOptions,
     IOptions<PricingOptions> pricing,
@@ -39,6 +41,9 @@ public sealed partial class RunExecutor(
 
     /// <summary>The active categories, snapshotted when the run starts: edits during the run apply to the next one.</summary>
     private CategorySet _categories = null!;
+
+    /// <summary>The rules, trusted senders and settings, snapshotted with the categories.</summary>
+    private RuleConfig _rules = RuleConfig.Empty;
 
     public Task ExecuteAsync(Guid runId, CancellationToken ct) => ExecuteAsync(runId, default, ct);
 
@@ -91,6 +96,7 @@ public sealed partial class RunExecutor(
 
             // Checked again here (the endpoint checks first): categories may have been archived while it was queued.
             _categories = await db.LoadActiveSetAsync(ct).ConfigureAwait(false);
+            _rules = await ruleCache.GetAsync(db, ct).ConfigureAwait(false);
             if (!_categories.HasUserCategories)
             {
                 throw new NoCategoriesException(CategoryService.RunBlockedMessage);
@@ -250,7 +256,7 @@ public sealed partial class RunExecutor(
         row.ProcessedFrom = (after?.ReceivedAt ?? since)?.UtcDateTime;
 
         var source = mailSources.Create(account);
-        var pipeline = pipelines.Create(source, _categories, account.IsDemo);
+        var pipeline = pipelines.Create(source, _categories, _rules);
         var max = runsOptions.Value.MaxEmailsPerAccount;
         var pageSize = Math.Clamp(runsOptions.Value.PageSize, 1, MailLimits.MaxListLimit);
 
@@ -413,7 +419,6 @@ public sealed partial class RunExecutor(
         var accounts = await db.MailAccounts.ToDictionaryAsync(a => a.Id, ct).ConfigureAwait(false);
         var messages = new List<EmailMessage>();
         var accountOfEmail = new Dictionary<string, Guid>(StringComparer.Ordinal);
-        var demoEmails = new HashSet<string>(StringComparer.Ordinal);
         IMailSource? anySource = null;
         foreach (var group in pending.GroupBy(p => p.AccountId ?? MailAccount.DemoAccountId))
         {
@@ -447,10 +452,6 @@ public sealed partial class RunExecutor(
             foreach (var message in fetched)
             {
                 accountOfEmail[message.Id] = account.Id;
-                if (account.IsDemo)
-                {
-                    demoEmails.Add(message.Id);
-                }
             }
 
             messages.AddRange(fetched);
@@ -463,16 +464,7 @@ public sealed partial class RunExecutor(
             return;
         }
 
-        // Demo rules apply only to the demo mailbox's emails (see PipelineFactory.Create), so each group gets its pipeline.
-        foreach (var demo in new[] { true, false })
-        {
-            var group = messages.Where(m => demoEmails.Contains(m.Id) == demo).ToList();
-            if (group.Count > 0)
-            {
-                await SaveAllAsync(run, null, pipelines.Create(anySource, _categories, demo), group, id => accountOfEmail.GetValueOrDefault(id), ct)
-                    .ConfigureAwait(false);
-            }
-        }
+        await SaveAllAsync(run, null, pipelines.Create(anySource, _categories, _rules), messages, id => accountOfEmail.GetValueOrDefault(id), ct).ConfigureAwait(false);
     }
 
     /// <summary>

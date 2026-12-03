@@ -41,4 +41,24 @@ public static class TextNormalizer
 
         return sb.ToString();
     }
+
+    /// <summary>Removes accents only, keeping case and spacing ("Calificación" -> "Calificacion").</summary>
+    public static string RemoveAccents(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        var sb = new StringBuilder(text.Length);
+        foreach (var ch in text.Normalize(NormalizationForm.FormD))
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)
+            {
+                sb.Append(ch);
+            }
+        }
+
+        return sb.ToString().Normalize(NormalizationForm.FormC);
+    }
 }

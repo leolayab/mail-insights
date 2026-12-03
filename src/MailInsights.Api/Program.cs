@@ -3,13 +3,14 @@ using MailInsights.Agents;
 using MailInsights.Api;
 using MailInsights.Api.Accounts;
 using MailInsights.Api.Categories;
+using MailInsights.Api.Config;
+using MailInsights.Api.Rules;
 using MailInsights.Api.Health;
 using MailInsights.Api.Pipeline;
 using MailInsights.Api.Review;
 using MailInsights.Api.Runs;
 using MailInsights.Api.Stats;
 using MailInsights.Api.Telemetry;
-using MailInsights.Core.Rules;
 using MailInsights.Data;
 using Microsoft.Extensions.Options;
 
@@ -44,9 +45,9 @@ builder.Services.AddMailInsightsData(sp => Path.GetFullPath(
 
 // Pipeline: rules, model clients (rules-only without Llm settings), a fresh read-only mail source per run.
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton(sp => RulesConfigLoader.Load(Path.Combine(
-    Path.GetFullPath(sp.GetRequiredService<IOptions<AppOptions>>().Value.ConfigFolder, sp.GetRequiredService<IHostEnvironment>().ContentRootPath),
-    "rules.json")));
+// Rules, trusted senders and settings live in the database; a shared cache is invalidated by every write.
+builder.Services.AddSingleton<RuleConfigCache>();
+builder.Services.AddScoped<MailInsights.Data.Config.ConfigTransfer>();
 builder.Services.AddSingleton(sp => AgentClients.FromConfiguration(
     sp.GetRequiredService<IConfiguration>(),
     sp.GetRequiredService<ILoggerFactory>().CreateLogger<AgentClients>()));
@@ -68,6 +69,8 @@ builder.Services.AddSingleton(sp => AppTime.ResolveZone(sp.GetRequiredService<IO
 builder.Services.AddScoped<StatsService>();
 builder.Services.AddScoped<ReviewService>();
 builder.Services.AddScoped<CategoryService>();
+builder.Services.AddScoped<RuleService>();
+builder.Services.AddScoped<RulePreviewService>();
 
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
@@ -106,6 +109,8 @@ app.MapStatsEndpoints();
 app.MapReviewEndpoints();
 app.MapAccountEndpoints();
 app.MapCategoryEndpoints();
+app.MapRuleEndpoints();
+app.MapConfigEndpoints();
 app.MapGet("/api/settings", (IOptions<AppOptions> options) => TypedResults.Ok(new AppSettingsDto(options.Value.TimeZone)))
     .WithTags("Settings")
     .WithSummary("Settings the dashboard needs, such as the time zone that dates and presets use.");

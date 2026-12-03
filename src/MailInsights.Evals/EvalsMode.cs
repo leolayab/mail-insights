@@ -17,7 +17,7 @@ public sealed record EvalPaths(string Root, string Data, string Rules, string La
     public static EvalPaths Defaults(string root) => new(
         root,
         Path.Combine(root, "data", "emails"),
-        Path.Combine(root, "config", "rules.json"),
+        Path.Combine(root, "data", "demo", "demo-config.json"),
         Path.Combine(root, "data", "labels.json"),
         Path.Combine(root, "evals", "thresholds.json"),
         Path.Combine(root, "evals"));
@@ -71,8 +71,7 @@ public static class EvalsMode
 
         var thresholds = EvalStore.LoadThresholds(paths.Thresholds);
         var labels = await EvalStore.LoadLabelsAsync(paths.Labels, ct).ConfigureAwait(false);
-        var rules = await RulesConfigLoader.LoadAsync(paths.Rules, ct).ConfigureAwait(false);
-        var categories = await EvalCategories.LoadDemoAsync(ct).ConfigureAwait(false);
+        var (categories, rules) = await EvalCategories.LoadDemoAsync(paths.Rules, ct).ConfigureAwait(false);
         EvalCategories.RequireKnown(categories, labels.Select(l => l.ExpectedCategory));
 
         var pipelineOptions = new PipelineOptions();
@@ -102,7 +101,7 @@ public static class EvalsMode
         var pipeline = new EmailPipeline(
             source,
             categories,
-            new RuleClassifier(rules, categories),
+            new RuleEngine(rules, categories),
             new ClassifierAgent(clients.Classifier, llm, categories, loggerFactory),
             new ExtractorAgent(clients.Extractor, llm, loggerFactory, promptVersion: PromptHash.PipelineVersion(categories)),
             new EvidenceValidator(TimeProvider.System),

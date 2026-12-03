@@ -12,6 +12,10 @@ import type {
   MonthTotal,
   ReviewPage,
   ReviewReasonCount,
+  RuleDto,
+  RuleStatsDto,
+  TrustedSenderDto,
+  ClassificationSettingsDto,
   RunDto,
   SenderCount,
   StatementItem,
@@ -56,6 +60,23 @@ export const useReviewReasons = (q: Query) =>
 /** Every category that is not deleted (active and archived), in display order. Under "data" so counts refresh. */
 export const useCategories = () =>
   useQuery({ queryKey: ['data', 'categories'], queryFn: ({ signal }) => apiGet<CategoryDto[]>('/api/categories', undefined, signal) });
+
+/** A category's rules. Under "data" so a change anywhere refreshes them. */
+export const useRules = (categoryId: number) =>
+  useQuery({ queryKey: ['data', 'rules', categoryId], queryFn: ({ signal }) => apiGet<RuleDto[]>(`/api/categories/${categoryId}/rules`, undefined, signal) });
+
+/** How often each rule fired, and rules vs LLM per category (last 30 days). */
+export const useRuleStats = () =>
+  useQuery({ queryKey: ['data', 'rule-stats'], queryFn: ({ signal }) => apiGet<RuleStatsDto>('/api/rules/stats', undefined, signal) });
+
+export const useTrustedSenders = () =>
+  useQuery({ queryKey: ['data', 'trusted-senders'], queryFn: ({ signal }) => apiGet<TrustedSenderDto[]>('/api/trusted-senders', undefined, signal) });
+
+export const useClassificationSettings = () =>
+  useQuery({
+    queryKey: ['data', 'classification-settings'],
+    queryFn: ({ signal }) => apiGet<ClassificationSettingsDto>('/api/classification-settings', undefined, signal),
+  });
 
 /** First-start choice and whether runs can start (need a category besides Other). */
 export const useCategorySetup = () =>

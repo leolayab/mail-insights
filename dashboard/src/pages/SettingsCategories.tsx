@@ -6,6 +6,8 @@ import { Card } from '../components/Card';
 import { QueryState } from '../components/States';
 import { formatCount } from '../lib/format';
 import { useCategories } from '../lib/queries';
+import { RulePreviewCard } from './settings/RulePreview';
+import { RulesPanel } from './settings/Rules';
 
 const DESCRIPTION_MIN = 20;
 const DESCRIPTION_MAX = 500;
@@ -98,9 +100,10 @@ function CategoryForm({ category, onDone, onCancel }: { category?: CategoryDto; 
   );
 }
 
-export function CategoriesPanel() {
+function CategoriesCard() {
   const categories = useCategories();
   const [editing, setEditing] = useState<number | 'new' | null>(null);
+  const [rulesOf, setRulesOf] = useState<number | null>(null);
   const reorder = useCategoryWrite((ids: number[]) => request<CategoryDto[]>('PUT', '/api/categories/order', { body: { ids } }));
   const archive = useCategoryWrite((c: CategoryDto) => request<CategoryDto>('POST', `/api/categories/${c.id}/${c.isActive ? 'archive' : 'restore'}`));
   const remove = useCategoryWrite((c: CategoryDto) => request<void>('DELETE', `/api/categories/${c.id}`));
@@ -193,6 +196,15 @@ export function CategoriesPanel() {
                           <button type="button" className="button button-small" onClick={() => setEditing(c.id)}>
                             Edit
                           </button>{' '}
+                          <button
+                            type="button"
+                            className="button button-small"
+                            aria-pressed={rulesOf === c.id}
+                            aria-label={`Rules of ${c.name}`}
+                            onClick={() => setRulesOf(rulesOf === c.id ? null : c.id)}
+                          >
+                            Rules
+                          </button>{' '}
                           {!c.isSystem && (
                             <button type="button" className="button button-small" disabled={archive.isPending} onClick={() => archive.mutate(c)}>
                               {c.isActive ? 'Archive' : 'Restore'}
@@ -217,6 +229,10 @@ export function CategoriesPanel() {
                 </tbody>
               </table>
             </div>
+            {rulesOf !== null && list.some((c) => c.id === rulesOf) && (
+              // Keyed by category: switching categories discards any open editor of the previous one.
+              <RulesPanel key={rulesOf} category={list.find((c) => c.id === rulesOf)!} onClose={() => setRulesOf(null)} />
+            )}
             {editing === 'new' ? (
               <CategoryForm onDone={() => setEditing(null)} onCancel={() => setEditing(null)} />
             ) : (
@@ -233,5 +249,15 @@ export function CategoriesPanel() {
         </p>
       )}
     </Card>
+  );
+}
+
+/** Settings › Categories: the categories (with their rules) and "Test rules". */
+export function CategoriesPanel() {
+  return (
+    <div className="stack">
+      <CategoriesCard />
+      <RulePreviewCard />
+    </div>
   );
 }
