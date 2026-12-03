@@ -135,12 +135,47 @@ public sealed class StatsEndpointTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task Top_merchants_without_limit_returns_every_merchant_and_a_limit_applies_per_currency()
+    {
+        // 11 more COP merchants: 13 in COP, more than the old default of 10.
+        await _factory.WithDbAsync(async db =>
+        {
+            for (var i = 1; i <= 11; i++)
+            {
+                SeedData.Purchase(db, $"extra{i}", Sep05, $"Tienda {i:00}", 10_000 * i, "COP", from: $"ventas{i}@tienda.example");
+            }
+
+            await db.SaveChangesAsync();
+        });
+
+        var all = await Get<List<MerchantTotal>>("/api/stats/top-merchants");
+        var two = await Get<List<MerchantTotal>>("/api/stats/top-merchants?limit=2");
+
+        all.Count(m => m.Currency == "COP").Should().Be(13);
+        all.Count(m => m.Currency == "USD").Should().Be(2);
+        two.Select(m => (m.Merchant, m.Currency)).Should().Equal(
+            ("TiendaMax", "COP"), ("Libros", "COP"), ("ElectroCumbre", "USD"), ("TiendaMax", "USD"));
+    }
+
+    [Fact]
     public async Task Top_senders_without_limit_returns_every_sender()
     {
+        // 11 more Advertising senders: 13 in all, more than the old default of 10.
+        await _factory.WithDbAsync(async db =>
+        {
+            for (var i = 1; i <= 11; i++)
+            {
+                SeedData.Email(db, $"ad-extra{i}", DemoCategories.AdvertisingId, Sep05, $"promo{i:00}@ofertas.example");
+            }
+
+            await db.SaveChangesAsync();
+        });
+
         var all = await Get<List<SenderCount>>($"/api/stats/top-senders?categoryId={DemoCategories.AdvertisingId}");
         var one = await Get<List<SenderCount>>($"/api/stats/top-senders?categoryId={DemoCategories.AdvertisingId}&limit=1");
 
-        all.Select(a => a.Sender).Should().Equal("news@promo.example", "deals@mail.otra.example");
+        all.Should().HaveCount(13);
+        all.Take(2).Select(a => a.Sender).Should().Equal("news@promo.example", "deals@mail.otra.example");
         one.Select(a => a.Sender).Should().Equal("news@promo.example");
     }
 

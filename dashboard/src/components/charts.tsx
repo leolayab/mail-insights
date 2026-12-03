@@ -31,7 +31,7 @@ function TableView({ data, format, labelHeader, valueHeader }: { data: Point[]; 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0]);
   // Callers rebuild data on every render, so compare content, not identity.
-  const signature = data.map((d) => `${d.key}\u0000${d.value}`).join('\u0001');
+  const signature = data.map((d) => `${d.key}\u0000${d.label}\u0000${d.value}`).join('\u0001');
   const [seen, setSeen] = useState(signature);
   if (seen !== signature) {
     setSeen(signature);
