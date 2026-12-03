@@ -287,7 +287,8 @@ public sealed class ConfigTransfer(AppDbContext db, TimeProvider time)
             category.SortOrder = entry.SortOrder ?? category.SortOrder;
             if (!isSystem)
             {
-                category.IsActive = entry.IsActive ?? (replace || category.IsActive);
+                // Omitted: keep the current value in both modes (a new category starts active).
+                category.IsActive = entry.IsActive ?? category.IsActive;
                 category.ExtractionType = entry.ExtractionType ?? category.ExtractionType;
             }
 
@@ -295,6 +296,14 @@ public sealed class ConfigTransfer(AppDbContext db, TimeProvider time)
             (var added, var changed, var removed) = ApplyRules(category, entry.Rules ?? [], replace, now);
             (rulesCreated, rulesUpdated, rulesDeleted) = (rulesCreated + added, rulesUpdated + changed, rulesDeleted + removed);
             touched.Add(category);
+        }
+
+        if (replace && !touched.Contains(system))
+        {
+            // The system category always stays, but replace means its rules are replaced too (by none).
+            rulesDeleted += system.Rules.Count;
+            db.Rules.RemoveRange(system.Rules);
+            system.Rules.Clear();
         }
 
         if (replace)
@@ -415,7 +424,12 @@ public sealed class ConfigTransfer(AppDbContext db, TimeProvider time)
         await db.ClassificationSettings.SingleOrDefaultAsync(s => s.Id == ClassificationSettings.SingletonId, ct).ConfigureAwait(false)
             ?? db.ClassificationSettings.Add(new ClassificationSettings()).Entity;
 
-    /// <summary>Two rules are the same when type and value match, ignoring case for every letter.</summary>
+    /// <summary>
+    /// Two rules are the same when type and value match, ignoring case for every letter, except regexes: their case is
+    /// part of the pattern (\d is a digit, \D is anything else), so they are compared exactly.
+    /// </summary>
     public static string RuleKey(RuleType type, string normalizedValue) =>
-        type.ToString() + "\u0001" + CategoryDefinition.NameKey(normalizedValue);
+        type.ToString() + "\u0001" + (type == RuleType.SubjectRegex
+            ? (normalizedValue ?? string.Empty).Trim().Normalize(System.Text.NormalizationForm.FormC)
+            : CategoryDefinition.NameKey(normalizedValue));
 }

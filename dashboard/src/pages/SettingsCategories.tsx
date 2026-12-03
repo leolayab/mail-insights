@@ -230,7 +230,8 @@ function CategoriesCard() {
               </table>
             </div>
             {rulesOf !== null && list.some((c) => c.id === rulesOf) && (
-              <RulesPanel category={list.find((c) => c.id === rulesOf)!} onClose={() => setRulesOf(null)} />
+              // Keyed by category: switching categories discards any open editor of the previous one.
+              <RulesPanel key={rulesOf} category={list.find((c) => c.id === rulesOf)!} onClose={() => setRulesOf(null)} />
             )}
             {editing === 'new' ? (
               <CategoryForm onDone={() => setEditing(null)} onCancel={() => setEditing(null)} />

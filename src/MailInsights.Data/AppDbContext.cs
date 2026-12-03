@@ -144,9 +144,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
         modelBuilder.Entity<Rule>(e =>
         {
-            e.Property(x => x.Value).HasMaxLength(RuleValueValidator.MaxLength).UseCollation("NOCASE");
+            // Case-sensitive (regexes depend on case). The API and imports find duplicates in C# (RuleKey): ignoring case
+            // for every letter for words, domains and addresses, exactly for regexes. The index catches exact copies.
+            e.Property(x => x.Value).HasMaxLength(RuleValueValidator.MaxLength);
             e.Property(x => x.Note).HasMaxLength(Rule.NoteMaxLength);
-            // A safety net for ASCII; the API also compares values Unicode-aware in C# before saving.
             e.HasIndex(x => new { x.CategoryId, x.Type, x.Value }).IsUnique();
             e.HasOne(x => x.Category).WithMany(x => x.Rules).HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Cascade);
         });

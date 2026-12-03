@@ -285,4 +285,16 @@ public sealed class RuleEndpointTests : IDisposable
         (await _client.GetAsync(U("/api/review-queue/same/rule-suggestion"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await _client.GetAsync(U("/api/review-queue/missing/rule-suggestion"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
+
+    [Fact]
+    public async Task Regexes_that_differ_only_in_case_are_different_rules()
+    {
+        // \d (a digit) and \D (anything but a digit) are opposite patterns, even when matching ignores case.
+        await AddRuleOk(DemoCategories.PurchasesId, new { type = "SubjectRegex", value = @"^\d+$", weight = 2 });
+
+        (await AddRule(DemoCategories.PurchasesId, new { type = "SubjectRegex", value = @"^\D+$", weight = 2 })).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await Problem(await AddRule(DemoCategories.PurchasesId, new { type = "SubjectRegex", value = @"^\d+$", weight = 3 }))).Errors.Should().ContainKey("value");
+        var regexes = await _factory.WithDbAsync(db => db.Rules.Where(r => r.Type == RuleType.SubjectRegex).Select(r => r.Value).ToListAsync());
+        regexes.Should().BeEquivalentTo([@"^\d+$", @"^\D+$"]);
+    }
 }

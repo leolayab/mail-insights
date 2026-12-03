@@ -123,3 +123,20 @@ describe('First start', () => {
     expect(screen.getByRole('button', { name: 'Run now' })).toBeDisabled();
   });
 });
+
+describe('Rules panel', () => {
+  it('switching to another category closes an open New rule form', async () => {
+    mockFetch({ 'GET /api/categories/2/rules': () => json([]), 'GET /api/categories/3/rules': () => json([]), 'GET /api/rules/stats': () => json({ since: '2026-11-01T00:00:00Z', rules: [], categories: [] }) });
+    const user = userEvent.setup();
+    renderWithProviders(<CategoriesPanel />);
+
+    await user.click(await screen.findByRole('button', { name: 'Rules of Advertising' }));
+    await user.click(await screen.findByRole('button', { name: 'Add rule' }));
+    await user.type(screen.getByRole('form', { name: 'New rule' }).querySelector('input[name="value"]')!, 'oferta');
+
+    await user.click(screen.getByRole('button', { name: 'Rules of Education' }));
+
+    expect(await screen.findByRole('region', { name: 'Rules of Education' })).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'New rule' })).toBeNull();
+  });
+});

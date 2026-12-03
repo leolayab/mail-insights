@@ -201,4 +201,56 @@ public sealed class ConfigTransferTests : IDisposable
         await using var db = temp.CreateContext();
         (await db.Rules.CountAsync()).Should().Be(document.Categories!.Sum(c => c.Rules!.Count));
     }
+
+    [Fact]
+    public async Task Replace_without_isActive_keeps_an_archived_category_archived()
+    {
+        using var client = _source.CreateClient();
+        await client.PostAsync(U($"/api/categories/{DemoCategories.EducationId}/archive"), null);
+        var file = """
+            { "format": "mailinsights-config", "version": 1,
+              "categories": [ { "name": "Education" }, { "name": "Purchases", "isActive": true } ] }
+            """;
+
+        (await Import(client, file, "replace")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var categories = (await client.GetFromJsonAsync<List<CategoryDto>>(U("/api/categories"), ApiFactory.Json))!;
+        categories.Single(c => c.Id == DemoCategories.EducationId).IsActive.Should().BeFalse("an omitted isActive keeps the current value");
+
+        await Import(client, """{ "format": "mailinsights-config", "version": 1, "categories": [ { "name": "Education", "isActive": true } ] }""", "replace");
+        (await client.GetFromJsonAsync<List<CategoryDto>>(U("/api/categories"), ApiFactory.Json))!
+            .Single(c => c.Id == DemoCategories.EducationId).IsActive.Should().BeTrue("an explicit isActive is applied");
+    }
+
+    [Fact]
+    public async Task Replace_without_other_keeps_the_category_but_removes_its_rules()
+    {
+        using var client = _source.CreateClient();
+        (await client.PostAsJsonAsync(U($"/api/categories/{CategoryDefinition.OtherId}/rules"), new { type = "SubjectContains", value = "hola", weight = 3 }, ApiFactory.Json)).EnsureSuccessStatusCode();
+
+        var response = await Import(client, """{ "format": "mailinsights-config", "version": 1, "categories": [ { "name": "Purchases" } ] }""", "replace");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await _source.WithDbAsync(db => db.Rules.CountAsync(r => r.CategoryId == CategoryDefinition.OtherId))).Should().Be(0);
+        (await client.GetFromJsonAsync<List<CategoryDto>>(U("/api/categories"), ApiFactory.Json))!
+            .Should().ContainSingle(c => c.IsSystem && c.IsActive);
+    }
+
+    [Fact]
+    public async Task Import_keeps_regexes_that_differ_only_in_case_apart()
+    {
+        using var client = _source.CreateClient();
+        var file = """
+            { "format": "mailinsights-config", "version": 1,
+              "categories": [ { "name": "Purchases", "rules": [
+                { "type": "SubjectRegex", "value": "^\\d+$", "weight": 2 },
+                { "type": "SubjectRegex", "value": "^\\D+$", "weight": 2 } ] } ] }
+            """;
+
+        (await Import(client, file, "merge")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Import(client, file, "merge")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var regexes = await _source.WithDbAsync(db => db.Rules.Where(r => r.Type == Core.Rules.RuleType.SubjectRegex).Select(r => r.Value).ToListAsync());
+        regexes.Should().BeEquivalentTo([@"^\d+$", @"^\D+$"], "both kept, and the second import updated them instead of adding copies");
+    }
 }

@@ -235,18 +235,19 @@ function ReviewRow({ item, lookup, onSuggestion }: { item: ReviewItem; lookup: C
           item={item}
           lookup={lookup}
           onCancel={() => setCorrecting(false)}
-          onDone={(body) =>
-            review.mutate(body, {
-              onSuccess: () => {
+          onDone={(body) => {
+            // Continue from the save's own promise: the queue refresh can remove this row (and would drop a
+            // per-call callback). The suggestion is kept by the page, which stays mounted.
+            const changed = body.categoryId !== null && body.categoryId !== item.categoryId;
+            review
+              .mutateAsync(body)
+              .then(async () => {
                 setCorrecting(false);
-                if (body.categoryId !== null && body.categoryId !== item.categoryId) {
-                  fetchSuggestion(item.emailId)
-                    .then((s) => s && onSuggestion(s))
-                    .catch(() => undefined);
-                }
-              },
-            })
-          }
+                const suggestion = changed ? await fetchSuggestion(item.emailId) : null;
+                if (suggestion) onSuggestion(suggestion);
+              })
+              .catch(() => undefined); // The error is shown from review.isError.
+          }}
         />
       ) : item.reviewStatus === 'Rejected' ? (
         <div className="actions">

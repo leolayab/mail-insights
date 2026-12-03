@@ -105,6 +105,30 @@ describe('Review queue with user categories', () => {
   });
 });
 
+describe('Rule suggestion after a correction', () => {
+  it('is shown even though the corrected row leaves the queue', async () => {
+    let corrected = false;
+    mockFetch({
+      'GET /api/review-queue': () => json(page(corrected ? [] : [item({})])),
+      'PATCH /api/review-queue/m1': () => {
+        corrected = true;
+        return new Response(null, { status: 204 });
+      },
+      'GET /api/review-queue/m1/rule-suggestion': () => json({ categoryId: 3, type: 'SenderDomain', value: 'u.example', weight: 3 }),
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<ReviewQueuePage />, { route: '/review' });
+
+    const row = (await screen.findByText('Préstamo por vencer')).closest('li')!;
+    await user.click(within(row).getByRole('button', { name: 'Correct' }));
+    await user.selectOptions(within(row).getByLabelText('Category'), 'Education');
+    await user.click(within(row).getByRole('button', { name: 'Save correction' }));
+
+    expect(await screen.findByText(/Always classify sender/)).toHaveTextContent('Always classify sender u.example as Education?');
+    expect(screen.queryByText('Préstamo por vencer')).toBeNull();
+  });
+});
+
 describe('Reprocess with model', () => {
   it('starts a reprocess run, follows it and is disabled while it runs', async () => {
     let started = false;
