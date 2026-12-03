@@ -95,6 +95,8 @@ h1, h2, h3 { margin: 0; }
 }
 .filter-bar label, .inline-filter, .correct-form label { display: flex; flex-direction: column; gap: 2px; font-size: 0.75rem; color: var(--text-secondary); }
 .inline-filter { margin-bottom: 12px; max-width: 220px; }
+.inline-filters { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.inline-filters .inline-filter { flex: 1 1 180px; }
 .filter-sender input { min-width: 200px; }
 select, input {
   font: inherit; font-size: 0.875rem; padding: 6px 8px; border-radius: 6px;
