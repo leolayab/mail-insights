@@ -126,10 +126,38 @@ function PurchasesOverTime({ query }: { query: Query }) {
   );
 }
 
-function TopMerchants({ query }: { query: Query }) {
-  const merchants = useTopMerchants(query);
+/** Bars per currency in Top merchants; the table lists every merchant. */
+const MERCHANT_BARS = 5;
+/** Bars in Top senders; the table lists every sender. */
+const SENDER_BARS = 10;
+
+export function TopMerchants({ query }: { query: Query }) {
+  const { filters } = useFilters();
+  const lookup = useCategoryLookup();
+  const fromFilter = filters.categoryId ? Number(filters.categoryId) : undefined;
+  const [picked, setPicked] = useState<number>();
+  const categoryId = fromFilter ?? picked;
+  const merchants = useTopMerchants(query, categoryId);
+  // Only categories that extract purchases can have merchants (by ExtractionType, never by name).
+  const options = lookup.all.filter((c) => c.extractionType === 'Purchase' || c.id === categoryId);
   return (
     <Card title="Top merchants" subtitle="By trusted spend, ranked within each currency.">
+      <label className="card-picker">
+        <span>Category</span>
+        <select
+          value={categoryId ?? ''}
+          disabled={fromFilter !== undefined}
+          onChange={(e) => setPicked(e.target.value ? Number(e.target.value) : undefined)}
+          title={fromFilter !== undefined ? 'Set by the category filter' : undefined}
+        >
+          <option value="">All purchase categories</option>
+          {options.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.isActive ? c.name : `${c.name} (archived)`}
+            </option>
+          ))}
+        </select>
+      </label>
       <QueryState query={merchants} isEmpty={(rows) => rows.length === 0} empty="No trusted purchases for these filters.">
         {(rows) => (
           <>
@@ -138,6 +166,7 @@ function TopMerchants({ query }: { query: Query }) {
                 <h3 className="chart-title">{c}</h3>
                 <RankedBars
                   data={rows.filter((r) => r.currency === c).map((r) => ({ key: `${c}-${r.merchant}`, label: r.merchant, value: r.amountMinor }))}
+                  top={MERCHANT_BARS}
                   color={colorOf(c)}
                   format={(v) => formatMoney(v, c)}
                   labelHeader="Merchant"
@@ -193,6 +222,7 @@ export function TopSenders({ query }: { query: Query }) {
           {(rows) => (
             <RankedBars
               data={rows.map((r) => ({ key: r.sender, label: r.name || r.sender, value: r.count }))}
+              top={SENDER_BARS}
               color={lookup.colorOf(categoryId)}
               format={formatCount}
               labelHeader="Sender"

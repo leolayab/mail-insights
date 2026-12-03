@@ -29,12 +29,13 @@ const stat = <T>(name: string, query: Query) =>
 export const useSummary = (q: Query) => useQuery(stat<SummaryDto>('summary', q));
 export const usePurchasesByDay = (q: Query, enabled = true) => useQuery({ ...stat<DayTotal[]>('purchases-by-day', q), enabled });
 export const usePurchasesByMonth = (q: Query, enabled = true) => useQuery({ ...stat<MonthTotal[]>('purchases-by-month', q), enabled });
-export const useTopMerchants = (q: Query) => useQuery(stat<MerchantTotal[]>('top-merchants', { ...q, limit: 5 }));
-/** Both need a category: the card's own pick (categoryId); disabled until there is one. */
+/** Every merchant, ranked per currency (no limit): the chart shows the top, the table pages through all. */
+export const useTopMerchants = (q: Query, categoryId: number | undefined) => useQuery(stat<MerchantTotal[]>('top-merchants', { ...q, categoryId }));
+/** Both need a category: the card's own pick (categoryId); disabled until there is one. Top senders returns every sender. */
 export const useCategoryOverTime = (q: Query, categoryId: number | undefined) =>
   useQuery({ ...stat<CategoryMonth[]>('category-over-time', { ...q, categoryId }), enabled: categoryId !== undefined });
 export const useTopSenders = (q: Query, categoryId: number | undefined) =>
-  useQuery({ ...stat<SenderCount[]>('top-senders', { ...q, categoryId, limit: 10 }), enabled: categoryId !== undefined });
+  useQuery({ ...stat<SenderCount[]>('top-senders', { ...q, categoryId }), enabled: categoryId !== undefined });
 export const useStatements = (q: Query) => useQuery(stat<StatementItem[]>('statements', q));
 
 export const useEmails = (q: Query) =>

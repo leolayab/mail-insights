@@ -124,6 +124,27 @@ public sealed class StatsEndpointTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task Top_merchants_follow_the_category_filter()
+    {
+        var all = await Get<List<MerchantTotal>>("/api/stats/top-merchants");
+        var purchases = await Get<List<MerchantTotal>>($"/api/stats/top-merchants?categoryId={DemoCategories.PurchasesId}");
+        var education = await Get<List<MerchantTotal>>($"/api/stats/top-merchants?categoryId={DemoCategories.EducationId}");
+
+        purchases.Should().BeEquivalentTo(all, o => o.WithStrictOrdering());
+        education.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Top_senders_without_limit_returns_every_sender()
+    {
+        var all = await Get<List<SenderCount>>($"/api/stats/top-senders?categoryId={DemoCategories.AdvertisingId}");
+        var one = await Get<List<SenderCount>>($"/api/stats/top-senders?categoryId={DemoCategories.AdvertisingId}&limit=1");
+
+        all.Select(a => a.Sender).Should().Equal("news@promo.example", "deals@mail.otra.example");
+        one.Select(a => a.Sender).Should().Equal("news@promo.example");
+    }
+
+    [Fact]
     public async Task Category_over_time_counts_per_month_and_sender()
     {
         var months = await Get<List<CategoryMonth>>($"/api/stats/category-over-time?categoryId={DemoCategories.EducationId}");

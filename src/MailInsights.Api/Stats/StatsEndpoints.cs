@@ -18,15 +18,15 @@ public static class StatsEndpoints
                 Run(s, filter, zone, f => s.PurchasesByMonthAsync(f, ct), ct))
             .WithSummary("Trusted purchase totals per month (yyyy-MM) and currency.");
         stats.MapGet("/top-merchants", (StatsService s, [AsParameters] StatsFilter filter, TimeZoneInfo zone, CancellationToken ct, int? limit) =>
-                Run(s, filter, zone, f => s.TopMerchantsAsync(f, limit ?? 10, ct), ct, limit))
-            .WithSummary("Top merchants by trusted spend, per currency (limit per currency, default 10).");
+                Run(s, filter, zone, f => s.TopMerchantsAsync(f, limit, ct), ct, limit))
+            .WithSummary("Merchants by trusted spend, ranked per currency (limit per currency; omit it for every merchant).");
         stats.MapGet("/category-over-time", (StatsService s, [AsParameters] StatsFilter filter, TimeZoneInfo zone, CancellationToken ct) =>
                 RunForCategory(s, filter, zone, f => s.CategoryOverTimeAsync(f, ct), null, ct))
             .WithSummary("Trusted emails of one category (categoryId, required) per month, with the count per sender.");
 
         stats.MapGet("/top-senders", (StatsService s, [AsParameters] StatsFilter filter, TimeZoneInfo zone, CancellationToken ct, int? limit) =>
-                RunForCategory(s, filter, zone, f => s.TopSendersAsync(f, limit ?? 10, ct), limit, ct))
-            .WithSummary("Senders with the most trusted emails in one category (categoryId, required; default 10).");
+                RunForCategory(s, filter, zone, f => s.TopSendersAsync(f, limit, ct), limit, ct))
+            .WithSummary("Senders with the most trusted emails in one category (categoryId, required; limit optional, omit it for every sender).");
         stats.MapGet("/statements", (StatsService s, [AsParameters] StatsFilter filter, TimeZoneInfo zone, CancellationToken ct) =>
                 Run(s, filter, zone, f => s.StatementsAsync(f, ct), ct))
             .WithSummary("Trusted statements and account alerts, newest first.");

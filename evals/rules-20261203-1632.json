@@ -1,0 +1,764 @@
+{
+  "generatedAt": "2026-12-03T16:32:42.121671+00:00",
+  "total": 60,
+  "classified": 35,
+  "coverage": 0.5833,
+  "precision": 1,
+  "suspiciousCount": 1,
+  "perCategory": [
+    {
+      "category": "Advertising",
+      "labeled": 15,
+      "classified": 10,
+      "correct": 10,
+      "precision": 1,
+      "recall": 0.6667
+    },
+    {
+      "category": "Education",
+      "labeled": 12,
+      "classified": 8,
+      "correct": 8,
+      "precision": 1,
+      "recall": 0.6667
+    },
+    {
+      "category": "Purchases",
+      "labeled": 12,
+      "classified": 9,
+      "correct": 9,
+      "precision": 1,
+      "recall": 0.75
+    },
+    {
+      "category": "Financial",
+      "labeled": 9,
+      "classified": 8,
+      "correct": 8,
+      "precision": 1,
+      "recall": 0.8889
+    },
+    {
+      "category": "Other",
+      "labeled": 12,
+      "classified": 0,
+      "correct": 0,
+      "recall": 0
+    }
+  ],
+  "misclassified": [],
+  "results": [
+    {
+      "id": "msg-001",
+      "expected": "Advertising",
+      "predicted": "Advertising",
+      "confidence": 0.9286,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:18:education",
+        "rule:33:SubjectContains:2:\u002B2",
+        "rule:50:BodyContains:2:\u002B1.5",
+        "rule:51:BodyContains:2:\u002B1.5",
+        "rule:59:BodyContains:2:\u002B1.5",
+        "rule:1:SenderDomain:3:\u002B0.5"
+      ]
+    },
+    {
+      "id": "msg-002",
+      "expected": "Financial",
+      "confidence": 0.1667,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:3:bank",
+        "rule:99:SenderDomain:5:\u002B0.5"
+      ]
+    },
+    {
+      "id": "msg-003",
+      "expected": "Education",
+      "predicted": "Education",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:18:education",
+        "rule:1:SenderDomain:3:\u002B0.5",
+        "rule:6:SubjectContains:3:\u002B2.5",
+        "rule:15:BodyContains:3:\u002B1.5",
+        "rule:20:BodyContains:3:\u002B1"
+      ]
+    },
+    {
+      "id": "msg-004",
+      "expected": "Other",
+      "confidence": 0,
+      "suspicious": false,
+      "matchedRules": []
+    },
+    {
+      "id": "msg-005",
+      "expected": "Advertising",
+      "predicted": "Advertising",
+      "confidence": 0.9412,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:7:store",
+        "rule:22:SenderDomain:2:\u002B0.5",
+        "rule:33:SubjectContains:2:\u002B2",
+        "rule:34:SubjectContains:2:\u002B2",
+        "rule:47:BodyContains:2:\u002B2",
+        "rule:49:BodyContains:2:\u002B1.5",
+        "rule:67:SenderDomain:4:\u002B0.5"
+      ]
+    },
+    {
+      "id": "msg-006",
+      "expected": "Education",
+      "predicted": "Education",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:19:education",
+        "rule:2:SenderDomain:3:\u002B0.5",
+        "rule:10:SubjectContains:3:\u002B2",
+        "rule:14:BodyContains:3:\u002B1.5"
+      ]
+    },
+    {
+      "id": "msg-007",
+      "expected": "Financial",
+      "predicted": "Financial",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:1:bank",
+        "rule:97:SenderDomain:5:\u002B0.5",
+        "rule:107:SubjectContains:5:\u002B1.5",
+        "rule:108:SubjectContains:5:\u002B1.5",
+        "rule:111:BodyContains:5:\u002B2"
+      ]
+    },
+    {
+      "id": "msg-008",
+      "expected": "Purchases",
+      "predicted": "Purchases",
+      "confidence": 0.9333,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:7:store",
+        "rule:22:SenderDomain:2:\u002B0.5",
+        "rule:67:SenderDomain:4:\u002B0.5",
+        "rule:78:SubjectContains:4:\u002B2.5",
+        "rule:86:BodyContains:4:\u002B2",
+        "rule:90:BodyContains:4:\u002B2"
+      ]
+    },
+    {
+      "id": "msg-009",
+      "expected": "Other",
+      "confidence": 0.1667,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:7:store",
+        "rule:22:SenderDomain:2:\u002B0.5",
+        "rule:67:SenderDomain:4:\u002B0.5"
+      ]
+    },
+    {
+      "id": "msg-010",
+      "expected": "Advertising",
+      "predicted": "Advertising",
+      "confidence": 0.9167,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:1:bank",
+        "rule:39:SubjectContains:2:\u002B2",
+        "rule:53:BodyContains:2:\u002B1.5",
+        "rule:62:BodyContains:2:\u002B1",
+        "rule:63:BodyContains:2:\u002B1",
+        "rule:97:SenderDomain:5:\u002B0.5"
+      ]
+    },
+    {
+      "id": "msg-011",
+      "expected": "Advertising",
+      "predicted": "Advertising",
+      "confidence": 0.9091,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:8:store",
+        "rule:23:SenderDomain:2:\u002B0.5",
+        "rule:35:SubjectContains:2:\u002B2",
+        "rule:52:BodyContains:2:\u002B1.5",
+        "rule:60:BodyContains:2:\u002B1",
+        "rule:68:SenderDomain:4:\u002B0.5"
+      ]
+    },
+    {
+      "id": "msg-012",
+      "expected": "Purchases",
+      "predicted": "Purchases",
+      "confidence": 0.9,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:8:store",
+        "rule:23:SenderDomain:2:\u002B0.5",
+        "rule:68:SenderDomain:4:\u002B0.5",
+        "rule:85:SubjectContains:4:\u002B2",
+        "rule:87:BodyContains:4:\u002B2"
+      ]
+    },
+    {
+      "id": "msg-013",
+      "expected": "Other",
+      "confidence": 0,
+      "suspicious": false,
+      "matchedRules": []
+    },
+    {
+      "id": "msg-014",
+      "expected": "Advertising",
+      "confidence": 0,
+      "suspicious": false,
+      "matchedRules": []
+    },
+    {
+      "id": "msg-015",
+      "expected": "Education",
+      "predicted": "Education",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:20:education",
+        "rule:3:SenderDomain:3:\u002B0.5",
+        "rule:7:SubjectContains:3:\u002B2.5"
+      ]
+    },
+    {
+      "id": "msg-016",
+      "expected": "Financial",
+      "predicted": "Financial",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:2:bank",
+        "rule:98:SenderDomain:5:\u002B0.5",
+        "rule:109:SubjectContains:5:\u002B1.5",
+        "rule:121:BodyContains:5:\u002B1"
+      ]
+    },
+    {
+      "id": "msg-017",
+      "expected": "Advertising",
+      "predicted": "Advertising",
+      "confidence": 0.9091,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:9:store",
+        "rule:24:SenderDomain:2:\u002B0.5",
+        "rule:43:SubjectContains:2:\u002B2",
+        "rule:56:BodyContains:2:\u002B1.5",
+        "rule:61:BodyContains:2:\u002B1",
+        "rule:69:SenderDomain:4:\u002B0.5"
+      ]
+    },
+    {
+      "id": "msg-018",
+      "expected": "Purchases",
+      "predicted": "Purchases",
+      "confidence": 0.9091,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:8:store",
+        "rule:23:SenderDomain:2:\u002B0.5",
+        "rule:68:SenderDomain:4:\u002B0.5",
+        "rule:83:SubjectContains:4:\u002B2.5",
+        "rule:92:BodyContains:4:\u002B2"
+      ]
+    },
+    {
+      "id": "msg-019",
+      "expected": "Education",
+      "predicted": "Education",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:21:education",
+        "rule:4:SenderDomain:3:\u002B0.5",
+        "rule:11:SubjectContains:3:\u002B2",
+        "rule:17:BodyContains:3:\u002B1.5",
+        "rule:21:BodyContains:3:\u002B1"
+      ]
+    },
+    {
+      "id": "msg-020",
+      "expected": "Financial",
+      "predicted": "Financial",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:4:bank",
+        "rule:100:SenderDomain:5:\u002B0.5",
+        "rule:103:SubjectContains:5:\u002B2.5",
+        "rule:116:BodyContains:5:\u002B1.5",
+        "rule:120:BodyContains:5:\u002B1"
+      ]
+    },
+    {
+      "id": "msg-021",
+      "expected": "Purchases",
+      "predicted": "Purchases",
+      "confidence": 0.9333,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:9:store",
+        "rule:24:SenderDomain:2:\u002B0.5",
+        "rule:69:SenderDomain:4:\u002B0.5",
+        "rule:79:SubjectContains:4:\u002B2.5",
+        "rule:89:BodyContains:4:\u002B2",
+        "rule:91:BodyContains:4:\u002B2"
+      ]
+    },
+    {
+      "id": "msg-022",
+      "expected": "Purchases",
+      "predicted": "Purchases",
+      "confidence": 0.9333,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:9:store",
+        "rule:24:SenderDomain:2:\u002B0.5",
+        "rule:69:SenderDomain:4:\u002B0.5",
+        "rule:79:SubjectContains:4:\u002B2.5",
+        "rule:89:BodyContains:4:\u002B2",
+        "rule:91:BodyContains:4:\u002B2"
+      ]
+    },
+    {
+      "id": "msg-023",
+      "expected": "Other",
+      "confidence": 0,
+      "suspicious": false,
+      "matchedRules": []
+    },
+    {
+      "id": "msg-024",
+      "expected": "Purchases",
+      "predicted": "Purchases",
+      "confidence": 0.8889,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:10:store",
+        "rule:25:SenderDomain:2:\u002B0.5",
+        "rule:70:SenderDomain:4:\u002B0.5",
+        "rule:80:SubjectContains:4:\u002B2.5",
+        "rule:96:BodyContains:4:\u002B1"
+      ]
+    },
+    {
+      "id": "msg-025",
+      "expected": "Advertising",
+      "confidence": 0.6667,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:16:store",
+        "rule:31:SenderDomain:2:\u002B0.5",
+        "rule:54:BodyContains:2:\u002B1.5",
+        "rule:76:SenderDomain:4:\u002B0.5"
+      ]
+    },
+    {
+      "id": "msg-026",
+      "expected": "Other",
+      "confidence": 0.1667,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:10:store",
+        "rule:25:SenderDomain:2:\u002B0.5",
+        "rule:70:SenderDomain:4:\u002B0.5"
+      ]
+    },
+    {
+      "id": "msg-027",
+      "expected": "Financial",
+      "predicted": "Financial",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:6:bank",
+        "rule:102:SenderDomain:5:\u002B0.5",
+        "rule:110:SubjectContains:5:\u002B1.5",
+        "rule:117:BodyContains:5:\u002B1.5"
+      ]
+    },
+    {
+      "id": "msg-028",
+      "expected": "Other",
+      "confidence": 0,
+      "suspicious": false,
+      "matchedRules": []
+    },
+    {
+      "id": "msg-029",
+      "expected": "Purchases",
+      "confidence": 0.6667,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:11:store",
+        "rule:26:SenderDomain:2:\u002B0.5",
+        "rule:71:SenderDomain:4:\u002B0.5",
+        "rule:94:BodyContains:4:\u002B1.5"
+      ]
+    },
+    {
+      "id": "msg-030",
+      "expected": "Advertising",
+      "predicted": "Advertising",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "rule:45:SubjectContains:2:\u002B2",
+        "rule:55:BodyContains:2:\u002B1.5"
+      ]
+    },
+    {
+      "id": "msg-031",
+      "expected": "Other",
+      "confidence": 0,
+      "suspicious": true,
+      "matchedRules": [
+        "suspicious:1"
+      ]
+    },
+    {
+      "id": "msg-032",
+      "expected": "Education",
+      "predicted": "Education",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:18:education",
+        "rule:1:SenderDomain:3:\u002B0.5",
+        "rule:13:SubjectContains:3:\u002B1.5",
+        "rule:16:BodyContains:3:\u002B1.5",
+        "rule:20:BodyContains:3:\u002B1"
+      ]
+    },
+    {
+      "id": "msg-033",
+      "expected": "Purchases",
+      "predicted": "Purchases",
+      "confidence": 0.9091,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:12:store",
+        "rule:27:SenderDomain:2:\u002B0.5",
+        "rule:72:SenderDomain:4:\u002B0.5",
+        "rule:82:SubjectContains:4:\u002B2.5",
+        "rule:86:BodyContains:4:\u002B2"
+      ]
+    },
+    {
+      "id": "msg-034",
+      "expected": "Other",
+      "confidence": 0,
+      "suspicious": false,
+      "matchedRules": []
+    },
+    {
+      "id": "msg-035",
+      "expected": "Advertising",
+      "predicted": "Advertising",
+      "confidence": 0.8889,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:6:bank",
+        "rule:38:SubjectContains:2:\u002B2",
+        "rule:62:BodyContains:2:\u002B1",
+        "rule:65:BodyContains:2:\u002B1",
+        "rule:102:SenderDomain:5:\u002B0.5"
+      ]
+    },
+    {
+      "id": "msg-036",
+      "expected": "Education",
+      "predicted": "Education",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:22:education",
+        "rule:5:SenderDomain:3:\u002B0.5",
+        "rule:8:SubjectContains:3:\u002B2.5",
+        "rule:19:BodyContains:3:\u002B1.5"
+      ]
+    },
+    {
+      "id": "msg-037",
+      "expected": "Other",
+      "confidence": 0.1667,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:17:store",
+        "rule:32:SenderDomain:2:\u002B0.5",
+        "rule:77:SenderDomain:4:\u002B0.5"
+      ]
+    },
+    {
+      "id": "msg-038",
+      "expected": "Education",
+      "confidence": 0.1667,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:19:education",
+        "rule:2:SenderDomain:3:\u002B0.5"
+      ]
+    },
+    {
+      "id": "msg-039",
+      "expected": "Purchases",
+      "confidence": 0.6667,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:13:store",
+        "rule:28:SenderDomain:2:\u002B0.5",
+        "rule:73:SenderDomain:4:\u002B0.5",
+        "rule:95:BodyContains:4:\u002B1.5"
+      ]
+    },
+    {
+      "id": "msg-040",
+      "expected": "Financial",
+      "predicted": "Financial",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:1:bank",
+        "rule:97:SenderDomain:5:\u002B0.5",
+        "rule:103:SubjectContains:5:\u002B2.5",
+        "rule:112:BodyContains:5:\u002B1.5",
+        "rule:114:BodyContains:5:\u002B1.5"
+      ]
+    },
+    {
+      "id": "msg-041",
+      "expected": "Advertising",
+      "predicted": "Advertising",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "rule:36:SubjectContains:2:\u002B2",
+        "rule:46:SubjectContains:2:\u002B1.5",
+        "rule:66:BodyContains:2:\u002B1"
+      ]
+    },
+    {
+      "id": "msg-042",
+      "expected": "Financial",
+      "predicted": "Financial",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:2:bank",
+        "rule:98:SenderDomain:5:\u002B0.5",
+        "rule:104:SubjectContains:5:\u002B2.5",
+        "rule:113:BodyContains:5:\u002B1.5",
+        "rule:115:BodyContains:5:\u002B1.5"
+      ]
+    },
+    {
+      "id": "msg-043",
+      "expected": "Education",
+      "predicted": "Education",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:20:education",
+        "rule:3:SenderDomain:3:\u002B0.5",
+        "rule:9:SubjectContains:3:\u002B2.5",
+        "rule:18:BodyContains:3:\u002B1.5"
+      ]
+    },
+    {
+      "id": "msg-044",
+      "expected": "Financial",
+      "predicted": "Financial",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:5:bank",
+        "rule:101:SenderDomain:5:\u002B0.5",
+        "rule:103:SubjectContains:5:\u002B2.5",
+        "rule:119:BodyContains:5:\u002B1.5"
+      ]
+    },
+    {
+      "id": "msg-045",
+      "expected": "Purchases",
+      "predicted": "Purchases",
+      "confidence": 0.9091,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:14:store",
+        "rule:29:SenderDomain:2:\u002B0.5",
+        "rule:74:SenderDomain:4:\u002B0.5",
+        "rule:81:SubjectContains:4:\u002B2.5",
+        "rule:88:BodyContains:4:\u002B2"
+      ]
+    },
+    {
+      "id": "msg-046",
+      "expected": "Other",
+      "confidence": 0.3333,
+      "suspicious": false,
+      "matchedRules": [
+        "rule:121:BodyContains:5:\u002B1",
+        "gate:statement-needs-bank"
+      ]
+    },
+    {
+      "id": "msg-047",
+      "expected": "Advertising",
+      "confidence": 0.1667,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:17:store",
+        "rule:32:SenderDomain:2:\u002B0.5",
+        "rule:77:SenderDomain:4:\u002B0.5"
+      ]
+    },
+    {
+      "id": "msg-048",
+      "expected": "Other",
+      "confidence": 0,
+      "suspicious": false,
+      "matchedRules": []
+    },
+    {
+      "id": "msg-049",
+      "expected": "Purchases",
+      "predicted": "Purchases",
+      "confidence": 0.9091,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:16:store",
+        "rule:31:SenderDomain:2:\u002B0.5",
+        "rule:76:SenderDomain:4:\u002B0.5",
+        "rule:84:SubjectContains:4:\u002B2.5",
+        "rule:90:BodyContains:4:\u002B2"
+      ]
+    },
+    {
+      "id": "msg-050",
+      "expected": "Education",
+      "confidence": 0,
+      "suspicious": false,
+      "matchedRules": []
+    },
+    {
+      "id": "msg-051",
+      "expected": "Financial",
+      "predicted": "Financial",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:1:bank",
+        "rule:97:SenderDomain:5:\u002B0.5",
+        "rule:106:SubjectContains:5:\u002B2",
+        "rule:112:BodyContains:5:\u002B1.5",
+        "rule:118:BodyContains:5:\u002B1.5"
+      ]
+    },
+    {
+      "id": "msg-052",
+      "expected": "Advertising",
+      "confidence": 0.6667,
+      "suspicious": false,
+      "matchedRules": [
+        "rule:37:SubjectContains:2:\u002B2"
+      ]
+    },
+    {
+      "id": "msg-053",
+      "expected": "Education",
+      "predicted": "Education",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:18:education",
+        "rule:1:SenderDomain:3:\u002B0.5",
+        "rule:12:SubjectContains:3:\u002B2",
+        "rule:20:BodyContains:3:\u002B1"
+      ]
+    },
+    {
+      "id": "msg-054",
+      "expected": "Purchases",
+      "confidence": 0.8333,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:15:store",
+        "rule:30:SenderDomain:2:\u002B0.5",
+        "rule:75:SenderDomain:4:\u002B0.5",
+        "rule:93:BodyContains:4:\u002B2"
+      ]
+    },
+    {
+      "id": "msg-055",
+      "expected": "Advertising",
+      "predicted": "Advertising",
+      "confidence": 1,
+      "suspicious": false,
+      "matchedRules": [
+        "rule:42:SubjectContains:2:\u002B2",
+        "rule:57:BodyContains:2:\u002B1.5",
+        "rule:61:BodyContains:2:\u002B1"
+      ]
+    },
+    {
+      "id": "msg-056",
+      "expected": "Education",
+      "confidence": 0,
+      "suspicious": false,
+      "matchedRules": []
+    },
+    {
+      "id": "msg-057",
+      "expected": "Advertising",
+      "predicted": "Advertising",
+      "confidence": 0.9,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:2:bank",
+        "rule:41:SubjectContains:2:\u002B2",
+        "rule:58:BodyContains:2:\u002B1.5",
+        "rule:64:BodyContains:2:\u002B1",
+        "rule:98:SenderDomain:5:\u002B0.5"
+      ]
+    },
+    {
+      "id": "msg-058",
+      "expected": "Other",
+      "confidence": 0,
+      "suspicious": false,
+      "matchedRules": []
+    },
+    {
+      "id": "msg-059",
+      "expected": "Advertising",
+      "confidence": 0.6667,
+      "suspicious": false,
+      "matchedRules": [
+        "rule:44:SubjectContains:2:\u002B2"
+      ]
+    },
+    {
+      "id": "msg-060",
+      "expected": "Education",
+      "confidence": 0.1667,
+      "suspicious": false,
+      "matchedRules": [
+        "trusted:19:education",
+        "rule:2:SenderDomain:3:\u002B0.5"
+      ]
+    }
+  ]
+}

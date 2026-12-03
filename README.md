@@ -268,9 +268,9 @@ Review decisions carry the item's `version` (from the queue). If the item change
 | `GET /api/settings` | `{ "timeZone": "America/Bogota" }`: the zone the dashboard uses for Today, Last 7 days and This month |
 | `GET /api/stats/summary` | Trusted counts per category, totals per currency, % rules vs LLM, % in review |
 | `GET /api/stats/purchases-by-day`, `/purchases-by-month` | Trusted purchase totals per currency |
-| `GET /api/stats/top-merchants?limit=10` | Top merchants within each currency |
+| `GET /api/stats/top-merchants?categoryId=&limit=` | Merchants ranked within each currency (optional category; omit `limit` for every merchant) |
 | `GET /api/stats/category-over-time?categoryId=` | Trusted emails of one category per month, plus count per sender |
-| `GET /api/stats/top-senders?categoryId=&limit=10` | Senders with the most trusted emails in one category |
+| `GET /api/stats/top-senders?categoryId=&limit=` | Senders with the most trusted emails in one category (omit `limit` for every sender) |
 | `GET /api/stats/statements` | Trusted statements and alerts (categories with Statement extraction) |
 | `GET /api/emails` | Paged email list; adds `reviewStatus`, `page`, `pageSize` |
 | `GET /api/review-queue` | Paged items waiting for review (`status=Pending`, default) or rejected ones (`status=Rejected`): metadata, reasons, extracted values; no body, no evidence. `reason=` keeps items with that exact reason (e.g. `CategoryReset:Purchases`) |

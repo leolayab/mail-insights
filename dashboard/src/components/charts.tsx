@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
+import { PAGE_SIZES, Pager } from './Pager';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 /** Categorical slots from the reference palette; color follows the entity (COP is always slot 1, USD slot 2). */
@@ -21,35 +22,62 @@ function ChartTooltip({ active, payload, format }: { active?: boolean; payload?:
   );
 }
 
-/** "Show as table" disclosure: every value a chart shows is also reachable as text. */
+/**
+ * "Show as table" disclosure: every value a chart shows is also reachable as text.
+ * Paged (5 rows by default, Rows select for more); back to page 1 when the rows change.
+ */
 function TableView({ data, format, labelHeader, valueHeader }: { data: Point[]; format: (v: number) => string; labelHeader: string; valueHeader: string }) {
   const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0]);
+  // Callers rebuild data on every render, so compare content, not identity.
+  const signature = data.map((d) => `${d.key}\u0000${d.value}`).join('\u0001');
+  const [seen, setSeen] = useState(signature);
+  if (seen !== signature) {
+    setSeen(signature);
+    setPage(1);
+  }
   const id = useId();
+  const pages = Math.max(1, Math.ceil(data.length / pageSize));
+  const current = Math.min(page, pages);
+  const rows = data.slice((current - 1) * pageSize, current * pageSize);
   return (
     <div className="table-view">
       <button type="button" className="link-button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         {open ? 'Hide table' : 'Show as table'}
       </button>
       {open && (
-        <div className="table-scroll" id={id}>
-          <table className="data-table compact">
-            <thead>
-              <tr>
-                <th scope="col">{labelHeader}</th>
-                <th scope="col" className="num">
-                  {valueHeader}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((d) => (
-                <tr key={d.key}>
-                  <td>{d.label}</td>
-                  <td className="num">{format(d.value)}</td>
+        <div id={id}>
+          <div className="table-scroll">
+            <table className="data-table compact">
+              <thead>
+                <tr>
+                  <th scope="col">{labelHeader}</th>
+                  <th scope="col" className="num">
+                    {valueHeader}
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((d) => (
+                  <tr key={d.key}>
+                    <td>{d.label}</td>
+                    <td className="num">{format(d.value)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pager
+            page={current}
+            pageSize={pageSize}
+            total={data.length}
+            onPage={setPage}
+            onPageSize={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </div>
       )}
     </div>
@@ -94,25 +122,31 @@ export function ColumnChart({
   );
 }
 
-/** Ranked horizontal bars with the value at each bar's tip (as text, never in the series color). */
+/**
+ * Ranked horizontal bars with the value at each bar's tip (as text, never in the series color).
+ * data is already ranked: the bars show the first `top`, the table every row.
+ */
 export function RankedBars({
   data,
+  top = data.length,
   color,
   format,
   labelHeader,
   valueHeader,
 }: {
   data: Point[];
+  top?: number;
   color: string;
   format: (v: number) => string;
   labelHeader: string;
   valueHeader: string;
 }): ReactNode {
-  const max = Math.max(...data.map((d) => d.value), 1);
+  const bars = data.slice(0, top);
+  const max = Math.max(...bars.map((d) => d.value), 1);
   return (
     <figure className="chart">
       <ol className="ranked-bars">
-        {data.map((d) => (
+        {bars.map((d) => (
           <li key={d.key} title={`${d.label}: ${format(d.value)}`}>
             <span className="ranked-label">{d.label}</span>
             <span className="ranked-track">

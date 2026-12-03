@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { SummaryCards, TopSenders } from './Overview';
+import { SummaryCards, TopMerchants, TopSenders } from './Overview';
 import { json, mockFetch, renderWithProviders } from '../test/utils';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -47,6 +47,47 @@ describe('Top senders card', () => {
     fail = false;
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('A')).toBeInTheDocument();
+  });
+});
+
+describe('Top merchants card', () => {
+  const merchants = Array.from({ length: 12 }, (_, i) => ({ merchant: `Shop ${String(i + 1).padStart(2, '0')}`, currency: 'COP', amountMinor: (100 - i) * 100, count: 1 }));
+  const calls = (fetch: ReturnType<typeof mockFetch>) =>
+    fetch.mock.calls.map(([u]) => new URL(String(u), 'http://x')).filter((u) => u.pathname === '/api/stats/top-merchants');
+
+  it('draws the top 5 bars and pages the table through every merchant', async () => {
+    const fetch = mockFetch({ 'GET /api/stats/top-merchants': () => json(merchants) });
+    const user = userEvent.setup();
+    renderWithProviders(<TopMerchants query={{}} />);
+
+    const bars = await screen.findByRole('list');
+    expect(within(bars).getAllByRole('listitem')).toHaveLength(5);
+    expect(calls(fetch).every((u) => !u.searchParams.has('limit'))).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'Show as table' }));
+    const table = screen.getByRole('table');
+    expect(within(table).getAllByRole('row')).toHaveLength(1 + 5);
+    expect(screen.getByText(/Page 1 of 3/)).toHaveTextContent('12 total');
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(within(screen.getByRole('table')).getByText('Shop 06')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Rows'), '20');
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(1 + 12);
+    expect(screen.getByText(/Page 1 of 1/)).toBeInTheDocument();
+  });
+
+  it('offers only purchase categories and filters by the pick', async () => {
+    const fetch = mockFetch({ 'GET /api/stats/top-merchants': () => json(merchants) });
+    const user = userEvent.setup();
+    renderWithProviders(<TopMerchants query={{}} />);
+
+    const picker = await screen.findByLabelText('Category');
+    await vi.waitFor(() => expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual(['All purchase categories', 'Purchases']));
+    expect(calls(fetch)[0]?.searchParams.has('categoryId')).toBe(false);
+
+    await user.selectOptions(picker, 'Purchases');
+    await vi.waitFor(() => expect(calls(fetch).map((u) => u.searchParams.get('categoryId'))).toContain('4'));
   });
 });
 

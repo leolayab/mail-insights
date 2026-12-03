@@ -130,7 +130,7 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
             .Select(g => new MonthTotal(g.Key.Month, g.Key.Currency, g.Sum(p => p.AmountMinor), g.Count()))
             .ToList();
 
-    public async Task<List<MerchantTotal>> TopMerchantsAsync(ParsedFilter f, int limit, CancellationToken ct) =>
+    public async Task<List<MerchantTotal>> TopMerchantsAsync(ParsedFilter f, int? limit, CancellationToken ct) =>
         (await PurchasesAsync(f, ct).ConfigureAwait(false))
             .GroupBy(p => (Merchant: p.Merchant.ToUpperInvariant(), p.Currency))
             .Select(g => new MerchantTotal(g.First().Merchant, g.Key.Currency, g.Sum(p => p.AmountMinor), g.Count()))
@@ -138,7 +138,7 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
             .ThenByDescending(m => m.AmountMinor)
             .ThenBy(m => m.Merchant, StringComparer.OrdinalIgnoreCase)
             .GroupBy(m => m.Currency, StringComparer.Ordinal)
-            .SelectMany(g => g.Take(limit))
+            .SelectMany(g => limit is { } n ? g.Take(n) : g)
             .ToList();
 
     /// <summary>Whether the id is a category that is not deleted (filters with an unknown id are a 400).</summary>
@@ -166,7 +166,7 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
     }
 
     /// <summary>Senders of the filter's category with the most trusted emails.</summary>
-    public async Task<List<SenderCount>> TopSendersAsync(ParsedFilter f, int limit, CancellationToken ct)
+    public async Task<List<SenderCount>> TopSendersAsync(ParsedFilter f, int? limit, CancellationToken ct)
     {
         var rows = await TrustedEmails(f)
             .Select(e => new { e.FromAddress, e.FromName })
@@ -177,7 +177,7 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
             .GroupBy(r => r.FromAddress, StringComparer.Ordinal)
             .Select(g => new SenderCount(g.Key, g.First().FromName, g.Count()))
             .OrderByDescending(s => s.Count).ThenBy(s => s.Sender, StringComparer.Ordinal)
-            .Take(limit)
+            .Take(limit ?? int.MaxValue)
             .ToList();
     }
 
