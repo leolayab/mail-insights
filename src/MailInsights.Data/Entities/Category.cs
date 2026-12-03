@@ -38,6 +38,8 @@ public sealed class Category
     /// <summary>UTC; set by a (soft) delete. Deleted categories are never shown, used or exported.</summary>
     public DateTime? DeletedAt { get; set; }
 
+    public List<Rule> Rules { get; set; } = [];
+
     public const string DefaultColor = "#6b7280";
 
     public CategoryDefinition ToDefinition() =>

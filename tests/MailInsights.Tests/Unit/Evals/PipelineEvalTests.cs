@@ -14,7 +14,7 @@ namespace MailInsights.Tests.Unit.Evals;
 
 public class PipelineEvalTests
 {
-    private static readonly RulesConfig Rules = RulesConfigLoader.Load(RepoPaths.RulesFile);
+    private static readonly RuleConfig Rules = DemoRules.Config;
 
     [Fact]
     public async Task Missing_llm_settings_print_a_clear_message_and_exit_0()
@@ -24,7 +24,7 @@ public class PipelineEvalTests
             .Build();
         var output = new StringWriter();
 
-        var exit = await PipelineEval.RunAsync(configuration, new JsonFolderMailSource(RepoPaths.EmailsFolder), Rules, output, CancellationToken.None);
+        var exit = await PipelineEval.RunAsync(configuration, new JsonFolderMailSource(RepoPaths.EmailsFolder), RepoPaths.DemoConfigFile, output, CancellationToken.None);
 
         exit.Should().Be(0);
         output.ToString().Should().Contain("skipped")
@@ -45,7 +45,7 @@ public class PipelineEvalTests
             .Build();
         var output = new StringWriter();
 
-        var exit = await PipelineEval.RunAsync(configuration, new JsonFolderMailSource(RepoPaths.EmailsFolder), Rules, output, CancellationToken.None);
+        var exit = await PipelineEval.RunAsync(configuration, new JsonFolderMailSource(RepoPaths.EmailsFolder), RepoPaths.DemoConfigFile, output, CancellationToken.None);
 
         exit.Should().Be(0);
         output.ToString().Should().Contain("for provider Anthropic")
@@ -61,7 +61,7 @@ public class PipelineEvalTests
             .Build();
         var output = new StringWriter();
 
-        var exit = await PipelineEval.RunAsync(configuration, new JsonFolderMailSource(RepoPaths.EmailsFolder), Rules, output, CancellationToken.None);
+        var exit = await PipelineEval.RunAsync(configuration, new JsonFolderMailSource(RepoPaths.EmailsFolder), RepoPaths.DemoConfigFile, output, CancellationToken.None);
 
         exit.Should().Be(2);
         output.ToString().Should().Contain("invalid Llm settings");
@@ -80,7 +80,7 @@ public class PipelineEvalTests
             .Build();
         var output = new StringWriter();
 
-        var exit = await PipelineEval.RunAsync(configuration, new JsonFolderMailSource(RepoPaths.EmailsFolder), Rules, output, CancellationToken.None);
+        var exit = await PipelineEval.RunAsync(configuration, new JsonFolderMailSource(RepoPaths.EmailsFolder), RepoPaths.DemoConfigFile, output, CancellationToken.None);
 
         exit.Should().Be(2);
         output.ToString().Should().Contain("https");
@@ -170,7 +170,7 @@ public class PipelineEvalTests
             EmailPipeline Pipeline() => new(
                 new JsonFolderMailSource(folder),
                 DemoCategories.Set,
-                new RuleClassifier(Rules, DemoCategories.Set),
+                new RuleEngine(Rules, DemoCategories.Set),
                 new ClassifierAgent(classifier, llm, DemoCategories.Set),
                 new ExtractorAgent(extractor, llm),
                 new EvidenceValidator(FixedTimeProvider.Default),
@@ -203,7 +203,7 @@ public class PipelineEvalTests
             var pipeline = new EmailPipeline(
                 new JsonFolderMailSource(folder),
                 DemoCategories.Set,
-                new RuleClassifier(Rules, DemoCategories.Set),
+                new RuleEngine(Rules, DemoCategories.Set),
                 new ClassifierAgent(classifier, llm, DemoCategories.Set),
                 new ExtractorAgent(extractor, llm),
                 new EvidenceValidator(FixedTimeProvider.Default),

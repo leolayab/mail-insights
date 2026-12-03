@@ -22,12 +22,13 @@ public static class RulesEval
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    public static async Task<int> RunAsync(IMailSource source, RulesConfig config, string labelsPath, string outputFolder, CancellationToken ct)
+    /// <param name="fixturePath">The demo configuration (data/demo/demo-config.json), seeded into a temporary database.</param>
+    public static async Task<int> RunAsync(IMailSource source, string fixturePath, string labelsPath, string outputFolder, CancellationToken ct)
     {
         var labels = await LoadLabelsAsync(labelsPath, ct).ConfigureAwait(false);
-        var categories = await EvalCategories.LoadDemoAsync(ct).ConfigureAwait(false);
-        EvalCategories.RequireKnown(categories, labels.Values);
-        var report = await EvaluateAsync(source, config, categories, labels, ct).ConfigureAwait(false);
+        var demo = await EvalCategories.LoadDemoAsync(fixturePath, ct).ConfigureAwait(false);
+        EvalCategories.RequireKnown(demo.Categories, labels.Values);
+        var report = await EvaluateAsync(source, demo.Rules, demo.Categories, labels, ct).ConfigureAwait(false);
         Print(report);
 
         Directory.CreateDirectory(outputFolder);
@@ -44,12 +45,12 @@ public static class RulesEval
     /// </summary>
     public static async Task<RulesReport> EvaluateAsync(
         IMailSource source,
-        RulesConfig config,
+        RuleConfig config,
         CategorySet categories,
         IReadOnlyDictionary<string, string> labels,
         CancellationToken ct)
     {
-        var classifier = new RuleClassifier(config, categories);
+        var classifier = new RuleEngine(config, categories);
         var rows = new List<EmailResult>();
         var missing = new List<string>();
         foreach (var (id, expected) in labels.OrderBy(l => l.Key, StringComparer.Ordinal))

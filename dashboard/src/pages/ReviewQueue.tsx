@@ -10,6 +10,7 @@ import { QueryState } from '../components/States';
 import { useFilters, usePage } from '../lib/filters';
 import { formatDateTime, formatMoney, formatPercent } from '../lib/format';
 import { useReviewQueue, useReviewReasons } from '../lib/queries';
+import type { RuleSuggestionDto } from '../api/types';
 import { useRunTracker } from '../lib/runTracker';
 
 const PAGE_SIZE = 20;
@@ -169,7 +170,43 @@ function CorrectForm({ item, lookup, onDone, onCancel }: { item: ReviewItem; loo
   );
 }
 
-function ReviewRow({ item, lookup }: { item: ReviewItem; lookup: CategoryLookup }) {
+/**
+ * After a correction to another category: "Always classify sender <domain> as <category>?". The rule is created only
+ * when the person accepts; dismissing creates nothing.
+ */
+export function RuleSuggestion({ suggestion, lookup, onClose }: { suggestion: RuleSuggestionDto; lookup: CategoryLookup; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const accept = useMutation({
+    mutationFn: () =>
+      request('POST', `/api/categories/${suggestion.categoryId}/rules`, {
+        body: { type: suggestion.type, value: suggestion.value, weight: suggestion.weight, isExclusion: false, isActive: true, note: 'From a review correction' },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['data'] });
+      onClose();
+    },
+  });
+  return (
+    <div className="banner banner-ok suggestion" role="status">
+      Always classify sender <strong>{suggestion.value}</strong> as <strong>{lookup.nameOf(suggestion.categoryId)}</strong>?{' '}
+      <button type="button" className="button button-small button-primary" disabled={accept.isPending} onClick={() => accept.mutate()}>
+        Create rule
+      </button>{' '}
+      <button type="button" className="button button-small button-ghost" onClick={onClose}>
+        No thanks
+      </button>
+      {accept.isError && <span className="error-text"> {accept.error instanceof Error ? accept.error.message : 'Could not create the rule.'}</span>}
+    </div>
+  );
+}
+
+/** Looks for a rule suggestion after a successful correction (204 = none). */
+async function fetchSuggestion(emailId: string): Promise<RuleSuggestionDto | null> {
+  const result = await request<RuleSuggestionDto | undefined>('GET', `/api/review-queue/${encodeURIComponent(emailId)}/rule-suggestion`);
+  return result ?? null;
+}
+
+function ReviewRow({ item, lookup, onSuggestion }: { item: ReviewItem; lookup: CategoryLookup; onSuggestion: (s: RuleSuggestionDto) => void }) {
   const review = useReview(item.emailId);
   const [correcting, setCorrecting] = useState(false);
   const busy = review.isPending;
@@ -198,7 +235,18 @@ function ReviewRow({ item, lookup }: { item: ReviewItem; lookup: CategoryLookup 
           item={item}
           lookup={lookup}
           onCancel={() => setCorrecting(false)}
-          onDone={(body) => review.mutate(body, { onSuccess: () => setCorrecting(false) })}
+          onDone={(body) =>
+            review.mutate(body, {
+              onSuccess: () => {
+                setCorrecting(false);
+                if (body.categoryId !== null && body.categoryId !== item.categoryId) {
+                  fetchSuggestion(item.emailId)
+                    .then((s) => s && onSuggestion(s))
+                    .catch(() => undefined);
+                }
+              },
+            })
+          }
         />
       ) : item.reviewStatus === 'Rejected' ? (
         <div className="actions">
@@ -240,6 +288,7 @@ export function ReviewQueuePage() {
   const queue = useReviewQueue({ ...query, status, reason, page, pageSize: PAGE_SIZE });
   const reasons = useReviewReasons({ ...query, status });
   const lookup = useCategoryLookup();
+  const [suggestion, setSuggestion] = useState<RuleSuggestionDto | null>(null);
 
   const showReason = (next: string) =>
     setParams((current) => {
@@ -278,6 +327,7 @@ export function ReviewQueuePage() {
           Rejected
         </button>
       </div>
+      {suggestion && <RuleSuggestion suggestion={suggestion} lookup={lookup} onClose={() => setSuggestion(null)} />}
       {(reasons.data?.length ?? 0) > 0 && (
         <label className="reason-filter">
           <span>Reason</span>
@@ -313,7 +363,7 @@ export function ReviewQueuePage() {
           <>
             <ul className="review-list">
               {p.items.map((item) => (
-                <ReviewRow key={item.emailId} item={item} lookup={lookup} />
+                <ReviewRow key={item.emailId} item={item} lookup={lookup} onSuggestion={setSuggestion} />
               ))}
             </ul>
             <Pager page={p.page} pageSize={p.pageSize} total={p.total} onPage={setPage} />

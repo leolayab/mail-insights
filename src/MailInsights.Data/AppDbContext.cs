@@ -1,4 +1,5 @@
 using MailInsights.Core.Categories;
+using MailInsights.Core.Rules;
 using MailInsights.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -25,6 +26,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<AppState> AppStates => Set<AppState>();
 
+    public DbSet<Rule> Rules => Set<Rule>();
+
+    public DbSet<TrustedSenderEntity> TrustedSenders => Set<TrustedSenderEntity>();
+
+    public DbSet<ClassificationSettings> ClassificationSettings => Set<ClassificationSettings>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         ArgumentNullException.ThrowIfNull(configurationBuilder);
@@ -34,6 +41,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         configurationBuilder.Properties<DateTime?>().HaveConversion<UtcDateTimeConverter>();
         configurationBuilder.Properties<ExtractionType>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<CategorySetupChoice>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<RuleType>().HaveConversion<string>().HaveMaxLength(24);
+        configurationBuilder.Properties<SenderKind>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<ReviewStatus>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<RunStatus>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<RunKind>().HaveConversion<string>().HaveMaxLength(16);
@@ -131,6 +140,29 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 CreatedAt = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc),
                 UpdatedAt = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc),
             });
+        });
+
+        modelBuilder.Entity<Rule>(e =>
+        {
+            e.Property(x => x.Value).HasMaxLength(RuleValueValidator.MaxLength).UseCollation("NOCASE");
+            e.Property(x => x.Note).HasMaxLength(Rule.NoteMaxLength);
+            // A safety net for ASCII; the API also compares values Unicode-aware in C# before saving.
+            e.HasIndex(x => new { x.CategoryId, x.Type, x.Value }).IsUnique();
+            e.HasOne(x => x.Category).WithMany(x => x.Rules).HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TrustedSenderEntity>(e =>
+        {
+            e.ToTable("TrustedSenders");
+            e.Property(x => x.Domain).HasMaxLength(RuleValueValidator.MaxLength).UseCollation("NOCASE");
+            e.Property(x => x.OrganizationName).HasMaxLength(TrustedSenderEntity.OrganizationMaxLength);
+            e.HasIndex(x => x.Domain).IsUnique();
+        });
+
+        modelBuilder.Entity<ClassificationSettings>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.HasData(new ClassificationSettings { Id = Entities.ClassificationSettings.SingletonId });
         });
 
         modelBuilder.Entity<AppState>(e =>

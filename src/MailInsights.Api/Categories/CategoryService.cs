@@ -22,7 +22,7 @@ public enum CategoryOutcomeKind
 /// service logs category ids only. The system category (Other) cannot be renamed, archived or deleted. A category
 /// with classifications can only be archived; an unused one can be soft-deleted.
 /// </summary>
-public sealed partial class CategoryService(AppDbContext db, TimeProvider time, ILogger<CategoryService> logger)
+public sealed partial class CategoryService(AppDbContext db, TimeProvider time, RuleConfigCache ruleCache, ILogger<CategoryService> logger)
 {
     public const string RunBlockedMessage =
         "Create at least one active category besides Other in Settings › Categories before running.";
@@ -76,6 +76,7 @@ public sealed partial class CategoryService(AppDbContext db, TimeProvider time, 
         }
 
         LogChanged(category.Id, "created");
+        ruleCache.Invalidate();
         return Ok(ToDto(category, 0));
     }
 
@@ -127,6 +128,7 @@ public sealed partial class CategoryService(AppDbContext db, TimeProvider time, 
         }
 
         LogChanged(category.Id, "updated");
+        ruleCache.Invalidate();
         return Ok(ToDto(category, await CountAsync(id, ct).ConfigureAwait(false)));
     }
 
@@ -154,6 +156,8 @@ public sealed partial class CategoryService(AppDbContext db, TimeProvider time, 
             category.UpdatedAt = time.GetUtcNow().UtcDateTime;
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             LogChanged(category.Id, active ? "restored" : "archived");
+            ruleCache.Invalidate();
+        ruleCache.Invalidate();
         }
 
         return Ok(ToDto(category, await CountAsync(id, ct).ConfigureAwait(false)));
@@ -187,6 +191,7 @@ public sealed partial class CategoryService(AppDbContext db, TimeProvider time, 
         category.UpdatedAt = now;
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         LogChanged(category.Id, "deleted");
+        ruleCache.Invalidate();
         return new(CategoryOutcomeKind.Ok, true);
     }
 
@@ -213,6 +218,7 @@ public sealed partial class CategoryService(AppDbContext db, TimeProvider time, 
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         LogReordered(ids.Count);
+        ruleCache.Invalidate();
         return Ok(await ListAsync(ct).ConfigureAwait(false));
     }
 
@@ -249,6 +255,7 @@ public sealed partial class CategoryService(AppDbContext db, TimeProvider time, 
         await DemoCategorySeeder.RecordChoiceAsync(db, mode, now, ct).ConfigureAwait(false);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         LogSetup(mode);
+        ruleCache.Invalidate();
         return Ok(await SetupAsync(ct).ConfigureAwait(false));
     }
 
@@ -312,66 +319,37 @@ public sealed partial class CategoryService(AppDbContext db, TimeProvider time, 
 
     private const string NameTakenMessage = "Another category already has this name.";
 
-    private static string? ValidName(string? value, Dictionary<string, string[]> errors, bool required)
+    private static string? ValidName(string? value, Dictionary<string, string[]> errors, bool required) =>
+        Check("name", value, errors, required ? "Required." : null, CategoryValidator.Name);
+
+    private static string? ValidDescription(string? value, Dictionary<string, string[]> errors, bool required) =>
+        Check("description", value, errors, required ? "Required: the AI reads it to decide what belongs in this category." : null, CategoryValidator.Description);
+
+    private static string? ValidColor(string? value, Dictionary<string, string[]> errors) =>
+        Check("color", value, errors, null, CategoryValidator.Color);
+
+    private delegate string? Validator(string? value, out string normalized);
+
+    /// <summary>Null value: "required" error when given, otherwise nothing to change.</summary>
+    private static string? Check(string field, string? value, Dictionary<string, string[]> errors, string? required, Validator validate)
     {
         if (value is null)
         {
-            if (required)
+            if (required is not null)
             {
-                errors["name"] = ["Required."];
+                errors[field] = [required];
             }
 
             return null;
         }
 
-        var name = Regex.Replace(value.Trim(), @"\s+", " ").Normalize(System.Text.NormalizationForm.FormC);
-        if (name.Length is 0 or > CategoryDefinition.NameMaxLength || name.Any(char.IsControl) || name.Contains('<') || name.Contains('>'))
+        if (validate(value, out var normalized) is { } error)
         {
-            errors["name"] = [$"Must be 1 to {CategoryDefinition.NameMaxLength} characters, without < or >."];
+            errors[field] = [error];
             return null;
         }
 
-        return name;
-    }
-
-    private static string? ValidDescription(string? value, Dictionary<string, string[]> errors, bool required)
-    {
-        if (value is null)
-        {
-            if (required)
-            {
-                errors["description"] = ["Required: the AI reads it to decide what belongs in this category."];
-            }
-
-            return null;
-        }
-
-        var description = value.Trim();
-        if (description.Length < CategoryDefinition.DescriptionMinLength || description.Length > CategoryDefinition.DescriptionMaxLength)
-        {
-            errors["description"] = [
-                $"Must be {CategoryDefinition.DescriptionMinLength} to {CategoryDefinition.DescriptionMaxLength} characters: the AI reads it, so say what belongs and what does not."];
-            return null;
-        }
-
-        return description;
-    }
-
-    private static string? ValidColor(string? value, Dictionary<string, string[]> errors)
-    {
-        if (value is null)
-        {
-            return null;
-        }
-
-        var color = value.Trim().ToLowerInvariant();
-        if (!ColorPattern().IsMatch(color))
-        {
-            errors["color"] = ["Must be a hex color like #2563eb."];
-            return null;
-        }
-
-        return color;
+        return normalized;
     }
 
     private static ExtractionType? ValidExtraction(ExtractionType? value, Dictionary<string, string[]> errors)
@@ -407,9 +385,6 @@ public sealed partial class CategoryService(AppDbContext db, TimeProvider time, 
     private static CategoryOutcome<T> Invalid<T>(Dictionary<string, string[]> errors) => new(CategoryOutcomeKind.Invalid, Errors: errors);
 
     private static CategoryOutcome<T> Conflict<T>(string message) => new(CategoryOutcomeKind.Conflict, Message: message);
-
-    [GeneratedRegex("^#[0-9a-f]{6}$")]
-    private static partial Regex ColorPattern();
 
     // Ids only: category names and descriptions are personal configuration.
     [LoggerMessage(Level = LogLevel.Information, Message = "Category {CategoryId} {Change}")]

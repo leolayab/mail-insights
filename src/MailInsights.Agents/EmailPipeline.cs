@@ -34,7 +34,7 @@ public sealed partial class EmailPipeline
 {
     private readonly IMailSource _source;
     private readonly CategorySet _categories;
-    private readonly RuleClassifier _rules;
+    private readonly RuleEngine _rules;
     private readonly ClassifierAgent _classifier;
     private readonly ExtractorAgent _extractor;
     private readonly EvidenceValidator _validator;
@@ -47,7 +47,7 @@ public sealed partial class EmailPipeline
     public EmailPipeline(
         IMailSource source,
         CategorySet categories,
-        RuleClassifier rules,
+        RuleEngine rules,
         ClassifierAgent classifier,
         ExtractorAgent extractor,
         EvidenceValidator validator,

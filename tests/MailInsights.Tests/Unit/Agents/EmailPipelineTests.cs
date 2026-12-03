@@ -18,7 +18,7 @@ namespace MailInsights.Tests.Unit.Agents;
 public sealed class EmailPipelineTests : IDisposable
 {
     private static readonly JsonFolderMailSource Dataset = new(RepoPaths.EmailsFolder);
-    private static readonly RulesConfig Rules = RulesConfigLoader.Load(RepoPaths.RulesFile);
+    private static readonly RuleConfig Rules = DemoRules.Config;
 
     private static readonly LlmOptions Options = new()
     {
@@ -55,7 +55,7 @@ public sealed class EmailPipelineTests : IDisposable
     private EmailPipeline Pipeline(IMailSource? source = null, int maxEmails = 100) => new(
         source ?? Dataset,
         DemoCategories.Set,
-        new RuleClassifier(Rules, DemoCategories.Set),
+        new RuleEngine(Rules, DemoCategories.Set),
         new ClassifierAgent(_classifier, Options, DemoCategories.Set, _logs),
         new ExtractorAgent(_extractor, Options, _logs),
         new EvidenceValidator(FixedTimeProvider.Default),
@@ -155,7 +155,7 @@ public sealed class EmailPipelineTests : IDisposable
             Subject = "Aviso",
             Body = "Hola,\n\n" + injection,
         };
-        new RuleClassifier(Rules, DemoCategories.Set).Classify(EmailCleaner.Clean(message)).CategoryId.Should().BeNull("precondition: rules are unsure");
+        new RuleEngine(Rules, DemoCategories.Set).Classify(EmailCleaner.Clean(message)).CategoryId.Should().BeNull("precondition: rules are unsure");
         _classifier.ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.FinancialId), 0.95, "Bank statement.", InjectionDetected: true));
 
         var result = await Run(message);

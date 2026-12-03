@@ -8,7 +8,7 @@ public sealed class AppOptions
     /// <summary>IANA time zone for date filters and "today" (Colombia has no DST).</summary>
     public string TimeZone { get; set; } = "America/Bogota";
 
-    /// <summary>Folder with rules.json and the optional pricing.json; relative paths resolve from the content root.</summary>
+    /// <summary>Folder with the optional pricing.json (model prices); relative paths resolve from the content root.</summary>
     public string ConfigFolder { get; set; } = "../../config";
 
     /// <summary>

@@ -12,36 +12,27 @@ namespace MailInsights.Api.Pipeline;
 /// Builds an <see cref="EmailPipeline"/> over a run's mail source with the shared rules and model clients, and the
 /// run's snapshot of the active categories (the classifier's prompt, schema and prompt version come from it).
 /// </summary>
-public sealed class PipelineFactory(
+public sealed partial class PipelineFactory(
     AgentClients clients,
-    RulesConfig rules,
     IOptions<PipelineOptions> pipelineOptions,
     ILoggerFactory loggerFactory,
     TimeProvider timeProvider,
     AgentTelemetrySettings telemetry,
     IOptions<PricingOptions> pricing)
 {
-    public PipelineOptions Options => pipelineOptions.Value;
+    private readonly ILogger _logger = loggerFactory.CreateLogger<PipelineFactory>();
 
-    private RulesConfig SpoofingChecksOnly { get; } = rules with
-    {
-        KindWeights = new Dictionary<SenderKind, IReadOnlyDictionary<string, double>>(),
-        Keywords = new Dictionary<string, CategoryKeywords>(),
-    };
+    public PipelineOptions Options => pipelineOptions.Value;
 
     /// <summary>
     /// API runs cap emails per mailbox themselves (Runs:MaxEmailsPerAccount), so the pipeline's own cap is the list
     /// limit here; Pipeline:MaxEmailsPerRun applies to evals.
     /// </summary>
-    /// <param name="demoMailbox">
-    /// True only for the Json demo mailbox: the demo rules in config/rules.json (keyword and sender-kind weights keyed by
-    /// category NAME) are fictional and written for that dataset. Real mailboxes keep the trusted-sender and spoofing
-    /// checks but get no weights, so a real category named like a demo one never inherits them; the model decides.
-    /// </param>
-    public EmailPipeline Create(IMailSource source, CategorySet categories, bool demoMailbox) => new(
+    /// <param name="ruleConfig">The rules, trusted senders and settings from the database (a run's snapshot).</param>
+    public EmailPipeline Create(IMailSource source, CategorySet categories, RuleConfig ruleConfig) => new(
         source,
         categories,
-        new RuleClassifier(demoMailbox ? rules : SpoofingChecksOnly, categories),
+        new RuleEngine(ruleConfig, categories, ruleId => LogRegexTimeout(ruleId)),
         new ClassifierAgent(clients.Classifier, clients.Options, categories, loggerFactory, timeProvider, telemetry.EnableSensitiveData),
         new ExtractorAgent(
             clients.Extractor, clients.Options, loggerFactory, timeProvider, telemetry.EnableSensitiveData, PromptHash.PipelineVersion(categories)),
@@ -52,4 +43,8 @@ public sealed class PipelineFactory(
             clients.AgentModels.GetValueOrDefault(call.Agent),
             call.Tokens?.InputTokens ?? 0,
             call.Tokens?.OutputTokens ?? 0));
+
+    /// <summary>The rule id only: the pattern is user data.</summary>
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Rule {RuleId}: the subject regex timed out and counted as no match")]
+    private partial void LogRegexTimeout(int ruleId);
 }

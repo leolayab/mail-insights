@@ -21,7 +21,7 @@ namespace MailInsights.Tests.Unit.Agents;
 public sealed class PipelineTelemetryTests : IDisposable
 {
     private static readonly JsonFolderMailSource Dataset = new(RepoPaths.EmailsFolder);
-    private static readonly RulesConfig Rules = RulesConfigLoader.Load(RepoPaths.RulesFile);
+    private static readonly RuleConfig Rules = DemoRules.Config;
 
     private static readonly LlmOptions Options = new()
     {
@@ -65,7 +65,7 @@ public sealed class PipelineTelemetryTests : IDisposable
     private EmailPipeline Pipeline(bool sensitive = false, Func<AgentCall, decimal?>? costOf = null) => new(
         Dataset,
         DemoCategories.Set,
-        new RuleClassifier(Rules, DemoCategories.Set),
+        new RuleEngine(Rules, DemoCategories.Set),
         new ClassifierAgent(_classifier, Options, DemoCategories.Set, enableSensitiveTelemetry: sensitive),
         new ExtractorAgent(_extractor, Options, enableSensitiveTelemetry: sensitive),
         new EvidenceValidator(FixedTimeProvider.Default),

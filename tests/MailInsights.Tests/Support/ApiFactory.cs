@@ -80,6 +80,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// </summary>
     public bool SeedDemoCategories { get; set; } = true;
 
+    /// <summary>With <see cref="SeedDemoCategories"/>: also the demo rules, trusted senders and settings (data/demo/demo-config.json).</summary>
+    public bool SeedDemoRules { get; set; } = true;
+
     /// <summary>Host environment name; "Testing" by default.</summary>
     public string Environment { get; set; } = "Testing";
 
@@ -178,7 +181,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             if (!db.Categories.Any(c => !c.IsSystem))
             {
-                DemoCategorySeeder.SeedDemoAsync(db, DateTime.UtcNow, CancellationToken.None).GetAwaiter().GetResult();
+                if (SeedDemoRules)
+                {
+                    MailInsights.Data.Config.DemoConfigSeeder.SeedAsync(db, RepoPaths.DemoConfigFile, TimeProvider.System, CancellationToken.None).GetAwaiter().GetResult();
+                }
+                else
+                {
+                    DemoCategorySeeder.SeedDemoAsync(db, DateTime.UtcNow, CancellationToken.None).GetAwaiter().GetResult();
+                }
             }
         }
 

@@ -7,6 +7,7 @@ import { QueryState } from '../components/States';
 import { formatDateTime } from '../lib/format';
 import { useAccounts } from '../lib/queries';
 import { CategoriesPanel } from './SettingsCategories';
+import { BackupPanel, ThresholdsPanel, TrustedSendersPanel } from './settings/Panels';
 
 /** Messages for the redirect back from the provider (?account=connected|error&reason=...). */
 const REASONS: Record<string, string> = {
@@ -175,31 +176,42 @@ function MailboxesPanel() {
   );
 }
 
-type Tab = 'mailboxes' | 'categories';
+const TABS = [
+  ['mailboxes', 'Mailboxes'],
+  ['categories', 'Categories'],
+  ['trusted-senders', 'Trusted senders'],
+  ['thresholds', 'Thresholds'],
+  ['backup', 'Backup'],
+] as const;
+
+type Tab = (typeof TABS)[number][0];
 
 /** Settings tabs; the tab is in the URL (?tab=categories) so it can be linked. */
 export function SettingsPage() {
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get('tab') === 'categories' ? 'categories' : 'mailboxes';
+  const tab: Tab = TABS.find(([id]) => id === params.get('tab'))?.[0] ?? 'mailboxes';
   const show = (next: Tab) =>
     setParams((current) => {
       const updated = new URLSearchParams(current);
-      if (next === 'categories') updated.set('tab', 'categories');
-      else updated.delete('tab');
+      if (next === 'mailboxes') updated.delete('tab');
+      else updated.set('tab', next);
       return updated;
     });
 
   return (
     <div className="stack">
       <div className="tabs" role="tablist" aria-label="Settings">
-        <button type="button" role="tab" aria-selected={tab === 'mailboxes'} className="tab" onClick={() => show('mailboxes')}>
-          Mailboxes
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'categories'} className="tab" onClick={() => show('categories')}>
-          Categories
-        </button>
+        {TABS.map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className="tab" onClick={() => show(id)}>
+            {label}
+          </button>
+        ))}
       </div>
-      {tab === 'categories' ? <CategoriesPanel /> : <MailboxesPanel />}
+      {tab === 'categories' && <CategoriesPanel />}
+      {tab === 'trusted-senders' && <TrustedSendersPanel />}
+      {tab === 'thresholds' && <ThresholdsPanel />}
+      {tab === 'backup' && <BackupPanel />}
+      {tab === 'mailboxes' && <MailboxesPanel />}
     </div>
   );
 }

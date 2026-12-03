@@ -106,6 +106,39 @@
         }
       }
     },
+    "/api/review-queue/{emailId}/rule-suggestion": {
+      "get": {
+        "tags": [
+          "Review"
+        ],
+        "summary": "After a correction to another category: a sender-domain rule to suggest (204 when there is none). Never created automatically.",
+        "parameters": [
+          {
+            "name": "emailId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSuggestionDto"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/settings": {
       "get": {
         "tags": [
@@ -1516,6 +1549,498 @@
           }
         }
       }
+    },
+    "/api/categories/{categoryId}/rules": {
+      "get": {
+        "tags": [
+          "Rules"
+        ],
+        "summary": "The category\u0027s rules (active and inactive).",
+        "parameters": [
+          {
+            "name": "categoryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RuleDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Rules"
+        ],
+        "summary": "Add a rule. Values are normalized; an invalid regex or a duplicate rule is a 400.",
+        "parameters": [
+          {
+            "name": "categoryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/categories/{categoryId}/rules/{ruleId}": {
+      "put": {
+        "tags": [
+          "Rules"
+        ],
+        "summary": "Update a rule; omitted fields keep their value.",
+        "parameters": [
+          {
+            "name": "categoryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Rules"
+        ],
+        "summary": "Delete a rule.",
+        "parameters": [
+          {
+            "name": "categoryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/trusted-senders": {
+      "get": {
+        "tags": [
+          "Rules"
+        ],
+        "summary": "Trusted domains: who sent an email (spoofing detection, Statement gate).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrustedSenderDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Rules"
+        ],
+        "summary": "Trust a domain (and its subdomains).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustedSenderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustedSenderDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trusted-senders/{id}": {
+      "put": {
+        "tags": [
+          "Rules"
+        ],
+        "summary": "Update a trusted sender; omitted fields keep their value.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustedSenderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustedSenderDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Rules"
+        ],
+        "summary": "Stop trusting a domain.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/classification-settings": {
+      "get": {
+        "tags": [
+          "Rules"
+        ],
+        "summary": "When the rules may decide: minimum confidence, minimum margin over the runner-up, minimum evidence.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassificationSettingsDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Rules"
+        ],
+        "summary": "Change the thresholds (0 \u003C margin \u003C confidence \u003C= 1, evidence \u003E 0).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassificationSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassificationSettingsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rules/preview": {
+      "post": {
+        "tags": [
+          "Rules"
+        ],
+        "summary": "Run the current rules (no model, no writes) over up to 50 emails of the latest completed run, read again from their mailbox.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulePreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rules/stats": {
+      "get": {
+        "tags": [
+          "Rules"
+        ],
+        "summary": "Last 30 days: how often each rule fired, and per category the share decided by rules vs the model.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleStatsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/config/export": {
+      "get": {
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Download categories, rules, trusted senders and settings as JSON (personal data: keep the file private).",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/config/import": {
+      "post": {
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Validate and import a configuration file in one transaction: mode=replace (the file becomes the configuration) or mode=merge (add and update only).",
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1597,6 +2122,43 @@
           "count": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "CategoryDecisionShare": {
+        "required": [
+          "categoryId",
+          "emails",
+          "byRules",
+          "byLlm",
+          "byRulesPercent",
+          "byLlmPercent"
+        ],
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "emails": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "byRules": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "byLlm": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "byRulesPercent": {
+            "type": "number",
+            "format": "double"
+          },
+          "byLlmPercent": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -1787,6 +2349,28 @@
           }
         }
       },
+      "ClassificationSettingsDto": {
+        "required": [
+          "minConfidence",
+          "minMargin",
+          "minEvidence"
+        ],
+        "type": "object",
+        "properties": {
+          "minConfidence": {
+            "type": "number",
+            "format": "double"
+          },
+          "minMargin": {
+            "type": "number",
+            "format": "double"
+          },
+          "minEvidence": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "CurrencyTotal": {
         "required": [
           "currency",
@@ -1973,6 +2557,67 @@
                 "type": "string"
               }
             }
+          }
+        }
+      },
+      "ImportSummary": {
+        "required": [
+          "categoriesCreated",
+          "categoriesUpdated",
+          "categoriesArchived",
+          "categoriesDeleted",
+          "rulesCreated",
+          "rulesUpdated",
+          "rulesDeleted",
+          "trustedSendersCreated",
+          "trustedSendersUpdated",
+          "trustedSendersDeleted",
+          "settingsUpdated"
+        ],
+        "type": "object",
+        "properties": {
+          "categoriesCreated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "categoriesUpdated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "categoriesArchived": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "categoriesDeleted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rulesCreated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rulesUpdated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rulesDeleted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "trustedSendersCreated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "trustedSendersUpdated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "trustedSendersDeleted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "settingsUpdated": {
+            "type": "boolean"
           }
         }
       },
@@ -2393,6 +3038,291 @@
           "Rejected"
         ]
       },
+      "RuleDto": {
+        "required": [
+          "id",
+          "categoryId",
+          "type",
+          "value",
+          "weight",
+          "isExclusion",
+          "isActive",
+          "note",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "categoryId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "type": {
+            "$ref": "#/components/schemas/RuleType"
+          },
+          "value": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "number",
+            "format": "double"
+          },
+          "isExclusion": {
+            "type": "boolean"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RuleFiredCount": {
+        "required": [
+          "ruleId",
+          "categoryId",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "categoryId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RulePreviewDto": {
+        "required": [
+          "runId",
+          "requested",
+          "skipped",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "requested": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RulePreviewItem"
+            }
+          }
+        }
+      },
+      "RulePreviewItem": {
+        "required": [
+          "emailId",
+          "receivedAt",
+          "fromAddress",
+          "subject",
+          "rulesCategoryId",
+          "confidence",
+          "matchedRuleIds",
+          "suspicious",
+          "previousCategoryId",
+          "previousSource",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "emailId": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fromAddress": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "rulesCategoryId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "confidence": {
+            "type": "number",
+            "format": "double"
+          },
+          "matchedRuleIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "suspicious": {
+            "type": "boolean"
+          },
+          "previousCategoryId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "previousSource": {
+            "type": "string"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RuleRequest": {
+        "required": [
+          "type",
+          "value",
+          "weight",
+          "isExclusion",
+          "isActive",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RuleType"
+              }
+            ]
+          },
+          "value": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "weight": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "isExclusion": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "isActive": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RuleStatsDto": {
+        "required": [
+          "since",
+          "rules",
+          "categories"
+        ],
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleFiredCount"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryDecisionShare"
+            }
+          }
+        }
+      },
+      "RuleSuggestionDto": {
+        "required": [
+          "categoryId",
+          "type",
+          "value",
+          "weight"
+        ],
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "type": {
+            "$ref": "#/components/schemas/RuleType"
+          },
+          "value": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "RuleType": {
+        "enum": [
+          "SenderDomain",
+          "SenderAddress",
+          "SubjectContains",
+          "BodyContains",
+          "SubjectRegex"
+        ]
+      },
       "RunAccepted": {
         "required": [
           "id"
@@ -2647,6 +3577,14 @@
           }
         }
       },
+      "SenderKind": {
+        "enum": [
+          "Bank",
+          "Store",
+          "Education",
+          "Other"
+        ]
+      },
       "StatementCorrection": {
         "required": [
           "institution",
@@ -2847,12 +3785,71 @@
           "Api",
           null
         ]
+      },
+      "TrustedSenderDto": {
+        "required": [
+          "id",
+          "domain",
+          "organizationName",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "organizationName": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SenderKind"
+          }
+        }
+      },
+      "TrustedSenderRequest": {
+        "required": [
+          "domain",
+          "organizationName",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "organizationName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SenderKind"
+              }
+            ]
+          }
+        }
       }
     }
   },
   "tags": [
     {
       "name": "Emails"
+    },
+    {
+      "name": "Review"
     },
     {
       "name": "Settings"
@@ -2864,13 +3861,16 @@
       "name": "Stats"
     },
     {
-      "name": "Review"
-    },
-    {
       "name": "Accounts"
     },
     {
       "name": "Categories"
+    },
+    {
+      "name": "Rules"
+    },
+    {
+      "name": "Configuration"
     }
   ]
 }

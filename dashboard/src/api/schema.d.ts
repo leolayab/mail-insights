@@ -59,6 +59,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/review-queue/{emailId}/rule-suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** After a correction to another category: a sender-domain rule to suggest (204 when there is none). Never created automatically. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    emailId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RuleSuggestionDto"];
+                    };
+                };
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings": {
         parameters: {
             query?: never;
@@ -1288,6 +1333,579 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/categories/{categoryId}/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The category's rules (active and inactive). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    categoryId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RuleDto"][];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Add a rule. Values are normalized; an invalid regex or a duplicate rule is a 400. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    categoryId: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RuleRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RuleDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories/{categoryId}/rules/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a rule; omitted fields keep their value. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    categoryId: number;
+                    ruleId: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RuleRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RuleDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        /** Delete a rule. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    categoryId: number;
+                    ruleId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trusted-senders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trusted domains: who sent an email (spoofing detection, Statement gate). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrustedSenderDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Trust a domain (and its subdomains). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TrustedSenderRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrustedSenderDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trusted-senders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a trusted sender; omitted fields keep their value. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TrustedSenderRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrustedSenderDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        /** Stop trusting a domain. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/classification-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** When the rules may decide: minimum confidence, minimum margin over the runner-up, minimum evidence. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClassificationSettingsDto"];
+                    };
+                };
+            };
+        };
+        /** Change the thresholds (0 < margin < confidence <= 1, evidence > 0). */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ClassificationSettingsDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClassificationSettingsDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the current rules (no model, no writes) over up to 50 emails of the latest completed run, read again from their mailbox. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RulePreviewDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rules/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Last 30 days: how often each rule fired, and per category the share decided by rules vs the model. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RuleStatsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/config/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download categories, rules, trusted senders and settings as JSON (personal data: keep the file private). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/config/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate and import a configuration file in one transaction: mode=replace (the file becomes the configuration) or mode=merge (add and update only). */
+        post: {
+            parameters: {
+                query?: {
+                    mode?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportSummary"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1311,6 +1929,20 @@ export interface components {
             categoryId: number;
             /** Format: int32 */
             count: number;
+        };
+        CategoryDecisionShare: {
+            /** Format: int32 */
+            categoryId: number;
+            /** Format: int32 */
+            emails: number;
+            /** Format: int32 */
+            byRules: number;
+            /** Format: int32 */
+            byLlm: number;
+            /** Format: double */
+            byRulesPercent: number;
+            /** Format: double */
+            byLlmPercent: number;
         };
         CategoryDto: {
             /** Format: int32 */
@@ -1354,6 +1986,14 @@ export interface components {
         };
         CategorySetupRequest: {
             mode: null | components["schemas"]["CategorySetupChoice"];
+        };
+        ClassificationSettingsDto: {
+            /** Format: double */
+            minConfidence: number;
+            /** Format: double */
+            minMargin: number;
+            /** Format: double */
+            minEvidence: number;
         };
         CurrencyTotal: {
             currency: string;
@@ -1409,6 +2049,29 @@ export interface components {
             errors?: {
                 [key: string]: string[];
             };
+        };
+        ImportSummary: {
+            /** Format: int32 */
+            categoriesCreated: number;
+            /** Format: int32 */
+            categoriesUpdated: number;
+            /** Format: int32 */
+            categoriesArchived: number;
+            /** Format: int32 */
+            categoriesDeleted: number;
+            /** Format: int32 */
+            rulesCreated: number;
+            /** Format: int32 */
+            rulesUpdated: number;
+            /** Format: int32 */
+            rulesDeleted: number;
+            /** Format: int32 */
+            trustedSendersCreated: number;
+            /** Format: int32 */
+            trustedSendersUpdated: number;
+            /** Format: int32 */
+            trustedSendersDeleted: number;
+            settingsUpdated: boolean;
         };
         MailAccountDto: {
             /** Format: uuid */
@@ -1513,6 +2176,82 @@ export interface components {
         };
         /** @enum {unknown} */
         ReviewStatus: "NotRequired" | "Pending" | "Approved" | "Corrected" | "Rejected";
+        RuleDto: {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            categoryId: number;
+            type: components["schemas"]["RuleType"];
+            value: string;
+            /** Format: double */
+            weight: number;
+            isExclusion: boolean;
+            isActive: boolean;
+            note: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        RuleFiredCount: {
+            /** Format: int32 */
+            ruleId: number;
+            /** Format: int32 */
+            categoryId: number;
+            /** Format: int32 */
+            count: number;
+        };
+        RulePreviewDto: {
+            /** Format: uuid */
+            runId: null | string;
+            /** Format: int32 */
+            requested: number;
+            /** Format: int32 */
+            skipped: number;
+            items: components["schemas"]["RulePreviewItem"][];
+        };
+        RulePreviewItem: {
+            emailId: string;
+            /** Format: date-time */
+            receivedAt: string;
+            fromAddress: string;
+            subject: string;
+            /** Format: int32 */
+            rulesCategoryId: null | number;
+            /** Format: double */
+            confidence: number;
+            matchedRuleIds: number[];
+            suspicious: boolean;
+            /** Format: int32 */
+            previousCategoryId: number;
+            previousSource: string;
+            changed: boolean;
+        };
+        RuleRequest: {
+            type: null | components["schemas"]["RuleType"];
+            value: null | string;
+            /** Format: double */
+            weight: null | number;
+            isExclusion: null | boolean;
+            isActive: null | boolean;
+            note: null | string;
+        };
+        RuleStatsDto: {
+            /** Format: date-time */
+            since: string;
+            rules: components["schemas"]["RuleFiredCount"][];
+            categories: components["schemas"]["CategoryDecisionShare"][];
+        };
+        RuleSuggestionDto: {
+            /** Format: int32 */
+            categoryId: number;
+            type: components["schemas"]["RuleType"];
+            value: string;
+            /** Format: double */
+            weight: number;
+        };
+        /** @enum {unknown} */
+        RuleType: "SenderDomain" | "SenderAddress" | "SubjectContains" | "BodyContains" | "SubjectRegex";
         RunAccepted: {
             /** Format: uuid */
             id: string;
@@ -1584,6 +2323,8 @@ export interface components {
             /** Format: int32 */
             count: number;
         };
+        /** @enum {unknown} */
+        SenderKind: "Bank" | "Store" | "Education" | "Other";
         StatementCorrection: {
             institution: null | string;
             type: null | string;
@@ -1631,6 +2372,18 @@ export interface components {
         };
         /** @enum {unknown} */
         TriggerSource: "Dashboard" | "Api" | null;
+        TrustedSenderDto: {
+            /** Format: int32 */
+            id: number;
+            domain: string;
+            organizationName: string;
+            kind: components["schemas"]["SenderKind"];
+        };
+        TrustedSenderRequest: {
+            domain: null | string;
+            organizationName: null | string;
+            kind: null | components["schemas"]["SenderKind"];
+        };
     };
     responses: never;
     parameters: never;

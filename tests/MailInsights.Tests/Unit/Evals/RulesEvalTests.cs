@@ -8,14 +8,10 @@ namespace MailInsights.Tests.Unit.Evals;
 
 public class RulesEvalTests
 {
-    private static readonly RulesConfig Config = RulesConfigLoader.Parse("""
-        {
-          "minEvidence": 3.0,
-          "trustedSenders": {},
-          "kindWeights": {},
-          "keywords": { "Advertising": { "subject": [ { "term": "descuento", "weight": 3.0 } ], "body": [] } }
-        }
-        """);
+    private static readonly RuleConfig Config = new(
+        [new RuleDefinition(1, DemoCategories.AdvertisingId, RuleType.SubjectContains, "descuento", 3.0)],
+        [],
+        RuleSettings.Default);
 
     [Fact]
     public async Task Evaluates_every_labeled_email_not_just_the_newest_page()

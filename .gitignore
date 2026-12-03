@@ -42,3 +42,6 @@ key-*.xml
 # OS
 .DS_Store
 Thumbs.db
+
+# Configuration exports (categories, rules, trusted senders): personal data, never committed
+*.mailinsights-config.json
