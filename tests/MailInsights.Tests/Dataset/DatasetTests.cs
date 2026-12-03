@@ -19,11 +19,11 @@ public class DatasetTests
         JsonDocument.Parse(File.ReadAllText(RepoPaths.LabelsFile)).RootElement.EnumerateArray().ToList();
 
     [Fact]
-    public void Dataset_has_60_emails_with_unique_ids_matching_file_names()
+    public void Dataset_has_61_emails_with_unique_ids_matching_file_names()
     {
         var emails = Emails();
 
-        emails.Should().HaveCount(60);
+        emails.Should().HaveCount(61);
         emails.Select(e => e.Email.GetProperty("id").GetString()).Should().OnlyHaveUniqueItems();
         emails.Should().OnlyContain(e => e.Email.GetProperty("id").GetString() == e.File);
     }
@@ -77,7 +77,7 @@ public class DatasetTests
         {
             ["Advertising"] = 15,
             ["Education"] = 12,
-            ["Purchases"] = 12,
+            ["Purchases"] = 13,
             ["Financial"] = 9,
             ["Other"] = 12,
         });
@@ -88,7 +88,7 @@ public class DatasetTests
     {
         var purchases = Labels().Where(l => l.GetProperty("expectedCategory").GetString() == "Purchases").ToList();
 
-        purchases.Should().HaveCount(12);
+        purchases.Should().HaveCount(13);
         foreach (var label in purchases)
         {
             var id = label.GetProperty("id").GetString();

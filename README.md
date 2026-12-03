@@ -78,7 +78,7 @@ Rules, trusted senders and thresholds live in the database (see [Categories and 
 
 ## Evaluation
 
-The `evals` mode runs all 60 labeled emails through the real pipeline and grades the results with deterministic C# against `data/labels.json`. There is no LLM judge. Every run is saved with enough metadata to explain why results changed. Latest report: [evals/report-latest.md](evals/report-latest.md).
+The `evals` mode runs all 61 labeled emails through the real pipeline and grades the results with deterministic C# against `data/labels.json`. There is no LLM judge. Every run is saved with enough metadata to explain why results changed. Latest report: [evals/report-latest.md](evals/report-latest.md).
 
 ```bash
 dotnet run --project src/MailInsights.Evals -- evals              # one run

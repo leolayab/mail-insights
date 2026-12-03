@@ -388,5 +388,17 @@
   {
     "id": "msg-060",
     "expectedCategory": "Education"
+  },
+  {
+    "id": "msg-061",
+    "expectedCategory": "Purchases",
+    "fields": {
+      "merchant": "Carlos Ruiz Mejía",
+      "amount": 1200000,
+      "currency": "COP",
+      "date": "2026-10-18",
+      "orderId": "PP-5582104"
+    },
+    "notes": "Payment to a person through a payment platform. The merchant is the person who received the money (Persona que recibe), not the receiving bank (Entidad que recibe: Banco Andino) nor the platform."
   }
 ]

@@ -165,13 +165,13 @@ public sealed class JsonFolderMailSourceTests : IDisposable
     }
 
     [Fact]
-    public async Task Real_dataset_loads_all_60_emails()
+    public async Task Real_dataset_loads_all_61_emails()
     {
         var source = new JsonFolderMailSource(RepoPaths.EmailsFolder);
 
         var all = await source.ListMessagesAsync(null, 200, CancellationToken.None);
 
-        all.Should().HaveCount(60);
+        all.Should().HaveCount(61);
         all.Should().BeInDescendingOrder(s => s.ReceivedAt);
         all.Should().OnlyContain(s => s.Snippet.Length > 0 && s.Snippet.Length <= 200);
     }

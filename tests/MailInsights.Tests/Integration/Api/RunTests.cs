@@ -283,8 +283,8 @@ public sealed class RunTests : IDisposable
         var run = await _factory.RunAndWaitAsync(client);
 
         run.Status.Should().Be(RunStatus.Completed);
-        run.EmailsProcessed.Should().Be(60);
-        (run.ByRules + run.ByLlm).Should().Be(60);
+        run.EmailsProcessed.Should().Be(61);
+        (run.ByRules + run.ByLlm).Should().Be(61);
         run.ByRules.Should().BeGreaterThan(0);
         run.InReview.Should().BeGreaterThanOrEqualTo(run.ByLlm, "without a model every undecided email goes to review");
         run.InputTokens.Should().Be(0);

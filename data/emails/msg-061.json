@@ -1,0 +1,17 @@
+{
+  "id": "msg-061",
+  "from": {
+    "name": "PasarelaPagos",
+    "address": "comprobantes@pasarelapagos.example"
+  },
+  "to": [
+    {
+      "name": "Laura Gómez",
+      "address": "laura.gomez@correo.example"
+    }
+  ],
+  "subject": "Comprobante de pago PP-5582104",
+  "receivedAt": "2026-10-18T09:42:00-05:00",
+  "bodyText": "Hola Laura,\n\nTu pago fue exitoso.\n\nConcepto\nArriendo octubre\nValor pagado\n$ 1.200.000\nFecha\n18/10/2026\nPersona que recibe\nCarlos Ruiz Mejía\nEntidad que recibe\nBanco Andino\nNúmero de comprobante\nPP-5582104\n\nGuarda este comprobante como soporte de tu pago.",
+  "attachments": []
+}

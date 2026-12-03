@@ -114,4 +114,15 @@ public class ExtractorAgentTests
 
         AgentInstructions.PurchaseExtractor.Should().Contain("TOTAL charged").And.Contain("Not the subtotal, not shipping");
     }
+
+    [Fact]
+    public void Merchant_is_who_received_the_money_never_the_receiving_bank()
+    {
+        AgentInstructions.PurchaseExtractor.Should()
+            .Contain("merchant: who received the money")
+            .And.Contain("person the purchase, payment or transfer was made to")
+            .And.Contain("\"persona que recibe\"")
+            .And.Contain("\"entidad que recibe\"")
+            .And.Contain("is never the merchant when the recipient is named");
+    }
 }
