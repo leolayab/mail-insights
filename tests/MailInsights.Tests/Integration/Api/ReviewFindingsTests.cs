@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Api.Review;
 using MailInsights.Api.Runs;
 using MailInsights.Core;
@@ -83,7 +84,7 @@ public sealed class ReviewFindingsTests : IDisposable
         {
             var message = new EmailMessage("p", "shop@tienda.example", "s", "b", Day);
             var result = new MailInsights.Core.Pipeline.PipelineResult(
-                "p", EmailCategory.Purchases, "Llm", 0.5, [], null, null, true, ["LowConfidence"], null);
+                "p", DemoCategories.PurchasesId, "Llm", 0.5, [], null, null, true, ["LowConfidence"], null);
             await new EmailResultWriter(db).SaveAsync(message, result, new SaveContext(DateTime.UtcNow, null, new Dictionary<string, string>()), CancellationToken.None);
         });
 
@@ -100,12 +101,12 @@ public sealed class ReviewFindingsTests : IDisposable
     [Fact]
     public async Task Every_review_changes_the_version()
     {
-        await Seed(db => SeedData.Email(db, "o", EmailCategory.Other, Day, status: ReviewStatus.Pending));
+        await Seed(db => SeedData.Email(db, "o", DemoCategories.OtherId, Day, status: ReviewStatus.Pending));
         using var client = _factory.CreateClient();
         await client.PatchAsJsonAsync(new Uri("/api/review-queue/o", UriKind.Relative), new { action = "Reject", version = 1 }, ApiFactory.Json);
         var rejected = (await client.GetFromJsonAsync<ReviewPage>(new Uri("/api/review-queue?status=Rejected", UriKind.Relative), ApiFactory.Json))!.Items.Single();
 
-        var stale = await client.PatchAsJsonAsync(new Uri("/api/review-queue/o", UriKind.Relative), new { action = "Correct", category = "Education", version = 1 }, ApiFactory.Json);
+        var stale = await client.PatchAsJsonAsync(new Uri("/api/review-queue/o", UriKind.Relative), new { action = "Correct", categoryId = DemoCategories.EducationId, version = 1 }, ApiFactory.Json);
 
         rejected.Version.Should().Be(2);
         stale.StatusCode.Should().Be(HttpStatusCode.Conflict);

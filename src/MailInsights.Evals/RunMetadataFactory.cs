@@ -1,3 +1,4 @@
+using MailInsights.Core.Categories;
 using System.ComponentModel;
 using System.Diagnostics;
 using MailInsights.Agents;
@@ -16,6 +17,7 @@ public static class RunMetadataFactory
         PricingOptions pricing,
         EvalPaths paths,
         int runs,
+        CategorySet categories,
         DateTimeOffset startedAt,
         CancellationToken ct)
     {
@@ -32,7 +34,7 @@ public static class RunMetadataFactory
             llm.ClassifierDeployment ?? string.Empty,
             llm.ExtractorDeployment ?? string.Empty,
             llm.ReasoningEffort.ToString(),
-            PromptHash.ForAgents(),
+            PromptHash.ForAgents(categories),
             await PromptHash.OfFileAsync(paths.Rules, ct).ConfigureAwait(false),
             await PromptHash.OfFileAsync(paths.Labels, ct).ConfigureAwait(false),
             runs,

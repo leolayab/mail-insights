@@ -7,13 +7,18 @@ namespace MailInsights.Tests.Support;
 /// <summary>A migrated SQLite file in a temp folder, deleted on dispose.</summary>
 internal sealed class TempDatabase : IDisposable
 {
-    public TempDatabase()
+    /// <param name="seedDemoCategories">Seed the FICTIONAL demo categories (fixed ids); false leaves only Other.</param>
+    public TempDatabase(bool seedDemoCategories = true)
     {
         Folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mail-insights-db-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Folder);
         Path = System.IO.Path.Combine(Folder, "test.db");
         using var db = CreateContext();
         db.Database.Migrate();
+        if (seedDemoCategories)
+        {
+            DemoCategorySeeder.SeedDemoAsync(db, DateTime.UtcNow, CancellationToken.None).GetAwaiter().GetResult();
+        }
     }
 
     public string Folder { get; }

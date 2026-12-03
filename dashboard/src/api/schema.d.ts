@@ -17,7 +17,7 @@ export interface paths {
                 query?: {
                     from?: string;
                     to?: string;
-                    category?: string;
+                    categoryId?: number;
                     sender?: string;
                     currency?: string;
                     account?: string;
@@ -135,7 +135,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Start a run that reads every enabled mailbox from its own watermark. 400 when no enabled mailbox can be read (connect or enable one in Settings). */
+        /** Start a run that reads every enabled mailbox from its own watermark. 400 when no enabled mailbox can be read (connect or enable one in Settings); 409 when no active category exists besides Other. */
         post: {
             parameters: {
                 query?: never;
@@ -180,7 +180,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start a run that sends the emails still waiting for review back through the pipeline (needs a model). Approved, corrected and rejected emails are never touched; the watermark does not move. */
+        /** Start a run that sends the emails still waiting for review back through the pipeline (needs a model and a category besides Other). Approved, corrected and rejected emails are never touched; the watermark does not move. */
         post: {
             parameters: {
                 query?: never;
@@ -246,7 +246,7 @@ export interface paths {
                 query?: {
                     from?: string;
                     to?: string;
-                    category?: string;
+                    categoryId?: number;
                     sender?: string;
                     currency?: string;
                     account?: string;
@@ -298,7 +298,7 @@ export interface paths {
                 query?: {
                     from?: string;
                     to?: string;
-                    category?: string;
+                    categoryId?: number;
                     sender?: string;
                     currency?: string;
                     account?: string;
@@ -350,7 +350,7 @@ export interface paths {
                 query?: {
                     from?: string;
                     to?: string;
-                    category?: string;
+                    categoryId?: number;
                     sender?: string;
                     currency?: string;
                     account?: string;
@@ -402,7 +402,7 @@ export interface paths {
                 query?: {
                     from?: string;
                     to?: string;
-                    category?: string;
+                    categoryId?: number;
                     sender?: string;
                     currency?: string;
                     account?: string;
@@ -442,20 +442,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/stats/education-by-month": {
+    "/api/stats/category-over-time": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Trusted Education emails per month, with the count per sender. */
+        /** Trusted emails of one category (categoryId, required) per month, with the count per sender. */
         get: {
             parameters: {
                 query?: {
                     from?: string;
                     to?: string;
-                    category?: string;
+                    categoryId?: number;
                     sender?: string;
                     currency?: string;
                     account?: string;
@@ -472,7 +472,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["EducationMonth"][];
+                        "application/json": components["schemas"]["CategoryMonth"][];
                     };
                 };
                 /** @description Bad Request */
@@ -494,20 +494,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/stats/ads-by-sender": {
+    "/api/stats/top-senders": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Trusted Advertising emails per sender (default 10). */
+        /** Senders with the most trusted emails in one category (categoryId, required; default 10). */
         get: {
             parameters: {
                 query?: {
                     from?: string;
                     to?: string;
-                    category?: string;
+                    categoryId?: number;
                     sender?: string;
                     currency?: string;
                     account?: string;
@@ -560,7 +560,7 @@ export interface paths {
                 query?: {
                     from?: string;
                     to?: string;
-                    category?: string;
+                    categoryId?: number;
                     sender?: string;
                     currency?: string;
                     account?: string;
@@ -612,13 +612,14 @@ export interface paths {
                 query?: {
                     from?: string;
                     to?: string;
-                    category?: string;
+                    categoryId?: number;
                     sender?: string;
                     currency?: string;
                     account?: string;
                     page?: number;
                     pageSize?: number;
                     status?: string;
+                    reason?: string;
                 };
                 header?: never;
                 path?: never;
@@ -633,6 +634,59 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ReviewPage"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review-queue/reasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The review reasons in the queue (status=Pending, default) or the rejected view, with counts (e.g. CategoryReset:Purchases). */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                    categoryId?: number;
+                    sender?: string;
+                    currency?: string;
+                    account?: string;
+                    status?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReviewReasonCount"][];
                     };
                 };
                 /** @description Bad Request */
@@ -840,6 +894,400 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every category that is not deleted (active and archived), in display order, with its classification count. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a category. The description (20-500 characters) is what the AI reads to decide what belongs. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CategoryRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the display order (and the order the AI sees) with every category id exactly once. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CategoryOrderRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryDto"][];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a category; omitted fields keep their value. The system category Other cannot be renamed. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CategoryRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        /** Soft-delete a category without classifications (409 otherwise: archive it). Other cannot be deleted. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive: keeps the history, but the AI and the reviewer can no longer choose it. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make an archived category active again. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the first-start choice is still needed, and whether runs can start (need a category besides Other). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategorySetupDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** First start: Empty (create nothing) or Template (generic Advertising, Education, Purchases, Financial; no rules). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CategorySetupRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategorySetupDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -859,9 +1307,53 @@ export interface components {
             timeZone: string;
         };
         CategoryCount: {
-            category: components["schemas"]["EmailCategory"];
+            /** Format: int32 */
+            categoryId: number;
             /** Format: int32 */
             count: number;
+        };
+        CategoryDto: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+            description: string;
+            color: string;
+            /** Format: int32 */
+            sortOrder: number;
+            isActive: boolean;
+            extractionType: components["schemas"]["ExtractionType"];
+            isSystem: boolean;
+            /** Format: int32 */
+            classificationCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CategoryMonth: {
+            month: string;
+            /** Format: int32 */
+            count: number;
+            senders: components["schemas"]["SenderCount"][];
+        };
+        CategoryOrderRequest: {
+            ids: null | number[];
+        };
+        CategoryRequest: {
+            name: null | string;
+            description: null | string;
+            color: null | string;
+            extractionType: null | components["schemas"]["ExtractionType"];
+        };
+        /** @enum {unknown} */
+        CategorySetupChoice: "Empty" | "Template" | null;
+        CategorySetupDto: {
+            required: boolean;
+            choice: null | components["schemas"]["CategorySetupChoice"];
+            canRun: boolean;
+        };
+        CategorySetupRequest: {
+            mode: null | components["schemas"]["CategorySetupChoice"];
         };
         CurrencyTotal: {
             currency: string;
@@ -879,14 +1371,6 @@ export interface components {
             /** Format: int32 */
             count: number;
         };
-        EducationMonth: {
-            month: string;
-            /** Format: int32 */
-            count: number;
-            senders: components["schemas"]["SenderCount"][];
-        };
-        /** @enum {unknown} */
-        EmailCategory: "Advertising" | "Education" | "Purchases" | "Financial" | "Other";
         EmailListItem: {
             id: string;
             /** Format: date-time */
@@ -894,7 +1378,8 @@ export interface components {
             fromName: string;
             fromAddress: string;
             subject: string;
-            category: components["schemas"]["EmailCategory"];
+            /** Format: int32 */
+            categoryId: number;
             source: string;
             /** Format: int64 */
             amountMinor: null | number;
@@ -912,6 +1397,8 @@ export interface components {
             /** Format: int32 */
             total: number;
         };
+        /** @enum {unknown} */
+        ExtractionType: "None" | "Purchase" | "Statement";
         HttpValidationProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -989,7 +1476,8 @@ export interface components {
             fromName: string;
             fromAddress: string;
             subject: string;
-            category: components["schemas"]["EmailCategory"];
+            /** Format: int32 */
+            categoryId: number;
             source: string;
             /** Format: double */
             confidence: number;
@@ -1009,9 +1497,15 @@ export interface components {
             /** Format: int32 */
             total: number;
         };
+        ReviewReasonCount: {
+            reason: string;
+            /** Format: int32 */
+            count: number;
+        };
         ReviewRequest: {
             action: components["schemas"]["ReviewAction"];
-            category: null | components["schemas"]["EmailCategory"];
+            /** Format: int32 */
+            categoryId: null | number;
             purchase: null | components["schemas"]["PurchaseCorrection"];
             statement: null | components["schemas"]["StatementCorrection"];
             /** Format: int32 */

@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Core;
 using MailInsights.Core.Cleaning;
 using MailInsights.Core.Rules;
@@ -41,7 +42,7 @@ public class RuleClassifierTests
         }
         """);
 
-    private static readonly RuleClassifier Classifier = new(Config);
+    private static readonly RuleClassifier Classifier = new(Config, DemoCategories.Set);
 
     private static CleanEmail Email(string fromName, string fromAddress, string subject, string text) =>
         new("t", new EmailAddress(fromName, fromAddress), subject, text, false, 0, []);
@@ -51,7 +52,7 @@ public class RuleClassifierTests
     {
         var result = Classifier.Classify(Email("Banco Uno", "alertas@banco.example", "Hola", "Un mensaje."));
 
-        result.Category.Should().BeNull();
+        result.CategoryId.Should().BeNull();
         result.Confidence.Should().BeLessThan(RuleClassifier.MinConfidence);
         result.MatchedRules.Should().Contain(r => r.StartsWith("sender:banco.example"));
         result.Suspicious.Should().BeFalse();
@@ -62,7 +63,7 @@ public class RuleClassifierTests
     {
         var result = Classifier.Classify(Email("Banco Uno", "x@mail.banco.example", "Tu extracto", "Pago mínimo: $10.000"));
 
-        result.Category.Should().Be(EmailCategory.Financial);
+        result.CategoryId.Should().Be(DemoCategories.FinancialId);
         result.MatchedRules.Should().Contain(r => r.StartsWith("sender:banco.example"));
     }
 
@@ -72,7 +73,7 @@ public class RuleClassifierTests
         var result = Classifier.Classify(Email("Alertas", "x@banco.example.evil", "Tu extracto", "Pago mínimo: $10.000"));
 
         result.MatchedRules.Should().NotContain(r => r.StartsWith("sender:"));
-        result.Category.Should().BeNull();
+        result.CategoryId.Should().BeNull();
     }
 
     [Fact]
@@ -80,7 +81,7 @@ public class RuleClassifierTests
     {
         var result = Classifier.Classify(Email("X", "x@otro.example", "Gran descuento", "Hola"));
 
-        result.MatchedRules.Should().Contain("subject:Advertising:'descuento'+2");
+        result.MatchedRules.Should().Contain("subject:2:'descuento'+2");
     }
 
     [Fact]
@@ -88,7 +89,7 @@ public class RuleClassifierTests
     {
         var result = Classifier.Classify(Email("X", "x@otro.example", "Hola", "Si quieres, cancela tu suscripción aquí."));
 
-        result.MatchedRules.Should().Contain("body:Advertising:'cancela tu suscripción'+2");
+        result.MatchedRules.Should().Contain("body:2:'cancela tu suscripción'+2");
     }
 
     [Fact]
@@ -104,8 +105,8 @@ public class RuleClassifierTests
     {
         var result = Classifier.Classify(Email("X", "x@otro.example", "CONFIRMACION DE TU PEDIDO", "Total Pagado: $1"));
 
-        result.MatchedRules.Should().Contain("subject:Purchases:'confirmación de tu pedido'+2")
-            .And.Contain("body:Purchases:'total pagado'+2");
+        result.MatchedRules.Should().Contain("subject:4:'confirmación de tu pedido'+2")
+            .And.Contain("body:4:'total pagado'+2");
     }
 
     [Fact]
@@ -122,7 +123,7 @@ public class RuleClassifierTests
         var result = Classifier.Classify(Email("X", "x@otro.example", "Hola", "total pagado, total pagado, total pagado"));
 
         result.MatchedRules.Should().ContainSingle(r => r.Contains("total pagado"));
-        result.Category.Should().BeNull("2 points of evidence are below the minimum");
+        result.CategoryId.Should().BeNull("2 points of evidence are below the minimum");
     }
 
     [Fact]
@@ -131,12 +132,12 @@ public class RuleClassifierTests
         var result = Classifier.Classify(Email("Tienda Mega", "pedidos@tienda.example",
             "Confirmación de tu pedido T-1", "¡Gracias por tu compra! Total pagado: $1.250.000"));
 
-        result.Category.Should().Be(EmailCategory.Purchases);
+        result.CategoryId.Should().Be(DemoCategories.PurchasesId);
         result.Confidence.Should().BeGreaterThanOrEqualTo(RuleClassifier.MinConfidence);
-        result.MatchedRules.Should().Contain("kind:store->Purchases+0.5")
-            .And.Contain("subject:Purchases:'confirmación de tu pedido'+2")
-            .And.Contain("body:Purchases:'gracias por tu compra'+2")
-            .And.Contain("body:Purchases:'total pagado'+2");
+        result.MatchedRules.Should().Contain("kind:store->4+0.5")
+            .And.Contain("subject:4:'confirmación de tu pedido'+2")
+            .And.Contain("body:4:'gracias por tu compra'+2")
+            .And.Contain("body:4:'total pagado'+2");
     }
 
     [Fact]
@@ -145,7 +146,7 @@ public class RuleClassifierTests
         var result = Classifier.Classify(Email("Tienda Mega", "ofertas@tienda.example",
             "Gran descuento", "Gracias por tu compra. Total pagado: $1. Cancela tu suscripción aquí."));
 
-        result.Category.Should().BeNull();
+        result.CategoryId.Should().BeNull();
         result.Confidence.Should().BeLessThan(RuleClassifier.MinConfidence);
     }
 
@@ -154,7 +155,7 @@ public class RuleClassifierTests
     {
         var result = Classifier.Classify(Email("X", "x@otro.example", "Gran descuento", "Hola"));
 
-        result.Category.Should().BeNull();
+        result.CategoryId.Should().BeNull();
         result.Confidence.Should().BeApproximately(2.0 / 3.0, 1e-9, "minEvidence 3 caps confidence for 2 points");
     }
 
@@ -171,8 +172,8 @@ public class RuleClassifierTests
     {
         var result = Classifier.Classify(Email("Reportes", "x@otro.example", "Tu extracto mensual", "Pago mínimo: $10.000"));
 
-        result.Category.Should().BeNull();
-        result.MatchedRules.Should().Contain(RuleClassifier.FinancialGateRule);
+        result.CategoryId.Should().BeNull();
+        result.MatchedRules.Should().Contain(RuleClassifier.StatementGateRule);
     }
 
     [Fact]
@@ -180,7 +181,7 @@ public class RuleClassifierTests
     {
         var result = Classifier.Classify(Email("X", "x@otro.example", "Gran descuento en tu extracto", "Cancela tu suscripción."));
 
-        result.Category.Should().BeNull("Financial evidence from an untrusted sender makes the email unclear");
+        result.CategoryId.Should().BeNull("Financial evidence from an untrusted sender makes the email unclear");
     }
 
     [Fact]
@@ -188,8 +189,8 @@ public class RuleClassifierTests
     {
         var result = Classifier.Classify(Email("Banco Uno", "notificaciones@banco.example", "Tu extracto de septiembre", "Pago mínimo: $185.000"));
 
-        result.Category.Should().Be(EmailCategory.Financial);
-        result.MatchedRules.Should().Contain("kind:bank->Financial+0.5");
+        result.CategoryId.Should().Be(DemoCategories.FinancialId);
+        result.MatchedRules.Should().Contain("kind:bank->5+0.5");
     }
 
     [Fact]
@@ -197,7 +198,7 @@ public class RuleClassifierTests
     {
         var result = Classifier.Classify(Email("Banco Uno", "promos@banco.example", "Gran descuento", "Cupos limitados. Cancela tu suscripción aquí."));
 
-        result.Category.Should().Be(EmailCategory.Advertising);
+        result.CategoryId.Should().Be(DemoCategories.AdvertisingId);
     }
 
     [Fact]
@@ -207,7 +208,7 @@ public class RuleClassifierTests
             "Tu extracto", "Pago mínimo: $10.000. Gran descuento, cancela tu suscripción."));
 
         result.Suspicious.Should().BeTrue();
-        result.Category.Should().BeNull();
+        result.CategoryId.Should().BeNull();
         result.MatchedRules.Should().Contain(r => r.StartsWith("suspicious:") && r.Contains("Banco Uno"));
     }
 
@@ -218,7 +219,7 @@ public class RuleClassifierTests
             "Confirmación de tu pedido", "Gracias por tu compra. Total pagado: $1"));
 
         result.Suspicious.Should().BeTrue();
-        result.Category.Should().BeNull();
+        result.CategoryId.Should().BeNull();
     }
 
     [Theory]
@@ -236,7 +237,7 @@ public class RuleClassifierTests
         var config = RulesConfigLoader.Load(RepoPaths.RulesFile);
 
         config.TrustedSenders.Should().NotBeEmpty();
-        config.Keywords.Keys.Should().Contain([EmailCategory.Advertising, EmailCategory.Purchases, EmailCategory.Financial, EmailCategory.Education]);
+        config.Keywords.Keys.Should().Contain(["Advertising", "Purchases", "Financial", "Education"]);
         config.MinEvidence.Should().BePositive();
     }
 
@@ -246,11 +247,45 @@ public class RuleClassifierTests
     [InlineData("""{ "minEvidence": 3, "trustedSenders": { "a.example": { "organization": "A", "kind": "castle" } }, "kindWeights": {}, "keywords": {} }""")]
     [InlineData("""{ "minEvidence": 3, "trustedSenders": {}, "kindWeights": {}, "keywords": { "Advertising": { "subject": [ { "term": " ", "weight": 1 } ], "body": [] } } }""")]
     [InlineData("""{ "minEvidence": 3, "trustedSenders": {}, "kindWeights": {}, "keywords": { "Advertising": { "subject": [ { "term": "x", "weight": -1 } ], "body": [] } } }""")]
-    [InlineData("""{ "minEvidence": 3, "trustedSenders": {}, "kindWeights": {}, "keywords": { "Spam": { "subject": [], "body": [] } } }""")]
+    [InlineData("""{ "minEvidence": 3, "trustedSenders": {}, "kindWeights": {}, "keywords": { " ": { "subject": [], "body": [] } } }""")]
     public void Invalid_config_is_rejected(string json)
     {
         var act = () => RulesConfigLoader.Parse(json);
 
         act.Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
+    public void Rules_for_a_category_name_that_is_not_active_are_ignored()
+    {
+        // Advertising archived: its keywords no longer score, and nothing is ever returned for it.
+        var withoutAds = new CategorySet(DemoCategories.Set.Active.Where(c => c.Id != DemoCategories.AdvertisingId));
+        var classifier = new RuleClassifier(Config, withoutAds);
+
+        var result = classifier.Classify(Email("Tienda", "news@otra.example", "Gran descuento", "Cancela tu suscripción aquí. Cupos limitados."));
+
+        result.CategoryId.Should().BeNull();
+        result.MatchedRules.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Statement_gate_follows_the_extraction_type_not_the_name()
+    {
+        // The statement category renamed: the gate still applies, because it follows ExtractionType.
+        var renamed = new CategorySet(DemoCategories.Set.Active.Select(c =>
+            c.Id == DemoCategories.FinancialId ? c with { Name = "Banca" } : c));
+        var config = RulesConfigLoader.Parse("""
+            {
+              "minEvidence": 3.0,
+              "trustedSenders": {},
+              "kindWeights": {},
+              "keywords": { "Banca": { "subject": [ { "term": "extracto", "weight": 4 } ], "body": [] } }
+            }
+            """);
+
+        var result = new RuleClassifier(config, renamed).Classify(Email("Reportes", "x@otro.example", "Tu extracto", "Hola"));
+
+        result.CategoryId.Should().BeNull();
+        result.MatchedRules.Should().Contain(RuleClassifier.StatementGateRule).And.Contain($"subject:{DemoCategories.FinancialId}:'extracto'+4");
     }
 }

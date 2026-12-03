@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Agents;
 using MailInsights.Agents.Providers;
 using MailInsights.Core;
@@ -18,7 +19,7 @@ namespace MailInsights.Tests.Unit.Agents.Providers;
 /// </summary>
 public sealed class ProviderWireTests : IDisposable
 {
-    private const string Answer = """{"category":"Purchases","confidence":0.91,"reason":"Order confirmation.","injectionDetected":false}""";
+    private const string Answer = """{"categoryId":"4","confidence":0.91,"reason":"Order confirmation.","injectionDetected":false}""";
 
     private static readonly CleanEmail Email = new(
         "msg-wire",
@@ -56,7 +57,7 @@ public sealed class ProviderWireTests : IDisposable
     {
         var options = Options(provider);
         using var clients = LlmProviders.For(options).CreateClients(options, _http);
-        return await new ClassifierAgent(clients.Classifier, options).ClassifyAsync(Email, Unsure, null, CancellationToken.None);
+        return await new ClassifierAgent(clients.Classifier, options, DemoCategories.Set).ClassifyAsync(Email, Unsure, null, CancellationToken.None);
     }
 
     private static string AzureResponse(string content) => JsonSerializer.Serialize(new
@@ -91,7 +92,7 @@ public sealed class ProviderWireTests : IDisposable
 
         var outcome = await Classify(LlmProvider.AzureOpenAI);
 
-        outcome.Value.Should().Be(new ClassificationResult(EmailCategory.Purchases, 0.91, "Order confirmation.", false));
+        outcome.Value.Should().Be(new ClassificationResult(Demo.Text(DemoCategories.PurchasesId), 0.91, "Order confirmation.", false));
         outcome.Tokens.Should().Be(new TokenUsage(120, 30, 150));
 
         var request = _handler.Requests.Single();
@@ -113,7 +114,7 @@ public sealed class ProviderWireTests : IDisposable
 
         var outcome = await Classify(LlmProvider.Anthropic);
 
-        outcome.Value.Should().Be(new ClassificationResult(EmailCategory.Purchases, 0.91, "Order confirmation.", false));
+        outcome.Value.Should().Be(new ClassificationResult(Demo.Text(DemoCategories.PurchasesId), 0.91, "Order confirmation.", false));
         outcome.Tokens!.InputTokens.Should().Be(120);
         outcome.Tokens.OutputTokens.Should().Be(30);
 
@@ -140,7 +141,7 @@ public sealed class ProviderWireTests : IDisposable
         options.ReasoningEffort = Microsoft.Extensions.AI.ReasoningEffort.None;
         using var clients = LlmProviders.For(options).CreateClients(options, _http);
 
-        await new ClassifierAgent(clients.Classifier, options).ClassifyAsync(Email, Unsure, null, CancellationToken.None);
+        await new ClassifierAgent(clients.Classifier, options, DemoCategories.Set).ClassifyAsync(Email, Unsure, null, CancellationToken.None);
 
         JsonNode.Parse(_handler.Requests.Single().Body)!["thinking"]!["type"]!.GetValue<string>().Should().Be("disabled");
     }

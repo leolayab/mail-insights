@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\MailInsights.Core\MailInsights.Core.csproj" />
     <ProjectReference Include="..\MailInsights.Agents\MailInsights.Agents.csproj" />
+    <ProjectReference Include="..\MailInsights.Data\MailInsights.Data.csproj" />
     <ProjectReference Include="..\MailInsights.Mcp\MailInsights.Mcp.csproj" />
   </ItemGroup>
 

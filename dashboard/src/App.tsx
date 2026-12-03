@@ -1,4 +1,5 @@
 import { NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { CategorySetupPrompt } from './components/CategorySetup';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { FilterBar } from './components/FilterBar';
 import { RunButton } from './components/RunButton';
@@ -16,6 +17,7 @@ function Layout() {
   keep.delete('page');
   keep.delete('reviewStatus');
   keep.delete('view');
+  keep.delete('reason');
   const qs = keep.toString() ? `?${keep.toString()}` : '';
   return (
     <div className="app">
@@ -35,6 +37,7 @@ function Layout() {
       <ConnectionBanner />
       {pathname !== '/runs' && pathname !== '/settings' && <FilterBar />}
       <main className="content">
+        {(pathname === '/' || pathname === '/settings') && <CategorySetupPrompt />}
         <Outlet />
       </main>
     </div>

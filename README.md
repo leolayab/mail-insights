@@ -1,6 +1,6 @@
 # MailInsights
 
-Reads a mailbox (read-only), classifies emails into **Advertising, Education, Purchases, Financial, Other** with a deterministic + agentic pipeline, extracts purchase and statement data, and shows a dashboard.
+Reads a mailbox (read-only), classifies emails into **categories you define** (stored only in your database; the repo ships a fictional demo set: Advertising, Education, Purchases, Financial, Other) with a deterministic + agentic pipeline, extracts purchase and statement data, and shows a dashboard.
 
 ## Pipeline
 
@@ -160,6 +160,19 @@ The gate is deliberately not part of CI: CI has no model keys. With Docker: `GIT
 - **Reprocess review items.** "Reprocess with model" on the Review queue page (`POST /api/runs/reprocess-review`) sends every email still waiting for review back through the pipeline, oldest first and up to `Pipeline:MaxEmailsPerRun`, and updates it in place. Approved, corrected and rejected emails are never touched, and the watermark does not move. It needs a model, follows the same one-run-at-a-time rule, and shows on the Runs page as a "Reprocess review" run with its own tokens and cost. Use it after configuring or fixing the model, instead of deleting the database.
 - **Without model settings** the API runs **rules-only**: emails the rules cannot decide (and purchase/statement extraction) go to the review queue with `ModelError`. Set the `Llm__*` values in `.env` for the full pipeline. **Invalid** settings (an unedited `.env.example` placeholder, or an Azure OpenAI endpoint with `Llm__Provider=Anthropic`; leave `Llm__Endpoint` empty for Anthropic) are logged as an error at startup, and every run fails at once with "Invalid model settings: ..." instead of sending every email to review. The estimated cost uses the prices in `config/pricing.json` (same as the evals).
 
+### Categories (user-defined)
+
+Categories are data in the SQLite database, not code. Each one has a name (unique ignoring case for every letter, so "École" and "école" are the same name), a **description** (what the AI reads to decide what belongs and what does not: 20 to 500 characters), a color, an order, active/archived, and an **extraction type** (`None`, `Purchase` or `Statement`) that decides whether the extractor runs. Nothing in the code depends on a category name.
+
+- **Other** is the system category: the fallback. It cannot be renamed, archived or deleted (its description can be edited).
+- **First start**: a new database has only Other. The dashboard asks you to **Start empty** or **Start from template** (Advertising, Education, Purchases, Financial with generic descriptions and no rules). Nothing is created until you choose. Runs are refused (`409`) until at least one active category besides Other exists.
+- **Classifier**: the prompt is built at runtime from the active categories (id, name, description, in your order), and the JSON schema restricts `categoryId` to their ids. The answer is still checked in code: an unknown or inactive id becomes Other with review reason `UnknownCategory`, and so does a result whose category was archived or deleted while the run was in progress. The prompt version stored on every classification hashes the agent instructions **and** the category definitions, so evals and telemetry show when categories changed.
+- **Rules (until per-category rules arrive)**: the fictional demo rules in `config/rules.json` are matched to categories by name and apply **only to the demo mailbox**. Real mailboxes keep the trusted-sender and spoofing checks but are never decided by those rules: the model decides (or the email goes to review when no model is configured).
+- **Archive, don't delete**: an archived category keeps its history (classifications point to it by id, so renaming never breaks anything) but the AI and the reviewer can no longer choose it. A category without emails can be deleted (a soft delete that frees its name).
+- **Upgrading from the fixed five categories**: the migration creates only Other and moves every existing classification to Other in the review queue, with the reasons `CategoryReset` and `CategoryReset:<old name>` as a hint. Extracted purchase and statement values are kept: correct an item into a category with that extraction type and the form starts from them. Filter the queue by reason to work through them, or create your categories and use **Reprocess with model**.
+
+**Privacy**: your categories, rules and configuration exports live only in the database (the Docker volume) or in git-ignored files, never in the repository. The repository only contains the fictional demo set, which tests and evals seed into temporary databases. Logs, spans and metrics name categories by id only.
+
 ### Trusted data only
 
 Totals only include **trusted** results: accepted by validation, or approved/corrected by you in the review queue. Items that need review are excluded from every count and total until you resolve them; rejected items never count unless you later assign them the right category (they then become corrected); duplicate orders (same merchant and order id as another email) never count. Amounts are stored in minor units per currency, and COP and USD are never added together or converted: every total and chart is per currency. Order ids are compared case-insensitively (`TM-1` and `tm-1` are the same order), within a run and across runs.
@@ -194,7 +207,7 @@ cd dashboard && npm install && npm run dev       # http://localhost:5173, proxie
 
 | Page | What it shows |
 | --- | --- |
-| Overview | Summary cards (emails, in review, rules vs LLM, purchase totals per currency, trusted counts per category), purchases over time (one chart per currency, per day for short ranges and per month otherwise), top merchants per currency, ads by sender, education by month, statements |
+| Overview | Summary cards (emails, in review, rules vs LLM, purchase totals per currency, trusted counts per category in your colors), purchases over time (one chart per currency, per day for short ranges and per month otherwise), top merchants per currency, top senders and category over time (each with its own category picker), statements |
 | Emails | Filterable, paged table: date, sender, subject, category, amount and currency, review status, classified at |
 | Review queue | **Reprocess with model** for everything waiting. **Waiting for review**: confidence, reasons and extracted values; approve, correct (category and/or fields) or reject. **Rejected**: rejected items, where you can assign the right category (and values) to accept one as corrected |
 | Runs | History with status, processed date range, processed/read, rules vs LLM, items to review, tokens, estimated cost, triggered by, trigger source, trace id (with a Copy button, to search in the Aspire dashboard) and error |
@@ -241,14 +254,21 @@ Review decisions carry the item's `version` (from the queue). If the item change
 | `GET /api/stats/summary` | Trusted counts per category, totals per currency, % rules vs LLM, % in review |
 | `GET /api/stats/purchases-by-day`, `/purchases-by-month` | Trusted purchase totals per currency |
 | `GET /api/stats/top-merchants?limit=10` | Top merchants within each currency |
-| `GET /api/stats/education-by-month` | Count per month, plus count per sender |
-| `GET /api/stats/ads-by-sender?limit=10` | Advertising emails per sender |
-| `GET /api/stats/statements` | Trusted statements and alerts |
+| `GET /api/stats/category-over-time?categoryId=` | Trusted emails of one category per month, plus count per sender |
+| `GET /api/stats/top-senders?categoryId=&limit=10` | Senders with the most trusted emails in one category |
+| `GET /api/stats/statements` | Trusted statements and alerts (categories with Statement extraction) |
 | `GET /api/emails` | Paged email list; adds `reviewStatus`, `page`, `pageSize` |
-| `GET /api/review-queue` | Paged items waiting for review (`status=Pending`, default) or rejected ones (`status=Rejected`): metadata, reasons, extracted values; no body, no evidence |
-| `PATCH /api/review-queue/{emailId}` | `{"action":"Approve"}`, `{"action":"Reject"}` or `{"action":"Correct","category":"Purchases","purchase":{"amount":45.99,"currency":"USD"}}`. A rejected email accepts only `Correct` (`409` otherwise) |
+| `GET /api/review-queue` | Paged items waiting for review (`status=Pending`, default) or rejected ones (`status=Rejected`): metadata, reasons, extracted values; no body, no evidence. `reason=` keeps items with that exact reason (e.g. `CategoryReset:Purchases`) |
+| `GET /api/review-queue/reasons` | Review reasons in the queue with their counts |
+| `GET /api/categories` | Every category that is not deleted, in display order, with its classification count |
+| `POST /api/categories`, `PUT /api/categories/{id}` | Create or update (name unique, description 20-500 characters, color `#rrggbb`, extraction type). Other cannot be renamed |
+| `POST /api/categories/{id}/archive`, `/restore` | Archive keeps the history; Other cannot be archived (`409`) |
+| `DELETE /api/categories/{id}` | Soft delete, only without classifications (`409` otherwise: archive it) |
+| `PUT /api/categories/order` | `{"ids":[...]}` with every category id once |
+| `GET` / `POST /api/categories/setup` | First start: `{"mode":"Empty"}` or `{"mode":"Template"}`; `canRun` says whether runs can start |
+| `PATCH /api/review-queue/{emailId}` | `{"action":"Approve"}`, `{"action":"Reject"}` or `{"action":"Correct","categoryId":4,"purchase":{"amount":45.99,"currency":"USD"}}` (an active category id; purchase fields need a category with Purchase extraction). A rejected email accepts only `Correct` (`409` otherwise) |
 
-Common filters on every stats endpoint and the lists: `from`, `to` (dates between 2000-01-01 and 2100-12-31, inclusive, in `App:TimeZone`, default America/Bogota, applied to the received date), `category`, `sender` (an address, or a domain that also matches subdomains), `currency` (`COP` or `USD`), `account` (a mailbox id from `GET /api/accounts`).
+Common filters on every stats endpoint and the lists: `from`, `to` (dates between 2000-01-01 and 2100-12-31, inclusive, in `App:TimeZone`, default America/Bogota, applied to the received date), `categoryId`, `sender` (an address, or a domain that also matches subdomains), `currency` (`COP` or `USD`), `account` (a mailbox id from `GET /api/accounts`).
 
 **Health checks.** `GET /health` runs every check except the dependency checks, `GET /health/live` only the process check, `GET /health/ready` only the SQLite check, and `GET /health/dependencies` only the dependency checks. Each returns `200 ok` or `503 unhealthy`.
 
@@ -331,7 +351,7 @@ Every run is a trace: the run, each email, each pipeline step and each model cal
 
 ```
 pipeline.run                     run.id, run.kind, run.trigger_source, run.triggered_by, emails.read, emails.processed, status
-└─ email.process                 email.id, sender.domain, category, source (rules|llm), confidence, needs_review, review.reasons
+└─ email.process                 email.id, sender.domain, category.id, source (rules|llm), confidence, needs_review, review.reasons
    ├─ email.clean
    ├─ email.rules
    ├─ email.classify             only when the rules are unsure or the sender is suspicious
@@ -356,7 +376,7 @@ pipeline.run                     run.id, run.kind, run.trigger_source, run.trigg
 
 | Metric | Type | Tags |
 | --- | --- | --- |
-| `mailinsights.emails.processed` | counter | `category`, `source` |
+| `mailinsights.emails.processed` | counter | `category.id`, `source` |
 | `mailinsights.emails.review` | counter (once per reason) | `reason` |
 | `mailinsights.llm.tokens` | counter | `agent` (classifier\|extractor), `direction` (input\|output), `invocation.reason` |
 | `mailinsights.llm.cost` | counter (pricing.json currency) | `agent` |
@@ -370,7 +390,7 @@ Plus ASP.NET Core and HttpClient metrics and Agent Framework's `gen_ai.client.*`
 
 ### Privacy rules
 
-- Span names, tags, events, metric tags and logs hold ids, the sender **domain**, categories, sources, reasons, counts, durations and model names. Never a subject, a full sender address, a body, a snippet, evidence text or a model response. Tested by `TelemetryTests.Email_content_never_reaches_spans_metrics_or_logs` runs emails whose subject and body contain a unique marker (also in the model's answers, its evidence and an exception message) and asserts the marker appears in no span, metric or log.
+- Span names, tags, events, metric tags and logs hold ids, the sender **domain**, category ids (never category names), sources, reasons, counts, durations and model names. Never a subject, a full sender address, a body, a snippet, evidence text or a model response. Tested by `TelemetryTests.Email_content_never_reaches_spans_metrics_or_logs` runs emails whose subject and body contain a unique marker (also in the model's answers, its evidence and an exception message) and asserts the marker appears in no span, metric or log.
 - `run.triggered_by` is a pseudonymous id, never an email address. There is no authentication yet, so it is `App:LocalUserName` (default `local-user`; a value containing `@` is replaced by `local-user` with a startup warning). **When authentication is added, `TriggeredBy` must come from the authenticated user's object id claim, never from a client-supplied value.**
 - `run.trigger_source` is `Dashboard` when the request has `X-MailInsights-Client: dashboard` (the dashboard sends it) and `Api` otherwise. This header is not authentication: any local caller can set it.
 - **`Telemetry:EnableSensitiveData` must stay off with real email.** When on, Agent Framework writes the prompts and responses (email content, masked or not) into the model spans. It defaults to `false` and is honoured only when the environment is `Development` **and** the setting is explicitly `true`; in any other environment it is ignored. The API logs a warning at startup when it is on.

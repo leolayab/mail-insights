@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Core;
 using MailInsights.Core.Extraction;
 using MailInsights.Core.Pipeline;
@@ -38,7 +39,7 @@ public sealed class EmailResultWriterTests : IDisposable
 
     private static PipelineResult Result(
         string id,
-        EmailCategory category = EmailCategory.Purchases,
+        int category = DemoCategories.PurchasesId,
         object? extraction = null,
         ValidationResult? validation = null,
         IReadOnlyList<string>? reasons = null,
@@ -122,12 +123,12 @@ public sealed class EmailResultWriterTests : IDisposable
             await db.SaveChangesAsync();
         }
 
-        var outcome = await Save(Message("m1"), Result("m1", EmailCategory.Advertising));
+        var outcome = await Save(Message("m1"), Result("m1", DemoCategories.AdvertisingId));
 
         outcome.KeptReview.Should().BeTrue();
         await using var check = _db.CreateContext();
         var saved = await check.Classifications.SingleAsync();
-        saved.Category.Should().Be(EmailCategory.Purchases);
+        saved.CategoryId.Should().Be(DemoCategories.PurchasesId);
         saved.ReviewStatus.Should().Be(ReviewStatus.Approved);
         (await check.Purchases.CountAsync()).Should().Be(1);
     }
@@ -166,7 +167,7 @@ public sealed class EmailResultWriterTests : IDisposable
             new("2026-08", "agosto 2026"),
             new(2_500_000m, "Pago total: $2.500.000 COP"));
 
-        await Save(Message("m1"), Result("m1", EmailCategory.Financial, statement, calls: []));
+        await Save(Message("m1"), Result("m1", DemoCategories.FinancialId, statement, calls: []));
 
         await using var db = _db.CreateContext();
         var saved = await db.Statements.SingleAsync();
@@ -179,7 +180,7 @@ public sealed class EmailResultWriterTests : IDisposable
     public async Task Changing_category_on_reprocess_removes_the_old_extraction()
     {
         await Save(Message("m1"), Result("m1", extraction: Purchase()));
-        await Save(Message("m1"), Result("m1", EmailCategory.Advertising, calls: []));
+        await Save(Message("m1"), Result("m1", DemoCategories.AdvertisingId, calls: []));
 
         await using var db = _db.CreateContext();
         (await db.Purchases.CountAsync()).Should().Be(0);
@@ -218,7 +219,7 @@ public sealed class EmailResultWriterTests : IDisposable
             new("2026-08", "agosto 2026"),
             new(100_000m, "USD 50.00; total COP 100.000"));
 
-        await Save(Message("m1"), Result("m1", EmailCategory.Financial, statement, calls: []));
+        await Save(Message("m1"), Result("m1", DemoCategories.FinancialId, statement, calls: []));
 
         await using var db = _db.CreateContext();
         var saved = await db.Statements.SingleAsync();
@@ -235,7 +236,7 @@ public sealed class EmailResultWriterTests : IDisposable
             new("2026-08", "agosto 2026"),
             new(999m, "Pago total: $2.500.000 COP"));
 
-        await Save(Message("m1"), Result("m1", EmailCategory.Financial, statement, calls: []));
+        await Save(Message("m1"), Result("m1", DemoCategories.FinancialId, statement, calls: []));
 
         await using var db = _db.CreateContext();
         var saved = await db.Statements.SingleAsync();
@@ -256,5 +257,42 @@ public sealed class EmailResultWriterTests : IDisposable
 
         await using var check = _db.CreateContext();
         (await check.Classifications.SingleAsync()).Version.Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData("archived")]
+    [InlineData("deleted")]
+    public async Task A_category_archived_or_deleted_during_the_run_is_saved_as_other_for_review(string change)
+    {
+        await using (var db = _db.CreateContext())
+        {
+            var purchases = await db.Categories.SingleAsync(c => c.Id == DemoCategories.PurchasesId);
+            purchases.IsActive = false;
+            if (change == "deleted")
+            {
+                purchases.DeletedAt = Now;
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        var outcome = await Save(Message("m1"), Result("m1", extraction: Purchase()));
+
+        outcome.NeedsReview.Should().BeTrue();
+        outcome.ReviewReasons.Should().Contain(ReviewReasons.UnknownCategory);
+        await using var check = _db.CreateContext();
+        var email = await check.Emails.Include(e => e.Classification).Include(e => e.Purchase).SingleAsync();
+        email.Classification!.CategoryId.Should().Be(DemoCategories.OtherId);
+        email.Classification.ReviewStatus.Should().Be(ReviewStatus.Pending);
+        email.Purchase.Should().BeNull("values extracted for an unavailable category are not kept");
+    }
+
+    [Fact]
+    public async Task An_active_category_is_saved_as_decided()
+    {
+        await Save(Message("m1"), Result("m1", extraction: Purchase()));
+
+        await using var db = _db.CreateContext();
+        (await db.Classifications.SingleAsync()).CategoryId.Should().Be(DemoCategories.PurchasesId);
     }
 }

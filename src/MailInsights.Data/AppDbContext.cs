@@ -1,4 +1,4 @@
-using MailInsights.Core;
+using MailInsights.Core.Categories;
 using MailInsights.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -21,6 +21,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<MailAccount> MailAccounts => Set<MailAccount>();
 
+    public DbSet<Category> Categories => Set<Category>();
+
+    public DbSet<AppState> AppStates => Set<AppState>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         ArgumentNullException.ThrowIfNull(configurationBuilder);
@@ -28,7 +32,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         // All DateTimes are stored and read as UTC (TEXT in SQLite, which sorts and compares correctly).
         configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
         configurationBuilder.Properties<DateTime?>().HaveConversion<UtcDateTimeConverter>();
-        configurationBuilder.Properties<EmailCategory>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<ExtractionType>().HaveConversion<string>().HaveMaxLength(16);
+        configurationBuilder.Properties<CategorySetupChoice>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<ReviewStatus>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<RunStatus>().HaveConversion<string>().HaveMaxLength(16);
         configurationBuilder.Properties<RunKind>().HaveConversion<string>().HaveMaxLength(16);
@@ -55,7 +60,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<Classification>(e =>
         {
             e.HasKey(x => x.EmailId);
-            e.HasIndex(x => new { x.Category, x.NeedsReview });
+            e.HasIndex(x => new { x.CategoryId, x.NeedsReview });
+            // Restrict: a category with classifications can only be archived, never removed.
+            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.OriginalCategory).WithMany().HasForeignKey(x => x.OriginalCategoryId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.ReviewStatus);
             e.Property(x => x.Source).HasMaxLength(8);
             e.Property(x => x.Version).IsConcurrencyToken();
@@ -98,6 +106,37 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Provider).HasMaxLength(16);
             e.Property(x => x.ErrorMessage).HasMaxLength(500);
             e.HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Category>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(CategoryDefinition.NameMaxLength).UseCollation("NOCASE");
+            e.Property(x => x.Description).HasMaxLength(CategoryDefinition.DescriptionMaxLength);
+            e.Property(x => x.Color).HasMaxLength(7);
+            // Unique among categories that are not deleted, case-insensitively (NOCASE): a deleted name can be reused.
+            e.HasIndex(x => x.Name).IsUnique().HasFilter("\"DeletedAt\" IS NULL");
+            e.HasIndex(x => new { x.IsActive, x.SortOrder });
+
+            // Only the system fallback is created by the schema. User categories are never seeded here.
+            e.HasData(new Category
+            {
+                Id = CategoryDefinition.OtherId,
+                Name = CategoryDefinition.OtherName,
+                Description = CategoryDefinition.OtherDescription,
+                Color = Category.DefaultColor,
+                SortOrder = 0,
+                IsActive = true,
+                ExtractionType = ExtractionType.None,
+                IsSystem = true,
+                CreatedAt = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc),
+                UpdatedAt = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc),
+            });
+        });
+
+        modelBuilder.Entity<AppState>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.HasData(new AppState { Id = AppState.SingletonId });
         });
 
         modelBuilder.Entity<MailAccount>(e =>

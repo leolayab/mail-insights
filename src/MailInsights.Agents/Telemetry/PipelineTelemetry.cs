@@ -62,7 +62,8 @@ public static class PipelineTelemetry
         public const string Status = "status";
         public const string EmailId = "email.id";
         public const string SenderDomain = "sender.domain";
-        public const string Category = "category";
+        /// <summary>The category id. Never the name: names are user data and can reveal personal information.</summary>
+        public const string CategoryId = "category.id";
         public const string Source = "source";
         public const string Confidence = "confidence";
         public const string NeedsReview = "needs_review";

@@ -16,12 +16,13 @@ public sealed record Keyword(string Term, double Weight);
 public sealed record CategoryKeywords(IReadOnlyList<Keyword> Subject, IReadOnlyList<Keyword> Body);
 
 /// <summary>
-/// Rule data loaded from config/rules.json.
+/// Rule data loaded from config/rules.json. Weights and keyword groups are keyed by CATEGORY NAME (case-insensitive)
+/// and only apply to an active category with that name; groups for other names are ignored.
 /// <see cref="MinEvidence"/> is the total score below which confidence is scaled down,
 /// so a little evidence (a trusted domain or a single keyword) never reaches the threshold.
 /// </summary>
 public sealed record RulesConfig(
     double MinEvidence,
     IReadOnlyDictionary<string, TrustedSender> TrustedSenders,
-    IReadOnlyDictionary<SenderKind, IReadOnlyDictionary<EmailCategory, double>> KindWeights,
-    IReadOnlyDictionary<EmailCategory, CategoryKeywords> Keywords);
+    IReadOnlyDictionary<SenderKind, IReadOnlyDictionary<string, double>> KindWeights,
+    IReadOnlyDictionary<string, CategoryKeywords> Keywords);

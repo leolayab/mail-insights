@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using MailInsights.Core.Categories;
 using MailInsights.Core.Cleaning;
 using MailInsights.Core.Text;
 
@@ -10,25 +11,39 @@ namespace MailInsights.Core.Rules;
 /// A trusted domain says WHO sent the email (a small weight by sender kind); keywords say WHAT it is.
 /// Confidence of a category = its score / max(total score, MinEvidence).
 /// A category is returned only when confidence &gt;= <see cref="MinConfidence"/> and the runner-up is at
-/// least <see cref="MinMargin"/> below. Suspicious senders and Financial without a trusted bank are never classified.
+/// least <see cref="MinMargin"/> below. Suspicious senders, and categories with Statement extraction without a trusted
+/// bank sender, are never classified. Weights and keywords apply to the ACTIVE category with the same name; matched
+/// rules name categories by id, never by name.
 /// </summary>
 public sealed class RuleClassifier
 {
     public const double MinConfidence = 0.85;
     public const double MinMargin = 0.2;
-    public const string FinancialGateRule = "gate:Financial needs a trusted bank sender";
+    public const string StatementGateRule = "gate:Statement categories need a trusted bank sender";
 
     private readonly RulesConfig _config;
+    private readonly CategorySet _categories;
+    private readonly IReadOnlyDictionary<SenderKind, IReadOnlyList<(int CategoryId, double Weight)>> _kindWeights;
     private readonly IReadOnlyList<CompiledKeyword> _subjectKeywords;
     private readonly IReadOnlyList<CompiledKeyword> _bodyKeywords;
     private readonly IReadOnlyList<(string Organization, Regex Pattern)> _organizations;
 
-    public RuleClassifier(RulesConfig config)
+    public RuleClassifier(RulesConfig config, CategorySet categories)
     {
         ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(categories);
         _config = config;
-        _subjectKeywords = Compile(config, k => k.Subject);
-        _bodyKeywords = Compile(config, k => k.Body);
+        _categories = categories;
+        _kindWeights = config.KindWeights.ToDictionary(
+            k => k.Key,
+            k => (IReadOnlyList<(int, double)>)k.Value
+                .Select(w => (Category: categories.FindByName(w.Key), Weight: w.Value))
+                .Where(w => w.Category is not null)
+                .Select(w => (w.Category!.Id, w.Weight))
+                .OrderBy(w => categories.IndexOf(w.Item1))
+                .ToList());
+        _subjectKeywords = Compile(config, categories, k => k.Subject);
+        _bodyKeywords = Compile(config, categories, k => k.Body);
         _organizations = config.TrustedSenders.Values
             .Select(s => s.Organization)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -41,14 +56,14 @@ public sealed class RuleClassifier
         ArgumentNullException.ThrowIfNull(email);
 
         var matched = new List<string>();
-        var scores = new Dictionary<EmailCategory, double>();
+        var scores = new Dictionary<int, double>();
 
         var domain = DomainOf(email.From.Address);
         var trusted = FindTrustedSender(domain);
         if (trusted is { } t)
         {
             matched.Add($"sender:{t.Domain}={t.Sender.Kind.ToString().ToLowerInvariant()}({t.Sender.Organization})");
-            if (_config.KindWeights.TryGetValue(t.Sender.Kind, out var weights))
+            if (_kindWeights.TryGetValue(t.Sender.Kind, out var weights))
             {
                 foreach (var (category, weight) in weights)
                 {
@@ -83,15 +98,15 @@ public sealed class RuleClassifier
         var ranked = scores
             .Select(s => (Category: s.Key, Confidence: s.Value / denominator))
             .OrderByDescending(s => s.Confidence)
-            .ThenBy(s => s.Category)
+            .ThenBy(s => _categories.IndexOf(s.Category))
             .ToList();
 
-        // Financial evidence from a sender that is not a trusted bank still counts in the total
-        // (it makes the email less clear), but Financial can never be the rules' answer.
-        var financialAllowed = trusted?.Sender.Kind == SenderKind.Bank;
-        if (!financialAllowed && scores.ContainsKey(EmailCategory.Financial))
+        // Statement evidence from a sender that is not a trusted bank still counts in the total
+        // (it makes the email less clear), but a Statement category can never be the rules' answer.
+        var statementAllowed = trusted?.Sender.Kind == SenderKind.Bank;
+        if (!statementAllowed && scores.Keys.Any(IsStatement))
         {
-            matched.Add(FinancialGateRule);
+            matched.Add(StatementGateRule);
         }
 
         var best = ranked[0];
@@ -99,18 +114,20 @@ public sealed class RuleClassifier
         var confidence = best.Confidence;
 
         var decided = !suspicious
-            && (best.Category != EmailCategory.Financial || financialAllowed)
+            && (!IsStatement(best.Category) || statementAllowed)
             && best.Confidence >= MinConfidence
             && best.Confidence - runnerUp >= MinMargin;
 
         return new RuleResult(decided ? best.Category : null, confidence, matched, suspicious);
     }
 
+    private bool IsStatement(int categoryId) => _categories.ExtractionOf(categoryId) == ExtractionType.Statement;
+
     private static void Score(
         string text,
         IReadOnlyList<CompiledKeyword> keywords,
         string field,
-        Dictionary<EmailCategory, double> scores,
+        Dictionary<int, double> scores,
         List<string> matched)
     {
         if (text.Length == 0)
@@ -155,10 +172,15 @@ public sealed class RuleClassifier
         return at < 0 ? string.Empty : address![(at + 1)..].Trim().TrimEnd('.').ToLowerInvariant();
     }
 
-    private static IReadOnlyList<CompiledKeyword> Compile(RulesConfig config, Func<CategoryKeywords, IReadOnlyList<Keyword>> pick) =>
+    private static IReadOnlyList<CompiledKeyword> Compile(
+        RulesConfig config,
+        CategorySet categories,
+        Func<CategoryKeywords, IReadOnlyList<Keyword>> pick) =>
         config.Keywords
-            .OrderBy(k => k.Key)
-            .SelectMany(k => pick(k.Value).Select(kw => new CompiledKeyword(k.Key, kw.Term, kw.Weight, WholeWords(Normalize(kw.Term)))))
+            .Select(k => (Category: categories.FindByName(k.Key), Lists: k.Value))
+            .Where(k => k.Category is not null)
+            .OrderBy(k => categories.IndexOf(k.Category!.Id))
+            .SelectMany(k => pick(k.Lists).Select(kw => new CompiledKeyword(k.Category!.Id, kw.Term, kw.Weight, WholeWords(Normalize(kw.Term)))))
             .ToList();
 
     private static Regex WholeWords(string normalizedTerm) =>
@@ -167,10 +189,10 @@ public sealed class RuleClassifier
 
     internal static string Normalize(string? text) => TextNormalizer.Normalize(text);
 
-    private static void Add(Dictionary<EmailCategory, double> scores, EmailCategory category, double weight) =>
+    private static void Add(Dictionary<int, double> scores, int category, double weight) =>
         scores[category] = scores.GetValueOrDefault(category) + weight;
 
     private static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
-    private sealed record CompiledKeyword(EmailCategory Category, string Term, double Weight, Regex Pattern);
+    private sealed record CompiledKeyword(int Category, string Term, double Weight, Regex Pattern);
 }

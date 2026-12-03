@@ -225,3 +225,24 @@ select, input {
 .next-run { margin: 0 0 12px; font-size: 0.875rem; }
 .connect-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 16px; }
 a.button { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* Categories */
+.category-badge { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; border: 1px solid var(--border); }
+.categories-table .description { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+.categories-table tr.archived td { color: var(--text-secondary); }
+.icon-button { font: inherit; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+.icon-button:disabled { opacity: 0.4; cursor: default; }
+.category-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 12px 0; }
+.category-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8125rem; }
+.category-form .wide { grid-column: 1 / -1; }
+.category-form textarea { font: inherit; resize: vertical; }
+.category-form .actions, .category-form .error-text { grid-column: 1 / -1; }
+.setup-prompt { margin-bottom: 16px; border-color: var(--accent); }
+.setup-prompt h2 { margin: 0 0 8px; font-size: 1.0625rem; }
+.card-picker { display: inline-flex; align-items: center; gap: 8px; font-size: 0.8125rem; margin-bottom: 8px; }
+.reason-filter { display: inline-flex; align-items: center; gap: 8px; font-size: 0.8125rem; margin-bottom: 12px; }
+@media (max-width: 640px) {
+  .categories-table .description { max-width: 160px; }
+}
+.category-form .field { display: flex; flex-direction: column; gap: 4px; font-size: 0.8125rem; }

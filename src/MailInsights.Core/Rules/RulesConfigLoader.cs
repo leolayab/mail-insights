@@ -64,25 +64,25 @@ public static class RulesConfigLoader
             senders[domain.Trim().ToLowerInvariant()] = sender with { Organization = sender.Organization.Trim() };
         }
 
-        var kindWeights = new Dictionary<SenderKind, IReadOnlyDictionary<EmailCategory, double>>();
+        var kindWeights = new Dictionary<SenderKind, IReadOnlyDictionary<string, double>>();
         foreach (var (kind, weights) in file.KindWeights ?? [])
         {
-            var checkedWeights = new Dictionary<EmailCategory, double>();
+            var checkedWeights = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
             foreach (var (category, weight) in weights ?? [])
             {
-                RequireDefined(category);
+                RequireName(category);
                 RequirePositive(weight, $"kindWeights.{kind}.{category}");
-                checkedWeights[category] = weight;
+                checkedWeights[category.Trim()] = weight;
             }
 
             kindWeights[kind] = checkedWeights;
         }
 
-        var keywords = new Dictionary<EmailCategory, CategoryKeywords>();
+        var keywords = new Dictionary<string, CategoryKeywords>(StringComparer.OrdinalIgnoreCase);
         foreach (var (category, lists) in file.Keywords ?? [])
         {
-            RequireDefined(category);
-            keywords[category] = new CategoryKeywords(
+            RequireName(category);
+            keywords[category.Trim()] = new CategoryKeywords(
                 CheckKeywords(lists?.Subject, $"{category}.subject"),
                 CheckKeywords(lists?.Body, $"{category}.body"));
         }
@@ -107,11 +107,11 @@ public static class RulesConfigLoader
         return result;
     }
 
-    private static void RequireDefined(EmailCategory category)
+    private static void RequireName(string category)
     {
-        if (!Enum.IsDefined(category))
+        if (string.IsNullOrWhiteSpace(category))
         {
-            throw new InvalidDataException($"Unknown category '{category}'.");
+            throw new InvalidDataException("Empty category name.");
         }
     }
 
@@ -126,8 +126,8 @@ public static class RulesConfigLoader
     private sealed record RulesFile(
         double MinEvidence,
         Dictionary<string, TrustedSender>? TrustedSenders,
-        Dictionary<SenderKind, Dictionary<EmailCategory, double>?>? KindWeights,
-        Dictionary<EmailCategory, KeywordLists?>? Keywords);
+        Dictionary<SenderKind, Dictionary<string, double>?>? KindWeights,
+        Dictionary<string, KeywordLists?>? Keywords);
 
     private sealed record KeywordLists(IReadOnlyList<Keyword>? Subject, IReadOnlyList<Keyword>? Body);
 }

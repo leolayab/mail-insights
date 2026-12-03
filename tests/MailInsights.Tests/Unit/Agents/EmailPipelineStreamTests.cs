@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Agents;
 using MailInsights.Core;
 using MailInsights.Core.Extraction;
@@ -41,8 +42,9 @@ public sealed class EmailPipelineStreamTests : IDisposable
 
     private EmailPipeline Pipeline() => new(
         Dataset,
-        new RuleClassifier(Rules),
-        new ClassifierAgent(_classifier, Options),
+        DemoCategories.Set,
+        new RuleClassifier(Rules, DemoCategories.Set),
+        new ClassifierAgent(_classifier, Options, DemoCategories.Set),
         new ExtractorAgent(_extractor, Options),
         new EvidenceValidator(FixedTimeProvider.Default),
         new PipelineOptions());

@@ -1,5 +1,3 @@
-using MailInsights.Core;
-
 namespace MailInsights.Data.Entities;
 
 public enum ReviewStatus
@@ -19,10 +17,14 @@ public sealed class Classification
 
     public Email? Email { get; set; }
 
-    public EmailCategory Category { get; set; }
+    public int CategoryId { get; set; }
+
+    public Category? Category { get; set; }
 
     /// <summary>The pipeline's category when a reviewer corrected it; null otherwise.</summary>
-    public EmailCategory? OriginalCategory { get; set; }
+    public int? OriginalCategoryId { get; set; }
+
+    public Category? OriginalCategory { get; set; }
 
     /// <summary>"Rules" or "Llm".</summary>
     public string Source { get; set; } = string.Empty;

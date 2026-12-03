@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Core;
 
 namespace MailInsights.Tests.Dataset;
@@ -69,16 +70,16 @@ public class DatasetTests
     {
         // Bank and fintech promotions are Advertising, so Financial has 9 and Advertising 15.
         var counts = Labels()
-            .GroupBy(l => Enum.Parse<EmailCategory>(l.GetProperty("expectedCategory").GetString()!))
+            .GroupBy(l => l.GetProperty("expectedCategory").GetString()!)
             .ToDictionary(g => g.Key, g => g.Count());
 
-        counts.Should().BeEquivalentTo(new Dictionary<EmailCategory, int>
+        counts.Should().BeEquivalentTo(new Dictionary<string, int>
         {
-            [EmailCategory.Advertising] = 15,
-            [EmailCategory.Education] = 12,
-            [EmailCategory.Purchases] = 12,
-            [EmailCategory.Financial] = 9,
-            [EmailCategory.Other] = 12,
+            ["Advertising"] = 15,
+            ["Education"] = 12,
+            ["Purchases"] = 12,
+            ["Financial"] = 9,
+            ["Other"] = 12,
         });
     }
 

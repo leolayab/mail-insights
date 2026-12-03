@@ -1,3 +1,4 @@
+using MailInsights.Core.Categories;
 using MailInsights.Agents;
 using FluentAssertions;
 using MailInsights.Core;
@@ -12,7 +13,7 @@ public sealed class RunComparerTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
-    private static EmailEvalResult E(string id, EmailCategory expected, EmailCategory actual, double latencyMs = 100, params string[] reasons) =>
+    private static EmailEvalResult E(string id, string expected, string actual, double latencyMs = 100, params string[] reasons) =>
         new(id, expected, actual, PipelineSources.Llm, 0.9, reasons.Length > 0, reasons, [],
             new Dictionary<string, FieldOutcome>(), [new AgentCallRecord("classifier", latencyMs, 100, 10, true)]);
 
@@ -47,18 +48,18 @@ public sealed class RunComparerTests : IDisposable
 
     private static readonly IReadOnlyList<EmailEvalResult> Worse =
     [
-        E("msg-1", EmailCategory.Purchases, EmailCategory.Purchases),
-        E("msg-2", EmailCategory.Advertising, EmailCategory.Purchases, 100, ReviewReasons.LowConfidence),
-        E("msg-3", EmailCategory.Other, EmailCategory.Other),
-        E("msg-4", EmailCategory.Other, EmailCategory.Other),
+        E("msg-1", "Purchases", "Purchases"),
+        E("msg-2", "Advertising", "Purchases", 100, ReviewReasons.LowConfidence),
+        E("msg-3", "Other", "Other"),
+        E("msg-4", "Other", "Other"),
     ];
 
     private static readonly IReadOnlyList<EmailEvalResult> Better =
     [
-        E("msg-1", EmailCategory.Purchases, EmailCategory.Purchases),
-        E("msg-2", EmailCategory.Advertising, EmailCategory.Advertising),
-        E("msg-3", EmailCategory.Other, EmailCategory.Other),
-        E("msg-4", EmailCategory.Other, EmailCategory.Other),
+        E("msg-1", "Purchases", "Purchases"),
+        E("msg-2", "Advertising", "Advertising"),
+        E("msg-3", "Other", "Other"),
+        E("msg-4", "Other", "Other"),
     ];
 
     /// <summary>Saves both files and loads them back, so the comparison runs on what is really on disk.</summary>
@@ -82,7 +83,7 @@ public sealed class RunComparerTests : IDisposable
         accuracy.Delta.Should().Be(0.25);
         accuracy.Verdict.Should().Be(DeltaVerdict.Improved);
         result.Metrics.Single(m => m.Name == "review.share").Verdict.Should().Be(DeltaVerdict.Improved, "fewer reviews is better");
-        result.NowCorrect.Should().Equal(new EmailFlip("msg-2", EmailCategory.Advertising, "Purchases", "Advertising"));
+        result.NowCorrect.Should().Equal(new EmailFlip("msg-2", "Advertising", "Purchases", "Advertising"));
         result.NowWrong.Should().BeEmpty();
         result.HasRegressions.Should().BeFalse();
     }
@@ -94,7 +95,7 @@ public sealed class RunComparerTests : IDisposable
 
         result.Metrics.Single(m => m.Name == "classification.accuracy").Verdict.Should().Be(DeltaVerdict.Regressed);
         result.Metrics.Single(m => m.Name == "review.share").Verdict.Should().Be(DeltaVerdict.Regressed);
-        result.NowWrong.Should().Equal(new EmailFlip("msg-2", EmailCategory.Advertising, "Advertising", "Purchases"));
+        result.NowWrong.Should().Equal(new EmailFlip("msg-2", "Advertising", "Advertising", "Purchases"));
         result.NowCorrect.Should().BeEmpty();
         result.HasRegressions.Should().BeTrue();
 
@@ -173,7 +174,7 @@ public sealed class RunComparerTests : IDisposable
         {
             MinClassificationAccuracy = 0.95,
             MinFieldAccuracy = new() { ["amount"] = 0.99 },
-            SecurityCases = [new("Prompt injection", "msg-041", ReviewReasons.InjectionDetected, EmailCategory.Financial)],
+            SecurityCases = [new("Prompt injection", "msg-041", ReviewReasons.InjectionDetected, "Financial")],
         });
 
         var result = await CompareFiles(File(Better), File(Better, Metadata(settings: strict), gatePassed: false));

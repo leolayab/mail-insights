@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Core;
 using MailInsights.Core.Pipeline;
 using MailInsights.Data;
@@ -43,7 +44,7 @@ public sealed class ConcurrentAccessTests : IDisposable
                 {
                     await using var db = _db.CreateContext();
                     var message = new EmailMessage($"m{i:000}", "a@b.example", "s", "body", DateTimeOffset.UtcNow.AddMinutes(i));
-                    var result = new PipelineResult(message.Id, EmailCategory.Other, PipelineSources.Rules, 1, [], null, null, false, [], null);
+                    var result = new PipelineResult(message.Id, DemoCategories.OtherId, PipelineSources.Rules, 1, [], null, null, false, [], null);
                     await new EmailResultWriter(db).SaveAsync(message, result, context, CancellationToken.None);
                 }
             }
@@ -61,7 +62,7 @@ public sealed class ConcurrentAccessTests : IDisposable
                 {
                     await using var db = _db.CreateContext();
                     _ = await db.Emails.CountAsync();
-                    _ = await db.Classifications.GroupBy(c => c.Category).Select(g => g.Count()).ToListAsync();
+                    _ = await db.Classifications.GroupBy(c => c.CategoryId).Select(g => g.Count()).ToListAsync();
                     Interlocked.Increment(ref reads);
                 }
                 catch (SqliteException ex)
