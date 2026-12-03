@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+
 namespace MailInsights.Core.Categories;
 
 /// <summary>
@@ -24,6 +27,17 @@ public sealed record CategoryDefinition(
     public const int DescriptionMaxLength = 500;
 
     /// <summary>The description the migration gives the system category (editable afterwards).</summary>
+    /// <summary>
+    /// Whether two names are the same category name: trimmed, Unicode-normalized (NFC) and compared ignoring case for
+    /// every letter, not only A-Z ("École" = "école", "Cafe\u0301" = "Café"; "Ecole" is a different name).
+    /// </summary>
+    public static bool SameName(string? a, string? b) =>
+        string.Equals(NameKey(a), NameKey(b), StringComparison.Ordinal);
+
+    /// <summary>The comparison key behind <see cref="SameName"/>.</summary>
+    public static string NameKey(string? name) =>
+        (name ?? string.Empty).Trim().Normalize(NormalizationForm.FormC).ToUpper(CultureInfo.InvariantCulture);
+
     public const string OtherDescription =
         "Anything that fits no other category: personal mail, notifications, phishing and spam that match none of the categories above.";
 }

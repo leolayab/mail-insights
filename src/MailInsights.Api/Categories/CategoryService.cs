@@ -259,11 +259,18 @@ public sealed partial class CategoryService(AppDbContext db, TimeProvider time, 
     private Task<Category?> FindAsync(int id, CancellationToken ct) =>
         db.Categories.Visible().SingleOrDefaultAsync(c => c.Id == id, ct);
 
-    private Task<bool> NameTakenAsync(string name, int? exceptId, CancellationToken ct)
+    /// <summary>
+    /// Compared in C# (Unicode-aware, see CategoryDefinition.SameName): SQLite's NOCASE and lower() only fold A-Z, so
+    /// "École" and "école" would both pass the database index. The table is small, so the names are loaded.
+    /// </summary>
+    private async Task<bool> NameTakenAsync(string name, int? exceptId, CancellationToken ct)
     {
-        // Compared like the NOCASE unique index (ASCII case-insensitive), plus a C# check for other letters.
-        var lower = name.ToLowerInvariant();
-        return db.Categories.Visible().AnyAsync(c => c.Id != exceptId && (c.Name == name || c.Name.ToLower() == lower), ct);
+        var names = await db.Categories.Visible()
+            .Where(c => c.Id != exceptId)
+            .Select(c => c.Name)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        return names.Any(n => CategoryDefinition.SameName(n, name));
     }
 
     /// <summary>Classifications that point to the category now or as their original category (history).</summary>
@@ -317,7 +324,7 @@ public sealed partial class CategoryService(AppDbContext db, TimeProvider time, 
             return null;
         }
 
-        var name = Regex.Replace(value.Trim(), @"\s+", " ");
+        var name = Regex.Replace(value.Trim(), @"\s+", " ").Normalize(System.Text.NormalizationForm.FormC);
         if (name.Length is 0 or > CategoryDefinition.NameMaxLength || name.Any(char.IsControl) || name.Contains('<') || name.Contains('>'))
         {
             errors["name"] = [$"Must be 1 to {CategoryDefinition.NameMaxLength} characters, without < or >."];

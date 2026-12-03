@@ -258,4 +258,41 @@ public sealed class EmailResultWriterTests : IDisposable
         await using var check = _db.CreateContext();
         (await check.Classifications.SingleAsync()).Version.Should().Be(2);
     }
+
+    [Theory]
+    [InlineData("archived")]
+    [InlineData("deleted")]
+    public async Task A_category_archived_or_deleted_during_the_run_is_saved_as_other_for_review(string change)
+    {
+        await using (var db = _db.CreateContext())
+        {
+            var purchases = await db.Categories.SingleAsync(c => c.Id == DemoCategories.PurchasesId);
+            purchases.IsActive = false;
+            if (change == "deleted")
+            {
+                purchases.DeletedAt = Now;
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        var outcome = await Save(Message("m1"), Result("m1", extraction: Purchase()));
+
+        outcome.NeedsReview.Should().BeTrue();
+        outcome.ReviewReasons.Should().Contain(ReviewReasons.UnknownCategory);
+        await using var check = _db.CreateContext();
+        var email = await check.Emails.Include(e => e.Classification).Include(e => e.Purchase).SingleAsync();
+        email.Classification!.CategoryId.Should().Be(DemoCategories.OtherId);
+        email.Classification.ReviewStatus.Should().Be(ReviewStatus.Pending);
+        email.Purchase.Should().BeNull("values extracted for an unavailable category are not kept");
+    }
+
+    [Fact]
+    public async Task An_active_category_is_saved_as_decided()
+    {
+        await Save(Message("m1"), Result("m1", extraction: Purchase()));
+
+        await using var db = _db.CreateContext();
+        (await db.Classifications.SingleAsync()).CategoryId.Should().Be(DemoCategories.PurchasesId);
+    }
 }

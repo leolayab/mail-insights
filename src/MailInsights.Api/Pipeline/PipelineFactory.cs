@@ -23,14 +23,25 @@ public sealed class PipelineFactory(
 {
     public PipelineOptions Options => pipelineOptions.Value;
 
+    private RulesConfig SpoofingChecksOnly { get; } = rules with
+    {
+        KindWeights = new Dictionary<SenderKind, IReadOnlyDictionary<string, double>>(),
+        Keywords = new Dictionary<string, CategoryKeywords>(),
+    };
+
     /// <summary>
     /// API runs cap emails per mailbox themselves (Runs:MaxEmailsPerAccount), so the pipeline's own cap is the list
     /// limit here; Pipeline:MaxEmailsPerRun applies to evals.
     /// </summary>
-    public EmailPipeline Create(IMailSource source, CategorySet categories) => new(
+    /// <param name="demoMailbox">
+    /// True only for the Json demo mailbox: the demo rules in config/rules.json (keyword and sender-kind weights keyed by
+    /// category NAME) are fictional and written for that dataset. Real mailboxes keep the trusted-sender and spoofing
+    /// checks but get no weights, so a real category named like a demo one never inherits them; the model decides.
+    /// </param>
+    public EmailPipeline Create(IMailSource source, CategorySet categories, bool demoMailbox) => new(
         source,
         categories,
-        new RuleClassifier(rules, categories),
+        new RuleClassifier(demoMailbox ? rules : SpoofingChecksOnly, categories),
         new ClassifierAgent(clients.Classifier, clients.Options, categories, loggerFactory, timeProvider, telemetry.EnableSensitiveData),
         new ExtractorAgent(
             clients.Extractor, clients.Options, loggerFactory, timeProvider, telemetry.EnableSensitiveData, PromptHash.PipelineVersion(categories)),

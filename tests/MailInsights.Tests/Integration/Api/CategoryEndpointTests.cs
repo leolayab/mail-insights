@@ -98,6 +98,32 @@ public sealed class CategoryEndpointTests : IDisposable
         (await Problem(response)).Errors.Should().ContainKey(field);
     }
 
+    [Theory]
+    [InlineData("École", "école")]
+    [InlineData("ÉCOLE", "école")]
+    [InlineData("Niño", "NIÑO")]
+    [InlineData("Cafe\u0301", "Café")]
+    public async Task Names_are_unique_ignoring_case_for_every_letter_not_only_ascii(string first, string second)
+    {
+        await CreateOk(first);
+
+        (await Problem(await Create(new { name = second, description = GoodDescription }))).Errors.Should().ContainKey("name");
+        var other = await CreateOk("Bills");
+        (await Problem(await _client.PutAsJsonAsync(U($"/api/categories/{other.Id}"), new { name = second }, ApiFactory.Json)))
+            .Errors.Should().ContainKey("name");
+        (await _client.GetAsync(U("/api/categories/setup"))).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task A_category_can_keep_its_own_name_with_different_case()
+    {
+        var created = await CreateOk("école");
+
+        var response = await _client.PutAsJsonAsync(U($"/api/categories/{created.Id}"), new { name = "École" }, ApiFactory.Json);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     [Fact]
     public async Task Description_must_be_long_enough_for_the_model()
     {

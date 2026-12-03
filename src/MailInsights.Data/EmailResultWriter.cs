@@ -76,6 +76,21 @@ public sealed class EmailResultWriter(AppDbContext db)
                 return new SaveOutcome(pending, KeptReview: true, pending ? [.. reviewed.ReviewReasons] : []);
             }
 
+            // The run classified with a snapshot of the categories taken when it started. If the category was archived
+            // or deleted since, it can no longer receive classifications: save Other for review, without extracted values.
+            if (!await IsAvailableAsync(result.CategoryId, ct).ConfigureAwait(false))
+            {
+                var other = await db.Categories.Where(c => c.IsSystem).Select(c => c.Id).SingleAsync(ct).ConfigureAwait(false);
+                result = result with
+                {
+                    CategoryId = other,
+                    Extraction = null,
+                    Validation = null,
+                    NeedsReview = true,
+                    ReviewReasons = [.. result.ReviewReasons, ReviewReasons.UnknownCategory],
+                };
+            }
+
             var reasons = result.ReviewReasons.ToList();
             SetPurchase(email, result, reasons);
             await MarkDuplicateAsync(email, reasons, ct).ConfigureAwait(false);
@@ -114,6 +129,9 @@ public sealed class EmailResultWriter(AppDbContext db)
             return new SaveOutcome(needsReview, KeptReview: false, reasons);
         }
     }
+
+    private Task<bool> IsAvailableAsync(int categoryId, CancellationToken ct) =>
+        db.Categories.AnyAsync(c => c.Id == categoryId && c.IsActive && c.DeletedAt == null, ct);
 
     private static void SetMetadata(Email email, EmailMessage message)
     {

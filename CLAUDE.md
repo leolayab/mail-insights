@@ -30,7 +30,7 @@ Reads a mailbox (read-only), classifies emails into user-defined categories (sto
 - Tests: xUnit + FluentAssertions; write tests before rules and validators.
 - Test layout (tests/MailInsights.Tests): Unit/<Project>/ for fast isolated tests, Dataset/ for data/emails + labels.json checks, Integration/<Project>/ for tests that run real hosts (mark the class [Trait("Category", "Integration")]), Support/ for shared helpers. Namespaces follow folders.
 - MCP tools are registered once in MailServerSetup.AddMailServer; Program (stdio) and integration tests (in-memory pipes) both use it. New tools go there and get an integration test.
-- The fictional demo set lives in MailInsights.Core/Categories/DemoCategories.cs (and the demo rules in config/rules.json until rules move to the database). Tests and evals seed it into temporary databases only (TempDatabase, ApiFactory, EvalCategories); the API never seeds it automatically.
+- The fictional demo set lives in MailInsights.Core/Categories/DemoCategories.cs (and the demo rules in config/rules.json until rules move to the database; API runs apply them only to the demo mailbox). Tests and evals seed it into temporary databases only (TempDatabase, ApiFactory, EvalCategories); the API never seeds it automatically.
 - Small commits per phase; run `dotnet test` and the evals runner before each commit.
 
 ## Commands

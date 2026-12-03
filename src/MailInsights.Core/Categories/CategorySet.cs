@@ -4,7 +4,8 @@ namespace MailInsights.Core.Categories;
 
 /// <summary>
 /// Immutable snapshot of the ACTIVE categories, in display order (SortOrder, then Id). Taken once per run, so editing
-/// categories during a run only affects the next one. Always contains exactly one system category (Other).
+/// categories during a run only affects the next one. Always contains exactly one system category (Other). Ids are
+/// unique; names are not enforced here (the API rejects duplicates), so a hand-edited database can never block a run.
 /// </summary>
 public sealed class CategorySet
 {
@@ -33,11 +34,6 @@ public sealed class CategorySet
             }
         }
 
-        if (Active.Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Active.Count)
-        {
-            throw new ArgumentException("Category names must be unique.", nameof(activeCategories));
-        }
-
         Other = systems[0];
     }
 
@@ -54,8 +50,9 @@ public sealed class CategorySet
 
     public bool IsActive(int id) => _byId.ContainsKey(id);
 
+    /// <summary>The first active category (display order) with this name, compared like <see cref="CategoryDefinition.SameName"/>.</summary>
     public CategoryDefinition? FindByName(string? name) =>
-        name is null ? null : Active.FirstOrDefault(c => string.Equals(c.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+        name is null ? null : Active.FirstOrDefault(c => CategoryDefinition.SameName(c.Name, name));
 
     public ExtractionType ExtractionOf(int id) => Find(id)?.ExtractionType ?? ExtractionType.None;
 
