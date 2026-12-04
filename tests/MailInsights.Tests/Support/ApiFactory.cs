@@ -75,6 +75,18 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// <summary>Extra configuration (e.g. App:LocalUserName, OTEL_EXPORTER_OTLP_ENDPOINT).</summary>
     public Dictionary<string, string?> Settings { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Extra test service overrides, applied last (e.g. a fake handler for a named HttpClient).</summary>
+    public Action<IServiceCollection>? TestServices { get; set; }
+
+    /// <summary>
+    /// Seeds the FICTIONAL demo categories (fixed ids, see DemoCategories) into the temp database once the API has
+    /// migrated it. False leaves only the system category Other, like a brand-new real database.
+    /// </summary>
+    public bool SeedDemoCategories { get; set; } = true;
+
+    /// <summary>With <see cref="SeedDemoCategories"/>: also the demo rules, trusted senders and settings (data/demo/demo-config.json).</summary>
+    public bool SeedDemoRules { get; set; } = true;
+
     /// <summary>Host environment name; "Testing" by default.</summary>
     public string Environment { get; set; } = "Testing";
 
@@ -154,7 +166,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             // Every Google call (Gmail API and OAuth) goes to the in-memory fake: tests never reach the network.
             services.AddHttpClient(MailInsights.Api.Accounts.MailProvidersSetup.GmailHttpClient)
                 .ConfigurePrimaryHttpMessageHandler(() => new NonDisposing(Gmail));
-            services.AddHttpClient(MailInsights.Api.Accounts.OAuthClient.HttpClientName)
+            services.AddHttpClient(MailInsights.Mail.OAuthClient.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new NonDisposing(Gmail));
 
             if (Time is { } clock)
@@ -168,7 +180,33 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 services.RemoveAll<IMailSourceFactory>();
                 services.AddSingleton(sources);
             }
+
+            TestServices?.Invoke(services);
         });
+    }
+
+    protected override Microsoft.Extensions.Hosting.IHost CreateHost(Microsoft.Extensions.Hosting.IHostBuilder builder)
+    {
+        var host = base.CreateHost(builder);
+        if (SeedDemoCategories)
+        {
+            // The API migrated the database during startup; seed into that temporary database only.
+            using var scope = host.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Categories.Any(c => !c.IsSystem))
+            {
+                if (SeedDemoRules)
+                {
+                    MailInsights.Data.Config.DemoConfigSeeder.SeedAsync(db, RepoPaths.DemoConfigFile, TimeProvider.System, CancellationToken.None).GetAwaiter().GetResult();
+                }
+                else
+                {
+                    DemoCategorySeeder.SeedDemoAsync(db, DateTime.UtcNow, CancellationToken.None).GetAwaiter().GetResult();
+                }
+            }
+        }
+
+        return host;
     }
 
     public AppDbContext CreateDbContext() => Services.CreateScope().ServiceProvider.GetRequiredService<AppDbContext>();

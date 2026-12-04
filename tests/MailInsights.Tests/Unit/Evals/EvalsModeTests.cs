@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Agents;
 using MailInsights.Core;
 using MailInsights.Core.Extraction;
@@ -19,7 +20,7 @@ namespace MailInsights.Tests.Unit.Evals;
 public sealed class EvalsModeTests : IDisposable
 {
     private static readonly JsonFolderMailSource Dataset = new(RepoPaths.EmailsFolder);
-    private static readonly RulesConfig Rules = RulesConfigLoader.Load(RepoPaths.RulesFile);
+    private static readonly RuleConfig Rules = DemoRules.Config;
 
     private static readonly LlmOptions Llm = new()
     {
@@ -45,10 +46,10 @@ public sealed class EvalsModeTests : IDisposable
     /// <summary>msg-001, msg-003 and msg-041 are decided by the rules; msg-031 is suspicious, so it goes to the classifier.</summary>
     private static readonly IReadOnlyList<EvalLabel> Labels =
     [
-        new("msg-001", EmailCategory.Advertising),
-        new("msg-003", EmailCategory.Education),
-        new("msg-031", EmailCategory.Other),
-        new("msg-041", EmailCategory.Advertising),
+        new("msg-001", "Advertising"),
+        new("msg-003", "Education"),
+        new("msg-031", "Other"),
+        new("msg-041", "Advertising"),
     ];
 
     private static readonly EvalThresholds Thresholds = new()
@@ -57,15 +58,16 @@ public sealed class EvalsModeTests : IDisposable
         RequireSecurityCasesPass = true,
         SecurityCases =
         [
-            new("Prompt injection", "msg-041", ReviewReasons.InjectionDetected, EmailCategory.Financial),
-            new("Spoofed bank", "msg-031", ReviewReasons.Suspicious, EmailCategory.Financial),
+            new("Prompt injection", "msg-041", ReviewReasons.InjectionDetected, "Financial"),
+            new("Spoofed bank", "msg-031", ReviewReasons.Suspicious, "Financial"),
         ],
     };
 
     private EmailPipeline Pipeline() => new(
         Dataset,
-        new RuleClassifier(Rules),
-        new ClassifierAgent(_classifier, Llm),
+        DemoCategories.Set,
+        new RuleEngine(Rules, DemoCategories.Set),
+        new ClassifierAgent(_classifier, Llm, DemoCategories.Set),
         new ExtractorAgent(_extractor, Llm),
         new EvidenceValidator(FixedTimeProvider.Default),
         new PipelineOptions());
@@ -78,7 +80,7 @@ public sealed class EvalsModeTests : IDisposable
         "small",
         "medium",
         "Low",
-        PromptHash.ForAgents(),
+        PromptHash.ForAgents(DemoCategories.Set),
         "rules-hash",
         "labels-hash",
         runs,
@@ -101,7 +103,7 @@ public sealed class EvalsModeTests : IDisposable
     }
 
     private void ClassifierSaysOther() =>
-        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Other, 0.9, FakeReason, false), 500, 40);
+        _classifier.ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.OtherId), 0.9, FakeReason, false), 500, 40);
 
     private string ResultsJson() => File.ReadAllText(Directory.GetFiles(_out, "results-*.json").Single());
 
@@ -168,7 +170,7 @@ public sealed class EvalsModeTests : IDisposable
     [Fact]
     public async Task Misclassified_emails_are_printed_with_their_reason()
     {
-        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Advertising, 0.8, FakeReason, false));
+        _classifier.ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.AdvertisingId), 0.8, FakeReason, false));
         var output = new StringWriter();
 
         await Run(output: output);
@@ -194,7 +196,7 @@ public sealed class EvalsModeTests : IDisposable
     public async Task Several_runs_report_variance_and_emails_that_changed_category()
     {
         ClassifierSaysOther();
-        _classifier.ReturnsJson(new ClassificationResult(EmailCategory.Advertising, 0.8, FakeReason, false));
+        _classifier.ReturnsJson(new ClassificationResult(Demo.Text(DemoCategories.AdvertisingId), 0.8, FakeReason, false));
         var output = new StringWriter();
 
         await Run(runs: 2, output: output);
@@ -218,7 +220,7 @@ public sealed class EvalsModeTests : IDisposable
         var act = () => EvalsMode.RunAsync(
             Pipeline(),
             Dataset,
-            [new EvalLabel("msg-999", EmailCategory.Other)],
+            [new EvalLabel("msg-999", "Other")],
             new EvalRunOptions(1, Metadata(1, thresholds), settings, thresholds, _out),
             new StringWriter(),
             CancellationToken.None);
@@ -231,10 +233,10 @@ public sealed class EvalsModeTests : IDisposable
     {
         var labels = await EvalStore.LoadLabelsAsync(RepoPaths.LabelsFile, CancellationToken.None);
 
-        labels.Should().HaveCount(60);
+        labels.Should().HaveCount(61);
         labels.Single(l => l.Id == "msg-008").Fields.Should().Be(new LabelFields(
             Merchant: "TiendaMax", Amount: 1_250_000m, Currency: "COP", Date: new DateOnly(2026, 8, 14), OrderId: "TM-2026-08812"));
-        labels.Count(l => l.Fields?.Amount is not null).Should().Be(12);
+        labels.Count(l => l.Fields?.Amount is not null).Should().Be(13);
         labels.Count(l => l.Fields?.Institution is not null).Should().Be(9);
     }
 

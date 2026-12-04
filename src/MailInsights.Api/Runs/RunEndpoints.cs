@@ -1,5 +1,6 @@
 using MailInsights.Agents;
 using MailInsights.Api.Accounts;
+using MailInsights.Api.Categories;
 using MailInsights.Api.Pipeline;
 using MailInsights.Data;
 using MailInsights.Data.Entities;
@@ -57,9 +58,9 @@ public static class RunEndpoints
         var group = app.MapGroup("/api/runs").WithTags("Runs");
 
         group.MapPost("/", StartAsync)
-            .WithSummary("Start a run that reads every enabled mailbox from its own watermark. 400 when no enabled mailbox can be read (connect or enable one in Settings).");
+            .WithSummary("Start a run that reads every enabled mailbox from its own watermark. 400 when no enabled mailbox can be read (connect or enable one in Settings); 409 when no active category exists besides Other.");
         group.MapPost("/reprocess-review", ReprocessReviewAsync)
-            .WithSummary("Start a run that sends the emails still waiting for review back through the pipeline (needs a model). Approved, corrected and rejected emails are never touched; the watermark does not move.");
+            .WithSummary("Start a run that sends the emails still waiting for review back through the pipeline (needs a model and a category besides Other). Approved, corrected and rejected emails are never touched; the watermark does not move.");
         group.MapGet("/{id:guid}", GetAsync)
             .WithName("GetRun")
             .WithSummary("Run status and live counters.");
@@ -72,9 +73,15 @@ public static class RunEndpoints
         RunCoordinator coordinator,
         RunIdentity identity,
         MailAccountService accounts,
+        CategoryService categories,
         HttpRequest http,
         CancellationToken ct)
     {
+        if (await NoCategoriesAsync(categories, ct).ConfigureAwait(false) is { } noCategories)
+        {
+            return noCategories;
+        }
+
         var (canRun, reason) = await accounts.CanRunAsync(ct).ConfigureAwait(false);
         if (!canRun)
         {
@@ -89,9 +96,15 @@ public static class RunEndpoints
         RunCoordinator coordinator,
         AgentClients clients,
         RunIdentity identity,
+        CategoryService categories,
         HttpRequest http,
         CancellationToken ct)
     {
+        if (await NoCategoriesAsync(categories, ct).ConfigureAwait(false) is { } noCategories)
+        {
+            return noCategories;
+        }
+
         if (clients.ConfigurationError is { } error)
         {
             return TypedResults.Problem("Invalid model settings: " + error, statusCode: StatusCodes.Status400BadRequest, title: "No model available");
@@ -190,6 +203,12 @@ public static class RunEndpoints
                     a.ErrorMessage))
                 .ToList());
     }
+
+    /// <summary>409 while Other is the only active category: there is nothing to classify into.</summary>
+    private static async Task<ProblemHttpResult?> NoCategoriesAsync(CategoryService categories, CancellationToken ct) =>
+        await categories.CanRunAsync(ct).ConfigureAwait(false)
+            ? null
+            : TypedResults.Problem(CategoryService.RunBlockedMessage, statusCode: StatusCodes.Status409Conflict, title: "No categories");
 
     /// <summary>Dashboard when the client header says so, Api otherwise; TriggeredBy never comes from the request.</summary>
     private static RunTrigger TriggerOf(RunIdentity identity, HttpRequest http) => identity.For(http.Headers[ClientHeader.Name]);

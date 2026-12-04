@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Core;
 using MailInsights.Core.Rules;
 using MailInsights.Evals;
@@ -7,24 +8,20 @@ namespace MailInsights.Tests.Unit.Evals;
 
 public class RulesEvalTests
 {
-    private static readonly RulesConfig Config = RulesConfigLoader.Parse("""
-        {
-          "minEvidence": 3.0,
-          "trustedSenders": {},
-          "kindWeights": {},
-          "keywords": { "Advertising": { "subject": [ { "term": "descuento", "weight": 3.0 } ], "body": [] } }
-        }
-        """);
+    private static readonly RuleConfig Config = new(
+        [new RuleDefinition(1, DemoCategories.AdvertisingId, RuleType.SubjectContains, "descuento", 3.0)],
+        [],
+        RuleSettings.Default);
 
     [Fact]
     public async Task Evaluates_every_labeled_email_not_just_the_newest_page()
     {
         // 250 emails; the list endpoint only returns the newest 200. The oldest one is misclassified.
         var source = new FakeMailSource(250);
-        var labels = source.Ids.ToDictionary(id => id, _ => EmailCategory.Other);
-        labels["m000"] = EmailCategory.Purchases;
+        var labels = source.Ids.ToDictionary(id => id, _ => "Other");
+        labels["m000"] = "Purchases";
 
-        var report = await RulesEval.EvaluateAsync(source, Config, labels, CancellationToken.None);
+        var report = await RulesEval.EvaluateAsync(source, Config, DemoCategories.Set, labels, CancellationToken.None);
 
         report.Total.Should().Be(250);
         report.Results.Select(r => r.Id).Should().Equal(labels.Keys.Order(StringComparer.Ordinal));
@@ -36,13 +33,13 @@ public class RulesEvalTests
     public async Task A_labeled_email_missing_from_the_mailbox_fails_the_run()
     {
         var source = new FakeMailSource(3);
-        var labels = new Dictionary<string, EmailCategory>
+        var labels = new Dictionary<string, string>
         {
-            ["m000"] = EmailCategory.Other,
-            ["m999"] = EmailCategory.Other,
+            ["m000"] = "Other",
+            ["m999"] = "Other",
         };
 
-        var act = () => RulesEval.EvaluateAsync(source, Config, labels, CancellationToken.None);
+        var act = () => RulesEval.EvaluateAsync(source, Config, DemoCategories.Set, labels, CancellationToken.None);
 
         (await act.Should().ThrowAsync<InvalidDataException>()).WithMessage("*m999*");
     }

@@ -82,9 +82,18 @@ public sealed class MailConnectionExpiredException : Exception
     }
 
     public MailConnectionExpiredException(string providerName)
+        : this(providerName, MailConnectionFailure.Expired)
+    {
+    }
+
+    /// <param name="failure">Why the token cannot be used; the message stays the same for every reason.</param>
+    /// <param name="detail">A safe detail such as the OAuth error code ("invalid_client"); never a token or a secret.</param>
+    public MailConnectionExpiredException(string providerName, MailConnectionFailure failure, string? detail = null)
         : base($"{providerName} connection expired, reconnect from Settings")
     {
         ProviderName = providerName;
+        Failure = failure;
+        Detail = detail;
     }
 
     public MailConnectionExpiredException(string message, Exception innerException)
@@ -94,6 +103,26 @@ public sealed class MailConnectionExpiredException : Exception
     }
 
     public string ProviderName { get; } = "Mail";
+
+    public MailConnectionFailure Failure { get; } = MailConnectionFailure.Expired;
+
+    public string? Detail { get; }
+}
+
+/// <summary>Why a stored connection could not give an access token.</summary>
+public enum MailConnectionFailure
+{
+    /// <summary>The provider says the refresh token is expired or revoked (invalid_grant), or there is none.</summary>
+    Expired,
+
+    /// <summary>The provider rejected this app's client id or secret (invalid_client, unauthorized_client).</summary>
+    ClientRejected,
+
+    /// <summary>The client id or secret is not set in this process.</summary>
+    NotConfigured,
+
+    /// <summary>The stored refresh token could not be decrypted: the Data Protection keys are missing or different.</summary>
+    KeysUnreadable,
 }
 
 /// <summary>

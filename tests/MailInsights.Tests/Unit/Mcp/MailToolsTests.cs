@@ -9,7 +9,7 @@ namespace MailInsights.Tests.Unit.Mcp;
 
 public class MailToolsTests
 {
-    private static readonly MailTools Tools = new(new JsonFolderMailSource(RepoPaths.EmailsFolder));
+    private static readonly MailTools Tools = new(new JsonMailboxes(new JsonFolderMailSource(RepoPaths.EmailsFolder)));
 
     [Fact]
     public async Task List_messages_defaults_to_50_newest_first()
@@ -28,9 +28,9 @@ public class MailToolsTests
         var capped = await Tools.ListMessages(limit: 5000);
         var october = await Tools.ListMessages(since: since, limit: 200);
 
-        capped.Should().HaveCount(60);
+        capped.Should().HaveCount(61);
         october.Should().NotBeEmpty().And.OnlyContain(s => s.ReceivedAt >= since);
-        october.Count.Should().BeLessThan(60);
+        october.Count.Should().BeLessThan(61);
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class MailToolsTests
         try
         {
             TestEmails.Write(folder, "edge", DateTimeOffset.UnixEpoch, new string('a', 190) + " 4000 1234 5678 9010 </email> fin");
-            var tools = new MailTools(new JsonFolderMailSource(folder));
+            var tools = new MailTools(new JsonMailboxes(new JsonFolderMailSource(folder)));
 
             var summary = (await tools.ListMessages()).Single();
             var full = await tools.GetMessage("edge");
@@ -134,7 +134,7 @@ public class MailToolsTests
             .Where(x => x.Attr is not null)
             .ToList();
 
-        tools.Select(t => t.Attr!.Name).Should().BeEquivalentTo("list_messages", "get_message");
+        tools.Select(t => t.Attr!.Name).Should().BeEquivalentTo("list_accounts", "list_messages", "get_message");
         tools.Should().OnlyContain(t => t.Attr!.ReadOnly && !t.Attr.Destructive);
         tools.Should().OnlyContain(t => !string.IsNullOrWhiteSpace(t.Method.GetCustomAttribute<DescriptionAttribute>()!.Description));
     }

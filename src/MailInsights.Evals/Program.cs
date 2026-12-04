@@ -1,10 +1,9 @@
-using MailInsights.Core.Rules;
 using MailInsights.Evals;
 using MailInsights.Mcp;
 using Microsoft.Extensions.Configuration;
 
-// Usage: dotnet run --project src/MailInsights.Evals -- rules [--data <emails folder>] [--rules <rules.json>] [--labels <labels.json>] [--out <folder>]
-//        dotnet run --project src/MailInsights.Evals -- pipeline [--details] [--data <emails folder>] [--rules <rules.json>] [--labels <labels.json>]
+// Usage: dotnet run --project src/MailInsights.Evals -- rules [--data <emails folder>] [--rules <demo-config.json>] [--labels <labels.json>] [--out <folder>]
+//        dotnet run --project src/MailInsights.Evals -- pipeline [--details] [--data <emails folder>] [--rules <demo-config.json>] [--labels <labels.json>]
 //        dotnet run --project src/MailInsights.Evals -- evals [--runs N] [--data <folder>] [--rules <file>] [--labels <file>] [--thresholds <file>] [--out <folder>]
 //        dotnet run --project src/MailInsights.Evals -- compare <results A.json> <results B.json>
 using var cts = new CancellationTokenSource();
@@ -21,19 +20,18 @@ switch (mode)
     {
         var root = RepoRoot.Find();
         var data = Option(args, "--data") ?? Path.Combine(root, "data", "emails");
-        var rules = Option(args, "--rules") ?? Path.Combine(root, "config", "rules.json");
+        var rules = Option(args, "--rules") ?? Path.Combine(root, "data", "demo", "demo-config.json");
         var labels = Option(args, "--labels") ?? Path.Combine(root, "data", "labels.json");
         var output = Option(args, "--out") ?? Path.Combine(root, "evals");
 
-        var config = await RulesConfigLoader.LoadAsync(rules, cts.Token);
-        return await RulesEval.RunAsync(new JsonFolderMailSource(data), config, labels, output, cts.Token);
+        return await RulesEval.RunAsync(new JsonFolderMailSource(data), rules, labels, output, cts.Token);
     }
 
     case "pipeline":
     {
         var root = RepoRoot.Find();
         var data = Option(args, "--data") ?? Path.Combine(root, "data", "emails");
-        var rules = Option(args, "--rules") ?? Path.Combine(root, "config", "rules.json");
+        var rules = Option(args, "--rules") ?? Path.Combine(root, "data", "demo", "demo-config.json");
 
         // Llm and Pipeline settings: environment variables (Llm__Endpoint, ...) or user secrets. Never appsettings.
         var configuration = new ConfigurationBuilder()
@@ -49,8 +47,7 @@ switch (mode)
             report = new PipelineReport(true, await RulesEval.LoadLabelsAsync(labelsPath, cts.Token));
         }
 
-        var config = await RulesConfigLoader.LoadAsync(rules, cts.Token);
-        return await PipelineEval.RunAsync(configuration, new JsonFolderMailSource(data), config, Console.Out, report, cts.Token);
+        return await PipelineEval.RunAsync(configuration, new JsonFolderMailSource(data), rules, Console.Out, report, cts.Token);
     }
 
     case "evals":

@@ -1,5 +1,6 @@
 using System.Text;
 using MailInsights.Core;
+using MailInsights.Core.Categories;
 using MailInsights.Core.Cleaning;
 using MailInsights.Core.Rules;
 
@@ -35,22 +36,28 @@ public static class AgentPrompts
         return sb.ToString();
     }
 
-    public static string Extractor(CleanEmail email, EmailCategory category)
+    public static string Extractor(CleanEmail email, ExtractionType extraction)
     {
         ArgumentNullException.ThrowIfNull(email);
-        var what = category == EmailCategory.Purchases ? "purchase" : "statement or account alert";
+        if (extraction == ExtractionType.None)
+        {
+            throw new ArgumentOutOfRangeException(nameof(extraction), "No extractor for a category without extraction.");
+        }
+
+        var what = extraction == ExtractionType.Purchase ? "purchase" : "statement or account alert";
         return $"Extract the {what} data from this email:\n" + Envelope(email);
     }
 
     /// <summary>The fixed text that replaces the suspicious-sender rule, whose raw form embeds the sender domain.</summary>
     public const string SuspiciousRuleDescription = "suspicious: display name claims a trusted organization from an untrusted domain";
 
-    // Rules built only from config/rules.json (trusted domains, organizations, kinds, keyword terms) or constants.
-    private static readonly string[] TrustedRulePrefixes = ["sender:", "kind:", "subject:", "body:", "gate:"];
+    // Entries made only of ids, rule types, sender kinds and weights (never a rule value or sender-controlled text).
+    private static readonly string[] TrustedRulePrefixes = ["trusted:", "rule:", "gate:"];
 
     /// <summary>
-    /// Matched rules that may appear in the trusted context. The suspicious rule embeds the sender's own domain,
-    /// which the sender controls, so it becomes a fixed sentence; anything with an unknown shape is dropped.
+    /// Matched rules that may appear in the trusted context. The suspicious rule (the display name claims a trusted
+    /// organization) becomes a fixed sentence; anything with an unknown shape (for example rules saved before rules
+    /// became ids, which held keyword values) is dropped.
     /// Sender-controlled text only ever appears inside the &lt;email&gt; envelope.
     /// </summary>
     public static IReadOnlyList<string> TrustedRuleDescriptions(IEnumerable<string> matchedRules)

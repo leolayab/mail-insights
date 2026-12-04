@@ -6,6 +6,8 @@ import { Card } from '../components/Card';
 import { QueryState } from '../components/States';
 import { formatDateTime } from '../lib/format';
 import { useAccounts } from '../lib/queries';
+import { CategoriesPanel } from './SettingsCategories';
+import { BackupPanel, ThresholdsPanel, TrustedSendersPanel } from './settings/Panels';
 
 /** Messages for the redirect back from the provider (?account=connected|error&reason=...). */
 const REASONS: Record<string, string> = {
@@ -69,7 +71,7 @@ function ConnectButton({ provider }: { provider: MailProviderDto }) {
   );
 }
 
-export function SettingsPage() {
+function MailboxesPanel() {
   const accounts = useAccounts();
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['data'] });
@@ -85,7 +87,7 @@ export function SettingsPage() {
   const error = toggle.error ?? disconnect.error;
 
   return (
-    <div className="stack">
+    <>
       <Outcome />
       <Card title="Mailboxes" subtitle="Run now reads every enabled mailbox, one after another, each from where its last run stopped.">
         <p className="hint">Read-only: MailInsights never sends, deletes, moves or labels email. Only masked addresses are shown.</p>
@@ -170,6 +172,46 @@ export function SettingsPage() {
           )}
         </QueryState>
       </Card>
+    </>
+  );
+}
+
+const TABS = [
+  ['mailboxes', 'Mailboxes'],
+  ['categories', 'Categories'],
+  ['trusted-senders', 'Trusted senders'],
+  ['thresholds', 'Thresholds'],
+  ['backup', 'Backup'],
+] as const;
+
+type Tab = (typeof TABS)[number][0];
+
+/** Settings tabs; the tab is in the URL (?tab=categories) so it can be linked. */
+export function SettingsPage() {
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = TABS.find(([id]) => id === params.get('tab'))?.[0] ?? 'mailboxes';
+  const show = (next: Tab) =>
+    setParams((current) => {
+      const updated = new URLSearchParams(current);
+      if (next === 'mailboxes') updated.delete('tab');
+      else updated.set('tab', next);
+      return updated;
+    });
+
+  return (
+    <div className="stack">
+      <div className="tabs" role="tablist" aria-label="Settings">
+        {TABS.map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className="tab" onClick={() => show(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'categories' && <CategoriesPanel />}
+      {tab === 'trusted-senders' && <TrustedSendersPanel />}
+      {tab === 'thresholds' && <ThresholdsPanel />}
+      {tab === 'backup' && <BackupPanel />}
+      {tab === 'mailboxes' && <MailboxesPanel />}
     </div>
   );
 }

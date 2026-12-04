@@ -1,6 +1,7 @@
 using System.Globalization;
 using MailInsights.Agents;
 using MailInsights.Agents.Providers;
+using MailInsights.Core.Categories;
 using MailInsights.Core;
 using MailInsights.Core.Rules;
 using MailInsights.Core.Validation;
@@ -16,7 +17,7 @@ public sealed record EvalPaths(string Root, string Data, string Rules, string La
     public static EvalPaths Defaults(string root) => new(
         root,
         Path.Combine(root, "data", "emails"),
-        Path.Combine(root, "config", "rules.json"),
+        Path.Combine(root, "data", "demo", "demo-config.json"),
         Path.Combine(root, "data", "labels.json"),
         Path.Combine(root, "evals", "thresholds.json"),
         Path.Combine(root, "evals"));
@@ -40,7 +41,11 @@ public sealed record EvalPaths(string Root, string Data, string Rules, string La
     }
 }
 
-public sealed record EvalRunOptions(int Runs, RunMetadata Metadata, MetricsSettings Settings, EvalThresholds Thresholds, string OutputFolder);
+public sealed record EvalRunOptions(int Runs, RunMetadata Metadata, MetricsSettings Settings, EvalThresholds Thresholds, string OutputFolder)
+{
+    /// <summary>The categories the pipeline ran with (the demo set from a temporary database), to name result ids.</summary>
+    public CategorySet Categories { get; init; } = DemoCategories.Set;
+}
 
 /// <summary>
 /// `evals` mode: every labeled email through EmailPipeline with the real model, N times; deterministic grading against
@@ -66,7 +71,8 @@ public static class EvalsMode
 
         var thresholds = EvalStore.LoadThresholds(paths.Thresholds);
         var labels = await EvalStore.LoadLabelsAsync(paths.Labels, ct).ConfigureAwait(false);
-        var rules = await RulesConfigLoader.LoadAsync(paths.Rules, ct).ConfigureAwait(false);
+        var (categories, rules) = await EvalCategories.LoadDemoAsync(paths.Rules, ct).ConfigureAwait(false);
+        EvalCategories.RequireKnown(categories, labels.Select(l => l.ExpectedCategory));
 
         var pipelineOptions = new PipelineOptions();
         configuration.GetSection(PipelineOptions.SectionName).Bind(pipelineOptions);
@@ -77,7 +83,7 @@ public static class EvalsMode
         var pricing = new PricingOptions();
         configuration.GetSection(PricingOptions.SectionName).Bind(pricing);
 
-        var metadata = await RunMetadataFactory.CreateAsync(llm, pipelineOptions, thresholds, pricing, paths, runs, DateTimeOffset.Now, ct)
+        var metadata = await RunMetadataFactory.CreateAsync(llm, pipelineOptions, thresholds, pricing, paths, runs, categories, DateTimeOffset.Now, ct)
             .ConfigureAwait(false);
         var settings = new MetricsSettings(
             new Dictionary<string, string>(StringComparer.Ordinal)
@@ -94,9 +100,10 @@ public static class EvalsMode
         using var clients = LlmProviders.For(llm).CreateClients(llm);
         var pipeline = new EmailPipeline(
             source,
-            new RuleClassifier(rules),
-            new ClassifierAgent(clients.Classifier, llm, loggerFactory),
-            new ExtractorAgent(clients.Extractor, llm, loggerFactory),
+            categories,
+            new RuleEngine(rules, categories),
+            new ClassifierAgent(clients.Classifier, llm, categories, loggerFactory),
+            new ExtractorAgent(clients.Extractor, llm, loggerFactory, promptVersion: PromptHash.PipelineVersion(categories)),
             new EvidenceValidator(TimeProvider.System),
             pipelineOptions,
             loggerFactory.CreateLogger<EmailPipeline>());
@@ -104,7 +111,7 @@ public static class EvalsMode
         await output.WriteLineAsync(
             $"Evals: {labels.Count} emails x {runs} run(s), provider {llm.Provider} (classifier {llm.ClassifierDeployment}, extractor {llm.ExtractorDeployment})")
             .ConfigureAwait(false);
-        return await RunAsync(pipeline, source, labels, new EvalRunOptions(runs, metadata, settings, thresholds, paths.Output), output, ct)
+        return await RunAsync(pipeline, source, labels, new EvalRunOptions(runs, metadata, settings, thresholds, paths.Output) { Categories = categories }, output, ct)
             .ConfigureAwait(false);
     }
 
@@ -133,7 +140,7 @@ public static class EvalsMode
             var rows = labels
                 .OrderBy(l => l.Id, StringComparer.Ordinal)
                 .Select(l => results.TryGetValue(l.Id, out var r)
-                    ? MetricsCalculator.ToEmailResult(r, l)
+                    ? MetricsCalculator.ToEmailResult(r, l, options.Categories)
                     : throw new InvalidDataException($"The pipeline returned no result for {l.Id}."))
                 .ToList();
             var accuracy = MetricsCalculator.Calculate(rows, MetricsSettings.Empty).Classification.Accuracy;

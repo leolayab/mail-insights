@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CATEGORIES, CURRENCIES } from '../api/types';
+import { CURRENCIES } from '../api/types';
 import type { Query } from '../api/client';
 import { useAppSettings } from './queries';
 
@@ -18,7 +18,8 @@ export interface Filters {
   preset: Preset;
   from?: string;
   to?: string;
-  category?: string;
+  /** Category id (GET /api/categories), as text. */
+  categoryId?: string;
   sender?: string;
   currency?: string;
   /** Mailbox id (GET /api/accounts). */
@@ -79,7 +80,7 @@ export function readFilters(params: URLSearchParams): Filters {
     preset,
     from: pick('from', (v) => DATE.test(v)),
     to: pick('to', (v) => DATE.test(v)),
-    category: pick('category', (v) => (CATEGORIES as string[]).includes(v)),
+    categoryId: pick('categoryId', (v) => /^[1-9]\d{0,8}$/.test(v)),
     sender: pick('sender', (v) => v.length <= 254),
     currency: pick('currency', (v) => (CURRENCIES as readonly string[]).includes(v)),
     account: pick('account', (v) => GUID.test(v)),
@@ -89,7 +90,7 @@ export function readFilters(params: URLSearchParams): Filters {
 /** API query for the filters (dates resolved from the preset and today's date in the app zone). */
 export function toQuery(filters: Filters, today: string): Query {
   const { from, to } = rangeFor(filters.preset, today, filters);
-  return { from, to, category: filters.category, sender: filters.sender, currency: filters.currency, account: filters.account };
+  return { from, to, categoryId: filters.categoryId, sender: filters.sender, currency: filters.currency, account: filters.account };
 }
 
 /** Filters kept in the URL query string, so a view can be bookmarked or shared. Changing a filter resets paging. */

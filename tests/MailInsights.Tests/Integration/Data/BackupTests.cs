@@ -2,7 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Nodes;
 using FluentAssertions;
-using MailInsights.Core;
+using MailInsights.Core.Categories;
 using MailInsights.Core.Backup;
 using MailInsights.Data;
 using MailInsights.Data.Backup;
@@ -104,7 +104,7 @@ public sealed class BackupTests : IDisposable
 
         await using var writer = _db.CreateContext();
         await using var transaction = await writer.Database.BeginTransactionAsync();
-        SeedData.Email(writer, "uncommitted", EmailCategory.Other, ExecutedAt);
+        SeedData.Email(writer, "uncommitted", DemoCategories.OtherId, ExecutedAt);
         await writer.SaveChangesAsync();
 
         var result = await CreateAsync();
@@ -311,7 +311,7 @@ public sealed class BackupTests : IDisposable
         await using var db = _db.CreateContext();
         for (var i = 0; i < emails; i++)
         {
-            SeedData.Email(db, $"e{i}", EmailCategory.Other, ExecutedAt.AddDays(-i));
+            SeedData.Email(db, $"e{i}", DemoCategories.OtherId, ExecutedAt.AddDays(-i));
         }
 
         for (var i = 0; i < accounts; i++)

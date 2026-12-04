@@ -1,9 +1,9 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using MailInsights.Mail;
 
-namespace MailInsights.Api.Accounts;
+namespace MailInsights.Mail;
 
 /// <summary>Tokens from a code exchange or a refresh. Kept in memory only.</summary>
 public sealed record OAuthTokens(string AccessToken, string? RefreshToken, IReadOnlyList<string> Scopes, TimeSpan ExpiresIn);
@@ -57,7 +57,7 @@ public sealed class OAuthClient(IHttpClientFactory httpClients)
         ArgumentNullException.ThrowIfNull(settings);
         if (!settings.IsConfigured)
         {
-            throw new MailConnectionExpiredException(providerName);
+            throw new MailConnectionExpiredException(providerName, MailConnectionFailure.NotConfigured);
         }
 
         using var response = await PostAsync(settings.TokenEndpoint, new Dictionary<string, string>
@@ -71,7 +71,10 @@ public sealed class OAuthClient(IHttpClientFactory httpClients)
         if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized
             && body?.Error is "invalid_grant" or "unauthorized_client" or "invalid_client")
         {
-            throw new MailConnectionExpiredException(providerName);
+            throw new MailConnectionExpiredException(
+                providerName,
+                body.Error == "invalid_grant" ? MailConnectionFailure.Expired : MailConnectionFailure.ClientRejected,
+                $"HTTP {(int)response.StatusCode} {body.Error}");
         }
 
         if (!response.IsSuccessStatusCode || body?.AccessToken is not { Length: > 0 })

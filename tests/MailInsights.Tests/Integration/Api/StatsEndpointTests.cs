@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Api.Stats;
 using MailInsights.Core;
 using MailInsights.Data.Entities;
@@ -31,16 +32,16 @@ public sealed class StatsEndpointTests : IAsyncLifetime, IDisposable
             SeedData.Purchase(db, "rejected", Sep05, "TiendaMax", 888_800, "COP", ReviewStatus.Rejected);
             SeedData.Purchase(db, "approved", Sep05, "Libros", 1_000_000, "COP", ReviewStatus.Approved, from: "ventas@libros.example");
             SeedData.Purchase(db, "dup", Aug10, "TiendaMax", 125_000_000, "COP", ReviewStatus.Approved, orderId: "TM-1", duplicate: true);
-            SeedData.Email(db, "ad1", EmailCategory.Advertising, Aug10, "news@promo.example");
-            SeedData.Email(db, "ad2", EmailCategory.Advertising, Sep05, "news@promo.example");
-            SeedData.Email(db, "ad3", EmailCategory.Advertising, Sep05, "deals@mail.otra.example", source: "Llm");
-            SeedData.Email(db, "ad-review", EmailCategory.Advertising, Sep05, "news@promo.example", ReviewStatus.Pending, "Llm");
-            SeedData.Email(db, "ed1", EmailCategory.Education, Aug10, "cursos@academia.example");
-            SeedData.Email(db, "ed2", EmailCategory.Education, Sep05, "cursos@academia.example");
-            SeedData.Email(db, "ed3", EmailCategory.Education, Sep05, "info@uni.example");
-            var fin = SeedData.Email(db, "fin1", EmailCategory.Financial, Sep05, "extractos@banco.example");
+            SeedData.Email(db, "ad1", DemoCategories.AdvertisingId, Aug10, "news@promo.example");
+            SeedData.Email(db, "ad2", DemoCategories.AdvertisingId, Sep05, "news@promo.example");
+            SeedData.Email(db, "ad3", DemoCategories.AdvertisingId, Sep05, "deals@mail.otra.example", source: "Llm");
+            SeedData.Email(db, "ad-review", DemoCategories.AdvertisingId, Sep05, "news@promo.example", ReviewStatus.Pending, "Llm");
+            SeedData.Email(db, "ed1", DemoCategories.EducationId, Aug10, "cursos@academia.example");
+            SeedData.Email(db, "ed2", DemoCategories.EducationId, Sep05, "cursos@academia.example");
+            SeedData.Email(db, "ed3", DemoCategories.EducationId, Sep05, "info@uni.example");
+            var fin = SeedData.Email(db, "fin1", DemoCategories.FinancialId, Sep05, "extractos@banco.example");
             fin.Statement = new Statement { EmailId = "fin1", Institution = "Banco Andino", Type = "statement", Period = "2026-08", AmountMinor = 250_000_000, Currency = "COP" };
-            var finPending = SeedData.Email(db, "fin-pending", EmailCategory.Financial, Sep05, "extractos@banco.example", ReviewStatus.Pending);
+            var finPending = SeedData.Email(db, "fin-pending", DemoCategories.FinancialId, Sep05, "extractos@banco.example", ReviewStatus.Pending);
             finPending.Statement = new Statement { EmailId = "fin-pending", Institution = "Banco Falso", Type = "statement", Period = "2026-08" };
             await db.SaveChangesAsync();
         });
@@ -70,8 +71,8 @@ public sealed class StatsEndpointTests : IAsyncLifetime, IDisposable
         summary.InReview.Should().Be(3);
         summary.Rejected.Should().Be(1);
         summary.TrustedEmails.Should().Be(13);
-        summary.Categories.Should().ContainEquivalentOf(new CategoryCount(EmailCategory.Purchases, 6));
-        summary.Categories.Should().ContainEquivalentOf(new CategoryCount(EmailCategory.Advertising, 3));
+        summary.Categories.Should().ContainEquivalentOf(new CategoryCount(DemoCategories.PurchasesId, 6));
+        summary.Categories.Should().ContainEquivalentOf(new CategoryCount(DemoCategories.AdvertisingId, 3));
         summary.Totals.Should().BeEquivalentTo(
             [
                 new CurrencyTotal("COP", 125_000_000 + 5_000_000 + 1_000_000, 3),
@@ -123,18 +124,74 @@ public sealed class StatsEndpointTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
-    public async Task Education_by_month_counts_per_sender()
+    public async Task Top_merchants_follow_the_category_filter()
     {
-        var months = await Get<List<EducationMonth>>("/api/stats/education-by-month");
+        var all = await Get<List<MerchantTotal>>("/api/stats/top-merchants");
+        var purchases = await Get<List<MerchantTotal>>($"/api/stats/top-merchants?categoryId={DemoCategories.PurchasesId}");
+        var education = await Get<List<MerchantTotal>>($"/api/stats/top-merchants?categoryId={DemoCategories.EducationId}");
+
+        purchases.Should().BeEquivalentTo(all, o => o.WithStrictOrdering());
+        education.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Top_merchants_without_limit_returns_every_merchant_and_a_limit_applies_per_currency()
+    {
+        // 11 more COP merchants: 13 in COP, more than the old default of 10.
+        await _factory.WithDbAsync(async db =>
+        {
+            for (var i = 1; i <= 11; i++)
+            {
+                SeedData.Purchase(db, $"extra{i}", Sep05, $"Tienda {i:00}", 10_000 * i, "COP", from: $"ventas{i}@tienda.example");
+            }
+
+            await db.SaveChangesAsync();
+        });
+
+        var all = await Get<List<MerchantTotal>>("/api/stats/top-merchants");
+        var two = await Get<List<MerchantTotal>>("/api/stats/top-merchants?limit=2");
+
+        all.Count(m => m.Currency == "COP").Should().Be(13);
+        all.Count(m => m.Currency == "USD").Should().Be(2);
+        two.Select(m => (m.Merchant, m.Currency)).Should().Equal(
+            ("TiendaMax", "COP"), ("Libros", "COP"), ("ElectroCumbre", "USD"), ("TiendaMax", "USD"));
+    }
+
+    [Fact]
+    public async Task Top_senders_without_limit_returns_every_sender()
+    {
+        // 11 more Advertising senders: 13 in all, more than the old default of 10.
+        await _factory.WithDbAsync(async db =>
+        {
+            for (var i = 1; i <= 11; i++)
+            {
+                SeedData.Email(db, $"ad-extra{i}", DemoCategories.AdvertisingId, Sep05, $"promo{i:00}@ofertas.example");
+            }
+
+            await db.SaveChangesAsync();
+        });
+
+        var all = await Get<List<SenderCount>>($"/api/stats/top-senders?categoryId={DemoCategories.AdvertisingId}");
+        var one = await Get<List<SenderCount>>($"/api/stats/top-senders?categoryId={DemoCategories.AdvertisingId}&limit=1");
+
+        all.Should().HaveCount(13);
+        all.Take(2).Select(a => a.Sender).Should().Equal("news@promo.example", "deals@mail.otra.example");
+        one.Select(a => a.Sender).Should().Equal("news@promo.example");
+    }
+
+    [Fact]
+    public async Task Category_over_time_counts_per_month_and_sender()
+    {
+        var months = await Get<List<CategoryMonth>>($"/api/stats/category-over-time?categoryId={DemoCategories.EducationId}");
 
         months.Select(m => (m.Month, m.Count)).Should().Equal(("2026-08", 1), ("2026-09", 2));
         months[1].Senders.Select(s => (s.Sender, s.Count)).Should().BeEquivalentTo(new[] { ("cursos@academia.example", 1), ("info@uni.example", 1) });
     }
 
     [Fact]
-    public async Task Ads_by_sender_excludes_items_in_review()
+    public async Task Top_senders_excludes_items_in_review()
     {
-        var ads = await Get<List<SenderCount>>("/api/stats/ads-by-sender?limit=10");
+        var ads = await Get<List<SenderCount>>($"/api/stats/top-senders?categoryId={DemoCategories.AdvertisingId}&limit=10");
 
         ads.Select(a => (a.Sender, a.Count)).Should().Equal(("news@promo.example", 2), ("deals@mail.otra.example", 1));
     }
@@ -154,7 +211,7 @@ public sealed class StatsEndpointTests : IAsyncLifetime, IDisposable
         // 2026-08-31 23:30 in Bogota is 2026-09-01 04:30 UTC: it belongs to August locally.
         await _factory.WithDbAsync(async db =>
         {
-            SeedData.Email(db, "late", EmailCategory.Other, new DateTimeOffset(2026, 8, 31, 23, 30, 0, Bogota));
+            SeedData.Email(db, "late", DemoCategories.OtherId, new DateTimeOffset(2026, 8, 31, 23, 30, 0, Bogota));
             await db.SaveChangesAsync();
         });
 
@@ -162,7 +219,7 @@ public sealed class StatsEndpointTests : IAsyncLifetime, IDisposable
         var sept = await Get<SummaryDto>("/api/stats/summary?from=2026-09-01&to=2026-09-30");
 
         august.TotalEmails.Should().Be(6);
-        august.Categories.Single(c => c.Category == EmailCategory.Other).Count.Should().Be(1);
+        august.Categories.Single(c => c.CategoryId == DemoCategories.OtherId).Count.Should().Be(1);
         sept.TotalEmails.Should().Be(12);
         sept.Totals.Should().BeEquivalentTo([new CurrencyTotal("COP", 1_000_000, 1), new CurrencyTotal("USD", 224_900, 2)]);
     }
@@ -170,8 +227,8 @@ public sealed class StatsEndpointTests : IAsyncLifetime, IDisposable
     [Fact]
     public async Task Sender_filter_accepts_an_address_or_a_domain()
     {
-        var byAddress = await Get<List<SenderCount>>("/api/stats/ads-by-sender?sender=news@promo.example");
-        var byParentDomain = await Get<List<SenderCount>>("/api/stats/ads-by-sender?sender=otra.example");
+        var byAddress = await Get<List<SenderCount>>($"/api/stats/top-senders?categoryId={DemoCategories.AdvertisingId}&sender=news@promo.example");
+        var byParentDomain = await Get<List<SenderCount>>($"/api/stats/top-senders?categoryId={DemoCategories.AdvertisingId}&sender=otra.example");
 
         byAddress.Should().ContainSingle().Which.Sender.Should().Be("news@promo.example");
         byParentDomain.Should().ContainSingle().Which.Sender.Should().Be("deals@mail.otra.example");
@@ -180,9 +237,9 @@ public sealed class StatsEndpointTests : IAsyncLifetime, IDisposable
     [Fact]
     public async Task Category_and_currency_filters_apply()
     {
-        var ads = await Get<SummaryDto>("/api/stats/summary?category=advertising");
+        var ads = await Get<SummaryDto>($"/api/stats/summary?categoryId={DemoCategories.AdvertisingId}");
         var cop = await Get<SummaryDto>("/api/stats/summary?currency=COP");
-        var adsPurchases = await Get<List<DayTotal>>("/api/stats/purchases-by-day?category=Advertising");
+        var adsPurchases = await Get<List<DayTotal>>($"/api/stats/purchases-by-day?categoryId={DemoCategories.AdvertisingId}");
 
         ads.TotalEmails.Should().Be(4);
         ads.Totals.Should().BeEmpty();
@@ -192,12 +249,15 @@ public sealed class StatsEndpointTests : IAsyncLifetime, IDisposable
 
     [Theory]
     [InlineData("/api/stats/summary?from=2026-09-10&to=2026-09-01", "from")]
-    [InlineData("/api/stats/summary?category=Spam", "category")]
-    [InlineData("/api/stats/summary?category=1", "category")]
+    [InlineData("/api/stats/summary?categoryId=0", "categoryId")]
+    [InlineData("/api/stats/summary?categoryId=999", "categoryId")]
+    [InlineData("/api/stats/category-over-time", "categoryId")]
+    [InlineData("/api/stats/top-senders", "categoryId")]
+    [InlineData("/api/emails?categoryId=999", "categoryId")]
     [InlineData("/api/stats/summary?currency=EUR", "currency")]
     [InlineData("/api/stats/summary?sender=not%20a%20sender", "sender")]
     [InlineData("/api/stats/top-merchants?limit=0", "limit")]
-    [InlineData("/api/stats/ads-by-sender?limit=1000", "limit")]
+    [InlineData("/api/stats/top-senders?categoryId=2&limit=1000", "limit")]
     [InlineData("/api/emails?page=0", "page")]
     [InlineData("/api/emails?pageSize=500", "pageSize")]
     [InlineData("/api/emails?reviewStatus=Maybe", "reviewStatus")]

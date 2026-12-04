@@ -8,7 +8,8 @@ internal static class RepoPaths
 
     public static string LabelsFile => Path.Combine(Root, "data", "labels.json");
 
-    public static string RulesFile => Path.Combine(Root, "config", "rules.json");
+    /// <summary>The FICTIONAL demo rules, trusted senders and settings (export format).</summary>
+    public static string DemoConfigFile => Path.Combine(Root, "data", "demo", "demo-config.json");
 
     private static string FindRoot()
     {

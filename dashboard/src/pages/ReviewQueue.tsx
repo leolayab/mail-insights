@@ -2,13 +2,15 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { request } from '../api/client';
-import { CATEGORIES, CURRENCIES, type EmailCategory, type ReviewItem, type ReviewRequest } from '../api/types';
+import { CURRENCIES, type ReviewItem, type ReviewRequest } from '../api/types';
+import { CategoryBadge, useCategoryLookup, type CategoryLookup } from '../lib/categories';
 import { Card } from '../components/Card';
 import { Pager } from '../components/Pager';
 import { QueryState } from '../components/States';
 import { useFilters, usePage } from '../lib/filters';
 import { formatDateTime, formatMoney, formatPercent } from '../lib/format';
-import { useReviewQueue } from '../lib/queries';
+import { useReviewQueue, useReviewReasons } from '../lib/queries';
+import type { RuleSuggestionDto } from '../api/types';
 import { useRunTracker } from '../lib/runTracker';
 
 const PAGE_SIZE = 20;
@@ -63,18 +65,21 @@ const text = (form: FormData, name: string) => {
   return v === '' ? null : v;
 };
 
-function CorrectForm({ item, onDone, onCancel }: { item: ReviewItem; onDone: (body: ReviewRequest) => void; onCancel: () => void }) {
-  const [category, setCategory] = useState<EmailCategory>(item.category);
+function CorrectForm({ item, lookup, onDone, onCancel }: { item: ReviewItem; lookup: CategoryLookup; onDone: (body: ReviewRequest) => void; onCancel: () => void }) {
+  // Only active categories can receive a classification; an archived current category must be changed.
+  const current = lookup.byId(item.categoryId)?.isActive ? item.categoryId : (lookup.active.find((c) => !c.isSystem) ?? lookup.active[0])?.id;
+  const [categoryId, setCategoryId] = useState<number | undefined>(current);
+  const extraction = lookup.byId(categoryId)?.extractionType ?? 'None';
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const amountText = text(form, 'amount');
     const amount = amountText === null ? null : Number(amountText.replace(',', '.'));
-    const body: ReviewRequest = { action: 'Correct', category, purchase: null, statement: null, version: item.version };
-    if (category === 'Purchases') {
+    const body: ReviewRequest = { action: 'Correct', categoryId: categoryId ?? null, purchase: null, statement: null, version: item.version };
+    if (extraction === 'Purchase') {
       body.purchase = { merchant: text(form, 'merchant'), amount, currency: text(form, 'currency'), date: text(form, 'date'), orderId: text(form, 'orderId') };
-    } else if (category === 'Financial') {
+    } else if (extraction === 'Statement') {
       body.statement = { institution: text(form, 'institution'), type: text(form, 'type'), period: text(form, 'period'), amount, currency: amount === null ? null : text(form, 'currency') };
     }
     onDone(body);
@@ -86,15 +91,15 @@ function CorrectForm({ item, onDone, onCancel }: { item: ReviewItem; onDone: (bo
     <form className="correct-form" onSubmit={submit} aria-label={`Correct ${item.subject}`}>
       <label>
         <span>Category</span>
-        <select value={category} onChange={(e) => setCategory(e.target.value as EmailCategory)}>
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {c}
+        <select value={categoryId ?? ''} onChange={(e) => setCategoryId(Number(e.target.value))}>
+          {lookup.active.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
             </option>
           ))}
         </select>
       </label>
-      {category === 'Purchases' && (
+      {extraction === 'Purchase' && (
         <>
           <label>
             <span>Merchant</span>
@@ -122,7 +127,7 @@ function CorrectForm({ item, onDone, onCancel }: { item: ReviewItem; onDone: (bo
           </label>
         </>
       )}
-      {category === 'Financial' && (
+      {extraction === 'Statement' && (
         <>
           <label>
             <span>Institution</span>
@@ -165,7 +170,43 @@ function CorrectForm({ item, onDone, onCancel }: { item: ReviewItem; onDone: (bo
   );
 }
 
-function ReviewRow({ item }: { item: ReviewItem }) {
+/**
+ * After a correction to another category: "Always classify sender <domain> as <category>?". The rule is created only
+ * when the person accepts; dismissing creates nothing.
+ */
+export function RuleSuggestion({ suggestion, lookup, onClose }: { suggestion: RuleSuggestionDto; lookup: CategoryLookup; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const accept = useMutation({
+    mutationFn: () =>
+      request('POST', `/api/categories/${suggestion.categoryId}/rules`, {
+        body: { type: suggestion.type, value: suggestion.value, weight: suggestion.weight, isExclusion: false, isActive: true, note: 'From a review correction' },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['data'] });
+      onClose();
+    },
+  });
+  return (
+    <div className="banner banner-ok suggestion" role="status">
+      Always classify sender <strong>{suggestion.value}</strong> as <strong>{lookup.nameOf(suggestion.categoryId)}</strong>?{' '}
+      <button type="button" className="button button-small button-primary" disabled={accept.isPending} onClick={() => accept.mutate()}>
+        Create rule
+      </button>{' '}
+      <button type="button" className="button button-small button-ghost" onClick={onClose}>
+        No thanks
+      </button>
+      {accept.isError && <span className="error-text"> {accept.error instanceof Error ? accept.error.message : 'Could not create the rule.'}</span>}
+    </div>
+  );
+}
+
+/** Looks for a rule suggestion after a successful correction (204 = none). */
+async function fetchSuggestion(emailId: string): Promise<RuleSuggestionDto | null> {
+  const result = await request<RuleSuggestionDto | undefined>('GET', `/api/review-queue/${encodeURIComponent(emailId)}/rule-suggestion`);
+  return result ?? null;
+}
+
+function ReviewRow({ item, lookup, onSuggestion }: { item: ReviewItem; lookup: CategoryLookup; onSuggestion: (s: RuleSuggestionDto) => void }) {
   const review = useReview(item.emailId);
   const [correcting, setCorrecting] = useState(false);
   const busy = review.isPending;
@@ -178,7 +219,7 @@ function ReviewRow({ item }: { item: ReviewItem }) {
           {item.fromName || item.fromAddress} · {item.fromAddress} · {formatDateTime(item.receivedAt)}
         </span>
         <span>
-          {item.reviewStatus === 'Rejected' && <span className="badge badge-rejected">Rejected</span>} <strong>{item.category}</strong> via {item.source === 'Llm' ? 'LLM' : 'rules'} · confidence {formatPercent(item.confidence * 100)}
+          {item.reviewStatus === 'Rejected' && <span className="badge badge-rejected">Rejected</span>} <strong><CategoryBadge id={item.categoryId} lookup={lookup} /></strong> via {item.source === 'Llm' ? 'LLM' : 'rules'} · confidence {formatPercent(item.confidence * 100)}
         </span>
         <ul className="reasons" aria-label="Review reasons">
           {item.reviewReasons.map((r) => (
@@ -192,8 +233,21 @@ function ReviewRow({ item }: { item: ReviewItem }) {
       {correcting ? (
         <CorrectForm
           item={item}
+          lookup={lookup}
           onCancel={() => setCorrecting(false)}
-          onDone={(body) => review.mutate(body, { onSuccess: () => setCorrecting(false) })}
+          onDone={(body) => {
+            // Continue from the save's own promise: the queue refresh can remove this row (and would drop a
+            // per-call callback). The suggestion is kept by the page, which stays mounted.
+            const changed = body.categoryId !== null && body.categoryId !== item.categoryId;
+            review
+              .mutateAsync(body)
+              .then(async () => {
+                setCorrecting(false);
+                const suggestion = changed ? await fetchSuggestion(item.emailId) : null;
+                if (suggestion) onSuggestion(suggestion);
+              })
+              .catch(() => undefined); // The error is shown from review.isError.
+          }}
         />
       ) : item.reviewStatus === 'Rejected' ? (
         <div className="actions">
@@ -203,13 +257,13 @@ function ReviewRow({ item }: { item: ReviewItem }) {
         </div>
       ) : (
         <div className="actions">
-          <button type="button" className="button button-small" disabled={busy} onClick={() => review.mutate({ action: 'Approve', category: null, purchase: null, statement: null, version: item.version })}>
+          <button type="button" className="button button-small" disabled={busy} onClick={() => review.mutate({ action: 'Approve', categoryId: null, purchase: null, statement: null, version: item.version })}>
             Approve
           </button>
           <button type="button" className="button button-small" disabled={busy} onClick={() => setCorrecting(true)}>
             Correct
           </button>
-          <button type="button" className="button button-small button-danger" disabled={busy} onClick={() => review.mutate({ action: 'Reject', category: null, purchase: null, statement: null, version: item.version })}>
+          <button type="button" className="button button-small button-danger" disabled={busy} onClick={() => review.mutate({ action: 'Reject', categoryId: null, purchase: null, statement: null, version: item.version })}>
             Reject
           </button>
         </div>
@@ -230,7 +284,21 @@ export function ReviewQueuePage() {
   const [page, setPage] = usePage();
   const [params, setParams] = useSearchParams();
   const view: View = params.get('view') === 'rejected' ? 'rejected' : 'pending';
-  const queue = useReviewQueue({ ...query, status: view === 'rejected' ? 'Rejected' : undefined, page, pageSize: PAGE_SIZE });
+  const reason = params.get('reason') ?? undefined;
+  const status = view === 'rejected' ? 'Rejected' : undefined;
+  const queue = useReviewQueue({ ...query, status, reason, page, pageSize: PAGE_SIZE });
+  const reasons = useReviewReasons({ ...query, status });
+  const lookup = useCategoryLookup();
+  const [suggestion, setSuggestion] = useState<RuleSuggestionDto | null>(null);
+
+  const showReason = (next: string) =>
+    setParams((current) => {
+      const updated = new URLSearchParams(current);
+      if (next) updated.set('reason', next);
+      else updated.delete('reason');
+      updated.delete('page');
+      return updated;
+    });
   const tracker = useRunTracker();
 
   const showView = (next: View) =>
@@ -239,6 +307,7 @@ export function ReviewQueuePage() {
       if (next === 'rejected') updated.set('view', 'rejected');
       else updated.delete('view');
       updated.delete('page');
+      updated.delete('reason');
       return updated;
     });
 
@@ -259,6 +328,27 @@ export function ReviewQueuePage() {
           Rejected
         </button>
       </div>
+      {suggestion && <RuleSuggestion suggestion={suggestion} lookup={lookup} onClose={() => setSuggestion(null)} />}
+      {(reasons.data?.length ?? 0) > 0 && (
+        <label className="reason-filter">
+          <span>Reason</span>
+          <select value={reason ?? ''} onChange={(e) => showReason(e.target.value)}>
+            <option value="">All reasons</option>
+            {reasons.data!.map((r) => (
+              <option key={r.reason} value={r.reason}>
+                {r.reason} ({r.count})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {view === 'pending' && reasons.data?.some((r) => r.reason === 'CategoryReset') && (
+        <p className="hint">
+          Items marked <strong>CategoryReset</strong> were classified before categories became yours: they were moved to Other. The
+          second reason shows the category they had. Assign each one with Correct, or create your categories in Settings and use
+          Reprocess with model.
+        </p>
+      )}
       {view === 'pending' && (queue.data?.total ?? 0) > 0 && (
         <div className="reprocess">
           <button type="button" className="button button-small" disabled={tracker.active} onClick={() => tracker.start('reprocess-review')}>
@@ -274,7 +364,7 @@ export function ReviewQueuePage() {
           <>
             <ul className="review-list">
               {p.items.map((item) => (
-                <ReviewRow key={item.emailId} item={item} />
+                <ReviewRow key={item.emailId} item={item} lookup={lookup} onSuggestion={setSuggestion} />
               ))}
             </ul>
             <Pager page={p.page} pageSize={p.pageSize} total={p.total} onPage={setPage} />

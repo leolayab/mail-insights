@@ -9,11 +9,11 @@ namespace MailInsights.Tests.Integration.Mcp;
 public sealed class McpServerIntegrationTests(McpTestServer server) : IClassFixture<McpTestServer>
 {
     [Fact]
-    public async Task Tools_list_exposes_only_the_two_read_only_tools()
+    public async Task Tools_list_exposes_only_the_three_read_only_tools()
     {
         var tools = await server.Client.ListToolsAsync();
 
-        tools.Select(t => t.Name).Should().BeEquivalentTo("list_messages", "get_message");
+        tools.Select(t => t.Name).Should().BeEquivalentTo("list_accounts", "list_messages", "get_message");
         tools.Should().OnlyContain(t =>
             t.ProtocolTool.Annotations!.ReadOnlyHint == true &&
             t.ProtocolTool.Annotations.DestructiveHint == false &&
@@ -39,8 +39,8 @@ public sealed class McpServerIntegrationTests(McpTestServer server) : IClassFixt
 
         october.EnumerateArray().Should().NotBeEmpty()
             .And.OnlyContain(s => s.GetProperty("receivedAt").GetDateTimeOffset() >= since);
-        october.GetArrayLength().Should().BeLessThan(60);
-        all.GetArrayLength().Should().Be(60);
+        october.GetArrayLength().Should().BeLessThan(61);
+        all.GetArrayLength().Should().Be(61);
     }
 
     [Fact]
@@ -92,6 +92,21 @@ public sealed class McpServerIntegrationTests(McpTestServer server) : IClassFixt
         (!result.TryGetProperty("message", out var message) || message.ValueKind == JsonValueKind.Null)
             .Should().BeTrue();
         result.GetProperty("error").GetString().Should().Be("Message 'msg-999' not found.");
+    }
+
+    [Fact]
+    public async Task Json_mode_lists_only_the_demo_mailbox_and_accepts_its_id()
+    {
+        var accounts = await server.CallAsync("list_accounts");
+        var byId = await server.CallAsync("list_messages", new() { ["account_id"] = MailInsights.Data.Entities.MailAccount.DemoAccountId.ToString(), ["limit"] = 3 });
+        var unknown = await server.Client.CallToolAsync("list_messages", new Dictionary<string, object?> { ["account_id"] = Guid.NewGuid().ToString() });
+
+        accounts.GetArrayLength().Should().Be(1);
+        accounts[0].GetProperty("provider").GetString().Should().Be("json");
+        accounts[0].GetProperty("status").GetString().Should().Be("Ready");
+        byId.GetArrayLength().Should().Be(3);
+        unknown.IsError.Should().BeTrue();
+        McpTestServer.TextOf(unknown).Should().Contain("Unknown account");
     }
 
     [Fact]

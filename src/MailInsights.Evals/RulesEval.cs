@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MailInsights.Core;
+using MailInsights.Core.Categories;
 using MailInsights.Core.Cleaning;
 using MailInsights.Core.Rules;
 
@@ -21,10 +22,13 @@ public static class RulesEval
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    public static async Task<int> RunAsync(IMailSource source, RulesConfig config, string labelsPath, string outputFolder, CancellationToken ct)
+    /// <param name="fixturePath">The demo configuration (data/demo/demo-config.json), seeded into a temporary database.</param>
+    public static async Task<int> RunAsync(IMailSource source, string fixturePath, string labelsPath, string outputFolder, CancellationToken ct)
     {
         var labels = await LoadLabelsAsync(labelsPath, ct).ConfigureAwait(false);
-        var report = await EvaluateAsync(source, config, labels, ct).ConfigureAwait(false);
+        var demo = await EvalCategories.LoadDemoAsync(fixturePath, ct).ConfigureAwait(false);
+        EvalCategories.RequireKnown(demo.Categories, labels.Values);
+        var report = await EvaluateAsync(source, demo.Rules, demo.Categories, labels, ct).ConfigureAwait(false);
         Print(report);
 
         Directory.CreateDirectory(outputFolder);
@@ -41,11 +45,12 @@ public static class RulesEval
     /// </summary>
     public static async Task<RulesReport> EvaluateAsync(
         IMailSource source,
-        RulesConfig config,
-        IReadOnlyDictionary<string, EmailCategory> labels,
+        RuleConfig config,
+        CategorySet categories,
+        IReadOnlyDictionary<string, string> labels,
         CancellationToken ct)
     {
-        var classifier = new RuleClassifier(config);
+        var classifier = new RuleEngine(config, categories);
         var rows = new List<EmailResult>();
         var missing = new List<string>();
         foreach (var (id, expected) in labels.OrderBy(l => l.Key, StringComparer.Ordinal))
@@ -58,7 +63,8 @@ public static class RulesEval
             }
 
             var result = classifier.Classify(EmailCleaner.Clean(message));
-            rows.Add(new EmailResult(message.Id, expected, result.Category, Math.Round(result.Confidence, 4), result.Suspicious, result.MatchedRules));
+            var predicted = result.CategoryId is { } categoryId ? EvalCategories.NameOf(categories, categoryId) : null;
+            rows.Add(new EmailResult(message.Id, expected, predicted, Math.Round(result.Confidence, 4), result.Suspicious, result.MatchedRules));
         }
 
         if (missing.Count > 0)
@@ -74,7 +80,7 @@ public static class RulesEval
         var classified = rows.Where(r => r.Predicted is not null).ToList();
         var correct = classified.Count(r => r.Predicted == r.Expected);
 
-        var perCategory = Enum.GetValues<EmailCategory>()
+        var perCategory = EvalCategories.Ordered(rows.Select(r => r.Expected).Concat(rows.Select(r => r.Predicted)).OfType<string>())
             .Select(c =>
             {
                 var predictedAs = classified.Where(r => r.Predicted == c).ToList();
@@ -142,7 +148,7 @@ public static class RulesEval
         }
     }
 
-    public static async Task<Dictionary<string, EmailCategory>> LoadLabelsAsync(string path, CancellationToken ct)
+    public static async Task<Dictionary<string, string>> LoadLabelsAsync(string path, CancellationToken ct)
     {
         await using var stream = File.OpenRead(path);
         var labels = await JsonSerializer.DeserializeAsync<List<Label>>(stream, JsonOptions, ct).ConfigureAwait(false)
@@ -154,19 +160,19 @@ public static class RulesEval
 
     private static string Percent(double value) => value.ToString("0.0%", CultureInfo.InvariantCulture);
 
-    private sealed record Label(string Id, EmailCategory ExpectedCategory);
+    private sealed record Label(string Id, string ExpectedCategory);
 }
 
 public sealed record EmailResult(
     string Id,
-    EmailCategory? Expected,
-    EmailCategory? Predicted,
+    string? Expected,
+    string? Predicted,
     double Confidence,
     bool Suspicious,
     IReadOnlyList<string> MatchedRules);
 
 public sealed record CategoryStats(
-    EmailCategory Category,
+    string Category,
     int Labeled,
     int Classified,
     int Correct,

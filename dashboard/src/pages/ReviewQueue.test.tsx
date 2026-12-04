@@ -11,7 +11,7 @@ const item = (patch: Partial<ReviewItem>): ReviewItem => ({
   fromName: 'Biblioteca',
   fromAddress: 'biblioteca@u.example',
   subject: 'Préstamo por vencer',
-  category: 'Other',
+  categoryId: 1,
   source: 'Llm',
   confidence: 0,
   reviewReasons: ['ModelError'],
@@ -59,8 +59,73 @@ describe('Review queue', () => {
     await user.click(within(row).getByRole('button', { name: 'Assign category' }));
 
     const patch = fetch.mock.calls.find(([, init]) => init?.method === 'PATCH');
-    expect(JSON.parse(String(patch![1]!.body))).toEqual({ action: 'Correct', category: 'Education', purchase: null, statement: null, version: 3 });
+    expect(JSON.parse(String(patch![1]!.body))).toEqual({ action: 'Correct', categoryId: 3, purchase: null, statement: null, version: 3 });
     expect(new Headers(patch![1]!.headers).get('X-MailInsights-Client')).toBe('dashboard');
+  });
+});
+
+describe('Review queue with user categories', () => {
+  it('offers only active categories and shows purchase fields for a Purchase category', async () => {
+    mockFetch({
+      'GET /api/categories': () =>
+        json([
+          { id: 4, name: 'Compras', description: 'Receipts and order confirmations.', color: '#16a34a', sortOrder: 0, isActive: true, extractionType: 'Purchase', isSystem: false, classificationCount: 0, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' },
+          { id: 8, name: 'Old stuff', description: 'Archived category description.', color: '#999999', sortOrder: 1, isActive: false, extractionType: 'None', isSystem: false, classificationCount: 3, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' },
+          { id: 1, name: 'Other', description: 'Anything else.', color: '#6b7280', sortOrder: 2, isActive: true, extractionType: 'None', isSystem: true, classificationCount: 0, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' },
+        ]),
+      'GET /api/review-queue': () => json(page([item({ reviewReasons: ['CategoryReset', 'CategoryReset:Purchases'] })])),
+      'GET /api/review-queue/reasons': () => json([{ reason: 'CategoryReset', count: 1 }, { reason: 'CategoryReset:Purchases', count: 1 }]),
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<ReviewQueuePage />, { route: '/review' });
+
+    expect(await screen.findByText(/were classified before categories became yours/)).toBeInTheDocument();
+    const row = (await screen.findByText('Préstamo por vencer')).closest('li')!;
+    await user.click(within(row).getByRole('button', { name: 'Correct' }));
+    const select = within(row).getByLabelText('Category');
+    expect(within(select).queryByRole('option', { name: 'Old stuff' })).toBeNull();
+    await user.selectOptions(select, 'Compras');
+    expect(within(row).getByLabelText('Merchant')).toBeInTheDocument();
+  });
+
+  it('filters the queue by reason through the URL', async () => {
+    const fetch = mockFetch({
+      'GET /api/review-queue': () => json(page([item({})])),
+      'GET /api/review-queue/reasons': () => json([{ reason: 'CategoryReset:Purchases', count: 1 }]),
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<ReviewQueuePage />, { route: '/review' });
+
+    await user.selectOptions(await screen.findByLabelText('Reason'), 'CategoryReset:Purchases');
+
+    expect(screen.getByTestId('location')).toHaveTextContent('reason=CategoryReset%3APurchases');
+    await vi.waitFor(() =>
+      expect(fetch.mock.calls.some(([u]) => new URL(String(u), 'http://x').searchParams.get('reason') === 'CategoryReset:Purchases')).toBe(true),
+    );
+  });
+});
+
+describe('Rule suggestion after a correction', () => {
+  it('is shown even though the corrected row leaves the queue', async () => {
+    let corrected = false;
+    mockFetch({
+      'GET /api/review-queue': () => json(page(corrected ? [] : [item({})])),
+      'PATCH /api/review-queue/m1': () => {
+        corrected = true;
+        return new Response(null, { status: 204 });
+      },
+      'GET /api/review-queue/m1/rule-suggestion': () => json({ categoryId: 3, type: 'SenderDomain', value: 'u.example', weight: 3 }),
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<ReviewQueuePage />, { route: '/review' });
+
+    const row = (await screen.findByText('Préstamo por vencer')).closest('li')!;
+    await user.click(within(row).getByRole('button', { name: 'Correct' }));
+    await user.selectOptions(within(row).getByLabelText('Category'), 'Education');
+    await user.click(within(row).getByRole('button', { name: 'Save correction' }));
+
+    expect(await screen.findByText(/Always classify sender/)).toHaveTextContent('Always classify sender u.example as Education?');
+    expect(screen.queryByText('Préstamo por vencer')).toBeNull();
   });
 });
 

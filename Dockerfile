@@ -57,7 +57,9 @@ ENTRYPOINT ["dotnet", "MailInsights.Api.dll"]
 FROM mcr.microsoft.com/dotnet/runtime:${DOTNET_VERSION} AS mcp
 WORKDIR /app
 COPY --from=publish-mcp /app .
-ENV MAIL_DATA_PATH=/data/emails
+# The demo dataset; with Mcp__MailSource=Accounts it also reads the API's data volume, mounted read-only at /data.
+ENV MAIL_DATA_PATH=/mail/emails \
+    Database__Path=/data/mailinsights.db
 USER $APP_UID
 ENTRYPOINT ["dotnet", "MailInsights.Mcp.dll"]
 

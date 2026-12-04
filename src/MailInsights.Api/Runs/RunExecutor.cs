@@ -2,9 +2,12 @@ using System.Diagnostics;
 using MailInsights.Agents;
 using MailInsights.Agents.Telemetry;
 using MailInsights.Api.Accounts;
+using MailInsights.Api.Categories;
 using MailInsights.Api.Pipeline;
 using MailInsights.Core;
+using MailInsights.Core.Categories;
 using MailInsights.Core.Pipeline;
+using MailInsights.Core.Rules;
 using MailInsights.Data;
 using MailInsights.Data.Entities;
 using MailInsights.Mail;
@@ -26,6 +29,7 @@ public sealed partial class RunExecutor(
     AccountSources mailSources,
     MailProviderRegistry providers,
     PipelineFactory pipelines,
+    RuleConfigCache ruleCache,
     AgentClients clients,
     IOptions<RunsOptions> runsOptions,
     IOptions<PricingOptions> pricing,
@@ -34,6 +38,12 @@ public sealed partial class RunExecutor(
     ILogger<RunExecutor> logger)
 {
     public const string CancelledMessage = "Cancelled";
+
+    /// <summary>The active categories, snapshotted when the run starts: edits during the run apply to the next one.</summary>
+    private CategorySet _categories = null!;
+
+    /// <summary>The rules, trusted senders and settings, snapshotted with the categories.</summary>
+    private RuleConfig _rules = RuleConfig.Empty;
 
     public Task ExecuteAsync(Guid runId, CancellationToken ct) => ExecuteAsync(runId, default, ct);
 
@@ -82,6 +92,14 @@ public sealed partial class RunExecutor(
             if (clients.ConfigurationError is { } configError)
             {
                 throw new ModelSettingsException(configError);
+            }
+
+            // Checked again here (the endpoint checks first): categories may have been archived while it was queued.
+            _categories = await db.LoadActiveSetAsync(ct).ConfigureAwait(false);
+            _rules = await ruleCache.GetAsync(db, ct).ConfigureAwait(false);
+            if (!_categories.HasUserCategories)
+            {
+                throw new NoCategoriesException(CategoryService.RunBlockedMessage);
             }
 
             if (run.Kind == RunKind.ReprocessReview)
@@ -238,7 +256,7 @@ public sealed partial class RunExecutor(
         row.ProcessedFrom = (after?.ReceivedAt ?? since)?.UtcDateTime;
 
         var source = mailSources.Create(account);
-        var pipeline = pipelines.Create(source);
+        var pipeline = pipelines.Create(source, _categories, _rules);
         var max = runsOptions.Value.MaxEmailsPerAccount;
         var pageSize = Math.Clamp(runsOptions.Value.PageSize, 1, MailLimits.MaxListLimit);
 
@@ -322,7 +340,7 @@ public sealed partial class RunExecutor(
     {
         // Process and save one at a time; each save is its own transaction in its own context.
         var classifiedAt = time.GetUtcNow().UtcDateTime;
-        var promptVersion = PromptHash.PipelineVersion();
+        var promptVersion = PromptHash.PipelineVersion(_categories);
         var byId = messages.ToDictionary(m => m.Id, StringComparer.Ordinal);
         var cost = run.EstimatedCost ?? 0m;
         var costKnown = run.EmailsProcessed == 0 || run.EstimatedCost is not null;
@@ -446,7 +464,7 @@ public sealed partial class RunExecutor(
             return;
         }
 
-        await SaveAllAsync(run, null, pipelines.Create(anySource), messages, id => accountOfEmail.GetValueOrDefault(id), ct).ConfigureAwait(false);
+        await SaveAllAsync(run, null, pipelines.Create(anySource, _categories, _rules), messages, id => accountOfEmail.GetValueOrDefault(id), ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -508,7 +526,7 @@ public sealed partial class RunExecutor(
         }
 
         // Messages we wrote ourselves, shown as is (e.g. "Gmail connection expired, reconnect from Settings").
-        if (ex is MailConnectionExpiredException or MailListingTooLargeException or AccountNotReadyException or AccountsFailedException or NoMailboxException)
+        if (ex is MailConnectionExpiredException or MailListingTooLargeException or AccountNotReadyException or AccountsFailedException or NoMailboxException or NoCategoriesException)
         {
             return Cap(ex.Message);
         }
@@ -528,6 +546,9 @@ public sealed partial class RunExecutor(
     private sealed class AccountsFailedException(string message) : Exception(message);
 
     private sealed class NoMailboxException(string message) : Exception(message);
+
+    /// <summary>Only Other is active: there is nothing to classify into.</summary>
+    private sealed class NoCategoriesException(string message) : Exception(message);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Run {RunId} {Status}: read {Read}, processed {Processed} (rules {ByRules}, llm {ByLlm}), review {InReview}, tokens in {InputTokens} out {OutputTokens}, cost {Cost}, {DurationMs} ms")]
     private partial void LogSummary(Guid runId, RunStatus status, int read, int processed, int byRules, int byLlm, int inReview, long inputTokens, long outputTokens, decimal? cost, long durationMs);

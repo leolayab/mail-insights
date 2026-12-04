@@ -87,11 +87,11 @@ public static class EvalReport
             ["Category", "Labeled", "Predicted", "Correct", "Precision", "Recall"],
             c.PerCategory.Select(p => new[]
             {
-                p.Category.ToString(), Int(p.Support), Int(p.Predicted), Int(p.Correct), Percent(p.Precision), Percent(p.Recall),
+                p.Category, Int(p.Support), Int(p.Predicted), Int(p.Correct), Percent(p.Precision), Percent(p.Recall),
             })));
         w.WriteLine();
 
-        var categories = Enum.GetNames<EmailCategory>();
+        var categories = EvalCategories.Ordered(c.ConfusionMatrix.Keys);
         w.WriteLine("Confusion matrix (rows: expected, columns: actual):");
         w.WriteLine();
         w.Write(TextTable.Render(

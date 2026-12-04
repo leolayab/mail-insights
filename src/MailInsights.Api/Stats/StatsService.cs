@@ -1,5 +1,5 @@
 using System.Globalization;
-using MailInsights.Core;
+using MailInsights.Core.Categories;
 using MailInsights.Data;
 using MailInsights.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +9,8 @@ namespace MailInsights.Api.Stats;
 /// <summary>
 /// Read-only aggregates. The trusted-data rule lives here: only rows accepted by validation or approved/corrected by
 /// a person count; Pending and Rejected never do, and duplicate orders never do. Amounts are summed in C# per
-/// currency (minor units) and never converted.
+/// currency (minor units) and never converted. Purchases and statements follow the category's extraction type, never
+/// its name.
 /// </summary>
 public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
 {
@@ -45,9 +46,9 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
             q = q.Where(e => e.FromDomain == domain || e.FromDomain.EndsWith(suffix));
         }
 
-        if (f.Category is { } category)
+        if (f.CategoryId is { } category)
         {
-            q = q.Where(e => e.Classification!.Category == category);
+            q = q.Where(e => e.Classification!.CategoryId == category);
         }
 
         return q;
@@ -60,7 +61,7 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
     private async Task<List<PurchaseRow>> PurchasesAsync(ParsedFilter f, CancellationToken ct)
     {
         var q = TrustedEmails(f).Where(e =>
-            e.Classification!.Category == EmailCategory.Purchases
+            e.Classification!.Category!.ExtractionType == ExtractionType.Purchase
             && e.Purchase != null
             && !e.Purchase.IsDuplicate
             && e.Purchase.AmountMinor != null
@@ -80,15 +81,21 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
     public async Task<SummaryDto> SummaryAsync(ParsedFilter f, CancellationToken ct)
     {
         var rows = await Emails(f)
-            .Select(e => new { e.Classification!.Category, e.Classification.Source, e.Classification.ReviewStatus })
+            .Select(e => new { e.Classification!.CategoryId, e.Classification.Source, e.Classification.ReviewStatus })
             .ToListAsync(ct)
             .ConfigureAwait(false);
         var trusted = rows.Where(r => Trusted.Contains(r.ReviewStatus)).ToList();
         var total = rows.Count;
         var inReview = rows.Count(r => r.ReviewStatus == ReviewStatus.Pending);
 
-        var categories = Enum.GetValues<EmailCategory>()
-            .Select(c => new CategoryCount(c, trusted.Count(r => r.Category == c)))
+        var ids = await db.Categories.Visible()
+            .OrderBy(c => c.SortOrder).ThenBy(c => c.Id)
+            .Select(c => c.Id)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var categories = ids
+            .Where(id => f.CategoryId is null || f.CategoryId == id)
+            .Select(id => new CategoryCount(id, trusted.Count(r => r.CategoryId == id)))
             .ToList();
 
         var totals = (await PurchasesAsync(f, ct).ConfigureAwait(false))
@@ -123,7 +130,7 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
             .Select(g => new MonthTotal(g.Key.Month, g.Key.Currency, g.Sum(p => p.AmountMinor), g.Count()))
             .ToList();
 
-    public async Task<List<MerchantTotal>> TopMerchantsAsync(ParsedFilter f, int limit, CancellationToken ct) =>
+    public async Task<List<MerchantTotal>> TopMerchantsAsync(ParsedFilter f, int? limit, CancellationToken ct) =>
         (await PurchasesAsync(f, ct).ConfigureAwait(false))
             .GroupBy(p => (Merchant: p.Merchant.ToUpperInvariant(), p.Currency))
             .Select(g => new MerchantTotal(g.First().Merchant, g.Key.Currency, g.Sum(p => p.AmountMinor), g.Count()))
@@ -131,18 +138,16 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
             .ThenByDescending(m => m.AmountMinor)
             .ThenBy(m => m.Merchant, StringComparer.OrdinalIgnoreCase)
             .GroupBy(m => m.Currency, StringComparer.Ordinal)
-            .SelectMany(g => g.Take(limit))
+            .SelectMany(g => limit is { } n ? g.Take(n) : g)
             .ToList();
 
-    public async Task<List<EducationMonth>> EducationByMonthAsync(ParsedFilter f, CancellationToken ct)
-    {
-        if (f.Category is { } c && c != EmailCategory.Education)
-        {
-            return [];
-        }
+    /// <summary>Whether the id is a category that is not deleted (filters with an unknown id are a 400).</summary>
+    public Task<bool> CategoryExistsAsync(int id, CancellationToken ct) => db.Categories.Visible().AnyAsync(c => c.Id == id, ct);
 
+    /// <summary>Trusted emails of the filter's category per month (app time zone), with the count per sender.</summary>
+    public async Task<List<CategoryMonth>> CategoryOverTimeAsync(ParsedFilter f, CancellationToken ct)
+    {
         var rows = await TrustedEmails(f)
-            .Where(e => e.Classification!.Category == EmailCategory.Education)
             .Select(e => new { e.ReceivedAt, e.FromAddress, e.FromName })
             .ToListAsync(ct)
             .ConfigureAwait(false);
@@ -150,7 +155,7 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
         return rows
             .GroupBy(r => LocalMonth(r.ReceivedAt), StringComparer.Ordinal)
             .OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => new EducationMonth(
+            .Select(g => new CategoryMonth(
                 g.Key,
                 g.Count(),
                 g.GroupBy(r => r.FromAddress, StringComparer.Ordinal)
@@ -160,15 +165,10 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
             .ToList();
     }
 
-    public async Task<List<SenderCount>> AdsBySenderAsync(ParsedFilter f, int limit, CancellationToken ct)
+    /// <summary>Senders of the filter's category with the most trusted emails.</summary>
+    public async Task<List<SenderCount>> TopSendersAsync(ParsedFilter f, int? limit, CancellationToken ct)
     {
-        if (f.Category is { } c && c != EmailCategory.Advertising)
-        {
-            return [];
-        }
-
         var rows = await TrustedEmails(f)
-            .Where(e => e.Classification!.Category == EmailCategory.Advertising)
             .Select(e => new { e.FromAddress, e.FromName })
             .ToListAsync(ct)
             .ConfigureAwait(false);
@@ -177,13 +177,13 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
             .GroupBy(r => r.FromAddress, StringComparer.Ordinal)
             .Select(g => new SenderCount(g.Key, g.First().FromName, g.Count()))
             .OrderByDescending(s => s.Count).ThenBy(s => s.Sender, StringComparer.Ordinal)
-            .Take(limit)
+            .Take(limit ?? int.MaxValue)
             .ToList();
     }
 
     public async Task<List<StatementItem>> StatementsAsync(ParsedFilter f, CancellationToken ct)
     {
-        var q = TrustedEmails(f).Where(e => e.Classification!.Category == EmailCategory.Financial && e.Statement != null);
+        var q = TrustedEmails(f).Where(e => e.Classification!.Category!.ExtractionType == ExtractionType.Statement && e.Statement != null);
         if (f.Currency is { } currency)
         {
             q = q.Where(e => e.Statement!.Currency == currency);
@@ -222,7 +222,7 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
                 e.FromName,
                 e.FromAddress,
                 e.Subject,
-                e.Classification!.Category,
+                e.Classification!.CategoryId,
                 e.Classification.Source,
                 e.Classification.ReviewStatus,
                 e.Classification.ClassifiedAt,
@@ -240,7 +240,7 @@ public sealed class StatsService(AppDbContext db, TimeZoneInfo zone)
             r.FromName,
             r.FromAddress,
             r.Subject,
-            r.Category,
+            r.CategoryId,
             r.Source,
             r.PurchaseAmount ?? r.StatementAmount,
             r.PurchaseAmount is not null ? r.PurchaseCurrency : r.StatementCurrency,

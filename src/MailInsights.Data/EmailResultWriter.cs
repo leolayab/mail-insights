@@ -76,6 +76,21 @@ public sealed class EmailResultWriter(AppDbContext db)
                 return new SaveOutcome(pending, KeptReview: true, pending ? [.. reviewed.ReviewReasons] : []);
             }
 
+            // The run classified with a snapshot of the categories taken when it started. If the category was archived
+            // or deleted since, it can no longer receive classifications: save Other for review, without extracted values.
+            if (!await IsAvailableAsync(result.CategoryId, ct).ConfigureAwait(false))
+            {
+                var other = await db.Categories.Where(c => c.IsSystem).Select(c => c.Id).SingleAsync(ct).ConfigureAwait(false);
+                result = result with
+                {
+                    CategoryId = other,
+                    Extraction = null,
+                    Validation = null,
+                    NeedsReview = true,
+                    ReviewReasons = [.. result.ReviewReasons, ReviewReasons.UnknownCategory],
+                };
+            }
+
             var reasons = result.ReviewReasons.ToList();
             SetPurchase(email, result, reasons);
             await MarkDuplicateAsync(email, reasons, ct).ConfigureAwait(false);
@@ -89,8 +104,8 @@ public sealed class EmailResultWriter(AppDbContext db)
                 classification.Version++;
             }
 
-            classification.Category = result.Category;
-            classification.OriginalCategory = null;
+            classification.CategoryId = result.CategoryId;
+            classification.OriginalCategoryId = null;
             classification.Source = result.Source;
             classification.Confidence = result.Confidence;
             classification.MatchedRules = [.. result.MatchedRules];
@@ -115,6 +130,9 @@ public sealed class EmailResultWriter(AppDbContext db)
         }
     }
 
+    private Task<bool> IsAvailableAsync(int categoryId, CancellationToken ct) =>
+        db.Categories.AnyAsync(c => c.Id == categoryId && c.IsActive && c.DeletedAt == null, ct);
+
     private static void SetMetadata(Email email, EmailMessage message)
     {
         var address = (message.Sender?.Address ?? ExtractAddress(message.From)).Trim().ToLowerInvariant();
@@ -127,7 +145,8 @@ public sealed class EmailResultWriter(AppDbContext db)
 
     private void SetPurchase(Email email, PipelineResult result, List<string> reasons)
     {
-        if (result.Category != EmailCategory.Purchases || result.Extraction is not PurchaseData data)
+        // The pipeline only extracts for a category with Purchase extraction, so the extraction decides.
+        if (result.Extraction is not PurchaseData data)
         {
             if (email.Purchase is not null)
             {
@@ -171,7 +190,7 @@ public sealed class EmailResultWriter(AppDbContext db)
 
     private void SetStatement(Email email, PipelineResult result)
     {
-        if (result.Category != EmailCategory.Financial || result.Extraction is not StatementData data)
+        if (result.Extraction is not StatementData data)
         {
             if (email.Statement is not null)
             {

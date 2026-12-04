@@ -29,6 +29,12 @@ public interface ILlmProviderStrategy
     /// <summary>Adds the provider's sampling and thinking settings to an agent's chat options.</summary>
     void ConfigureChatOptions(ChatOptions chatOptions, LlmOptions options);
 
+    /// <summary>
+    /// A lightweight request that spends no tokens (a model lookup), for the readiness health check. Completes when the
+    /// provider answered successfully; throws otherwise (network error, timeout, rejected credentials, unknown model).
+    /// </summary>
+    Task ProbeAsync(LlmOptions options, HttpClient? httpClient, CancellationToken ct);
+
     /// <summary>Provider SDK errors that are worth one retry (rate limit, server error, network).</summary>
     bool IsTransient(Exception exception);
 }

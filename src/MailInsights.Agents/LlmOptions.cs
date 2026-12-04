@@ -43,6 +43,16 @@ public sealed class LlmOptions
 
     public int EffectiveMaxOutputTokens => MaxOutputTokens ?? LlmProviders.For(this).DefaultMaxOutputTokens;
 
+    /// <summary>
+    /// True when any model setting was filled in (endpoint, a model or deployment name, or the key). With settings
+    /// missing too, the setup is incomplete rather than intentionally rules-only.
+    /// </summary>
+    public bool AnySettingSupplied =>
+        !string.IsNullOrWhiteSpace(Endpoint)
+        || !string.IsNullOrWhiteSpace(ClassifierDeployment)
+        || !string.IsNullOrWhiteSpace(ExtractorDeployment)
+        || !string.IsNullOrWhiteSpace(ApiKey);
+
     /// <summary>Names of the required settings that are empty for the selected provider, as "Llm:Name".</summary>
     public IReadOnlyList<string> MissingSettings() => LlmProviders.For(this).MissingSettings(this);
 

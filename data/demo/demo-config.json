@@ -1,0 +1,782 @@
+{
+  "format": "mailinsights-config",
+  "version": 1,
+  "_comment": "FICTIONAL demo rules for the demo dataset (data/emails). Used only by tests and evals, seeded into temporary databases. Never your real configuration: real exports are *.mailinsights-config.json files, which git ignores.",
+  "settings": {
+    "minConfidence": 0.85,
+    "minMargin": 0.2,
+    "minEvidence": 3.0
+  },
+  "categories": [
+    {
+      "name": "Advertising",
+      "rules": [
+        {
+          "type": "SenderDomain",
+          "value": "tiendamax.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "modasur.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "electrocumbre.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "rapicomida.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "globalbooks.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "farmaciabienestar.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "lacosecha.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "pixelgames.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "cinemundo.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "viajeshorizonte.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "streambox.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SubjectContains",
+          "value": "descuento",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "ofertas",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "rebajas",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "cupón",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "2x1",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "cashback",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "sin cuota de manejo",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "preaprobada",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "pre-approved",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "free shipping",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "new arrivals",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "pre-order",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "this week only",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "última oportunidad",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "cancela tu suscripción",
+          "weight": 2.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "unsubscribe",
+          "weight": 2.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "hasta agotar existencias",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "solo esta semana",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "cupos limitados",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "no te lo pierdas",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "aplican condiciones",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "tarifas sujetas a disponibilidad",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "offer ends",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "shop now",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "use code",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "apply in minutes",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "inscríbete hoy",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "envío gratis",
+          "weight": 1.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "free shipping",
+          "weight": 1.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "cashback",
+          "weight": 1.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "preaprobada",
+          "weight": 1.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "pre-approved",
+          "weight": 1.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "válido hasta",
+          "weight": 1.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "aprovecha",
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "name": "Education",
+      "rules": [
+        {
+          "type": "SenderDomain",
+          "value": "academianexo.example",
+          "weight": 0.5,
+          "note": "Trusted education sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "ucordillera.example",
+          "weight": 0.5,
+          "note": "Trusted education sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "codecampus.example",
+          "weight": 0.5,
+          "note": "Trusted education sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "lenguasvivas.example",
+          "weight": 0.5,
+          "note": "Trusted education sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "learnhub.example",
+          "weight": 0.5,
+          "note": "Trusted education sender"
+        },
+        {
+          "type": "SubjectContains",
+          "value": "confirmación de inscripción",
+          "weight": 2.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "your course starts",
+          "weight": 2.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "certificate of completion",
+          "weight": 2.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "quiz results",
+          "weight": 2.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "calificaciones",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "cambio de horario",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "sesión en vivo",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "taller",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "portal académico",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "inscripción al curso",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "entregas tardías",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "coordinación académica",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "your score",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "you have completed",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "campus",
+          "weight": 1.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "clase",
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "name": "Purchases",
+      "rules": [
+        {
+          "type": "SenderDomain",
+          "value": "tiendamax.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "modasur.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "electrocumbre.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "rapicomida.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "globalbooks.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "farmaciabienestar.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "lacosecha.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "pixelgames.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "cinemundo.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "viajeshorizonte.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "streambox.example",
+          "weight": 0.5,
+          "note": "Trusted store sender"
+        },
+        {
+          "type": "SubjectContains",
+          "value": "confirmación de tu pedido",
+          "weight": 2.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "order confirmation",
+          "weight": 2.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "recibo de tu pedido",
+          "weight": 2.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "receipt for your purchase",
+          "weight": 2.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "factura electrónica",
+          "weight": 2.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "reembolso procesado",
+          "weight": 2.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "reserva confirmada",
+          "weight": 2.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "tu compra en",
+          "weight": 2.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "gracias por tu compra",
+          "weight": 2.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "confirmamos tu compra",
+          "weight": 2.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "thanks for your purchase",
+          "weight": 2.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "thanks for your order",
+          "weight": 2.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "total pagado",
+          "weight": 2.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "total charged",
+          "weight": 2.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "valor reembolsado",
+          "weight": 2.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "compra exitosa",
+          "weight": 2.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "order total",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "total de la orden",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "pagado con tarjeta",
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "name": "Financial",
+      "rules": [
+        {
+          "type": "SenderDomain",
+          "value": "bancoandino.example",
+          "weight": 0.5,
+          "note": "Trusted bank sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "northbridgecu.example",
+          "weight": 0.5,
+          "note": "Trusted bank sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "inversionescumbre.example",
+          "weight": 0.5,
+          "note": "Trusted bank sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "cooperativallanos.example",
+          "weight": 0.5,
+          "note": "Trusted bank sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "fondofuturo.example",
+          "weight": 0.5,
+          "note": "Trusted bank sender"
+        },
+        {
+          "type": "SenderDomain",
+          "value": "pagaya.example",
+          "weight": 0.5,
+          "note": "Trusted bank sender"
+        },
+        {
+          "type": "SubjectContains",
+          "value": "extracto",
+          "weight": 2.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "statement",
+          "weight": 2.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "estado de cuenta",
+          "weight": 2.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "tu pago vence",
+          "weight": 2.0
+        },
+        {
+          "type": "SubjectContains",
+          "value": "alerta",
+          "weight": 1.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "compra aprobada",
+          "weight": 1.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "online banking",
+          "weight": 1.5
+        },
+        {
+          "type": "SubjectContains",
+          "value": "tu saldo",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "si no reconoces esta transacción",
+          "weight": 2.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "pago mínimo",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "minimum payment",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "fecha límite de pago",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "new balance",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "saldo final",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "saldo disponible",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "intereses de mora",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "rentabilidad",
+          "weight": 1.5
+        },
+        {
+          "type": "BodyContains",
+          "value": "saldo anterior",
+          "weight": 1.0
+        },
+        {
+          "type": "BodyContains",
+          "value": "new sign-in",
+          "weight": 1.0
+        }
+      ]
+    }
+  ],
+  "trustedSenders": [
+    {
+      "domain": "bancoandino.example",
+      "organizationName": "Banco Andino",
+      "kind": "Bank"
+    },
+    {
+      "domain": "northbridgecu.example",
+      "organizationName": "Northbridge Credit Union",
+      "kind": "Bank"
+    },
+    {
+      "domain": "inversionescumbre.example",
+      "organizationName": "Inversiones Cumbre",
+      "kind": "Bank"
+    },
+    {
+      "domain": "cooperativallanos.example",
+      "organizationName": "Cooperativa Llanos",
+      "kind": "Bank"
+    },
+    {
+      "domain": "fondofuturo.example",
+      "organizationName": "Fondo de Pensiones Futuro",
+      "kind": "Bank"
+    },
+    {
+      "domain": "pagaya.example",
+      "organizationName": "PagaYa",
+      "kind": "Bank"
+    },
+    {
+      "domain": "tiendamax.example",
+      "organizationName": "TiendaMax",
+      "kind": "Store"
+    },
+    {
+      "domain": "modasur.example",
+      "organizationName": "ModaSur",
+      "kind": "Store"
+    },
+    {
+      "domain": "electrocumbre.example",
+      "organizationName": "ElectroCumbre",
+      "kind": "Store"
+    },
+    {
+      "domain": "rapicomida.example",
+      "organizationName": "RapiComida",
+      "kind": "Store"
+    },
+    {
+      "domain": "globalbooks.example",
+      "organizationName": "GlobalBooks",
+      "kind": "Store"
+    },
+    {
+      "domain": "farmaciabienestar.example",
+      "organizationName": "Farmacia Bienestar",
+      "kind": "Store"
+    },
+    {
+      "domain": "lacosecha.example",
+      "organizationName": "La Cosecha",
+      "kind": "Store"
+    },
+    {
+      "domain": "pixelgames.example",
+      "organizationName": "PixelGames",
+      "kind": "Store"
+    },
+    {
+      "domain": "cinemundo.example",
+      "organizationName": "CineMundo",
+      "kind": "Store"
+    },
+    {
+      "domain": "viajeshorizonte.example",
+      "organizationName": "Viajes Horizonte",
+      "kind": "Store"
+    },
+    {
+      "domain": "streambox.example",
+      "organizationName": "StreamBox",
+      "kind": "Store"
+    },
+    {
+      "domain": "academianexo.example",
+      "organizationName": "Academia Nexo",
+      "kind": "Education"
+    },
+    {
+      "domain": "ucordillera.example",
+      "organizationName": "Universidad Cordillera",
+      "kind": "Education"
+    },
+    {
+      "domain": "codecampus.example",
+      "organizationName": "CodeCampus",
+      "kind": "Education"
+    },
+    {
+      "domain": "lenguasvivas.example",
+      "organizationName": "Lenguas Vivas",
+      "kind": "Education"
+    },
+    {
+      "domain": "learnhub.example",
+      "organizationName": "LearnHub",
+      "kind": "Education"
+    }
+  ]
+}

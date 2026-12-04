@@ -19,7 +19,27 @@ public sealed class McpTestServer : IAsyncLifetime
 
     private readonly Pipe _clientToServer = new();
     private readonly Pipe _serverToClient = new();
+    private readonly McpMailOptions _options;
     private IHost? _host;
+
+    /// <summary>The Json demo dataset (the default mode).</summary>
+    public McpTestServer()
+        : this(new McpMailOptions { DataPath = RepoPaths.EmailsFolder })
+    {
+    }
+
+    private McpTestServer(McpMailOptions options)
+    {
+        _options = options;
+    }
+
+    /// <summary>A started server with the given options (dispose it when done).</summary>
+    public static async Task<McpTestServer> StartAsync(McpMailOptions options)
+    {
+        var server = new McpTestServer(options);
+        await server.InitializeAsync();
+        return server;
+    }
 
     public McpClient Client { get; private set; } = null!;
 
@@ -30,7 +50,7 @@ public sealed class McpTestServer : IAsyncLifetime
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
         builder.Services
-            .AddMailServer(RepoPaths.EmailsFolder)
+            .AddMailServer(_options)
             .WithStreamServerTransport(_clientToServer.Reader.AsStream(), _serverToClient.Writer.AsStream());
         _host = builder.Build();
         await _host.StartAsync(cts.Token);
@@ -56,6 +76,19 @@ public sealed class McpTestServer : IAsyncLifetime
             await _host.StopAsync(cts.Token);
             _host.Dispose();
         }
+    }
+
+    /// <summary>Calls a tool that is expected to fail; returns its error text.</summary>
+    public async Task<string> CallErrorAsync(string tool, Dictionary<string, object?>? arguments = null)
+    {
+        using var cts = new CancellationTokenSource(Timeout);
+        var result = await Client.CallToolAsync(tool, arguments, cancellationToken: cts.Token);
+        if (result.IsError != true)
+        {
+            throw new InvalidOperationException($"Tool {tool} succeeded but an error was expected: {TextOf(result)}");
+        }
+
+        return TextOf(result);
     }
 
     /// <summary>Calls a tool and parses its JSON text result.</summary>

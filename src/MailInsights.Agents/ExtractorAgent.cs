@@ -1,4 +1,4 @@
-using MailInsights.Core;
+using MailInsights.Core.Categories;
 using MailInsights.Core.Cleaning;
 using MailInsights.Core.Extraction;
 using Microsoft.Agents.AI;
@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace MailInsights.Agents;
 
 /// <summary>
-/// Extractor agent (medium model) for Purchases and Financial emails: temperature 0, JSON schema output with
+/// Extractor agent (medium model) for emails in a category with Purchase or Statement extraction: temperature 0, JSON schema output with
 /// literal evidence for every field. Its output is checked by EvidenceValidator before anything uses it.
 /// </summary>
 public sealed class ExtractorAgent
@@ -29,21 +29,22 @@ public sealed class ExtractorAgent
         LlmOptions options,
         ILoggerFactory? loggerFactory = null,
         TimeProvider? timeProvider = null,
-        bool enableSensitiveTelemetry = false)
+        bool enableSensitiveTelemetry = false,
+        string? promptVersion = null)
     {
         ArgumentNullException.ThrowIfNull(chatClient);
         ArgumentNullException.ThrowIfNull(options);
         var model = options.ExtractorDeployment;
         _purchase = AgentSetup.Build(
-            chatClient, TelemetryName, AgentInstructions.PurchaseExtractor, options, model, enableSensitiveTelemetry, loggerFactory, "purchase");
+            chatClient, TelemetryName, AgentInstructions.PurchaseExtractor, options, model, enableSensitiveTelemetry, loggerFactory, promptVersion, "purchase");
         _statement = AgentSetup.Build(
-            chatClient, TelemetryName, AgentInstructions.StatementExtractor, options, model, enableSensitiveTelemetry, loggerFactory, "statement");
+            chatClient, TelemetryName, AgentInstructions.StatementExtractor, options, model, enableSensitiveTelemetry, loggerFactory, promptVersion, "statement");
         _call = new ResilientAgentCall(options, loggerFactory?.CreateLogger<ExtractorAgent>(), timeProvider);
     }
 
     public Task<AgentOutcome<PurchaseData>> ExtractPurchaseAsync(CleanEmail email, CancellationToken ct)
     {
-        var prompt = AgentPrompts.Extractor(email, EmailCategory.Purchases);
+        var prompt = AgentPrompts.Extractor(email, ExtractionType.Purchase);
         return _call.RunAsync(
             email.Id,
             PurchaseName,
@@ -54,7 +55,7 @@ public sealed class ExtractorAgent
 
     public Task<AgentOutcome<StatementData>> ExtractStatementAsync(CleanEmail email, CancellationToken ct)
     {
-        var prompt = AgentPrompts.Extractor(email, EmailCategory.Financial);
+        var prompt = AgentPrompts.Extractor(email, ExtractionType.Statement);
         return _call.RunAsync(
             email.Id,
             StatementName,

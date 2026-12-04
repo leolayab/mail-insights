@@ -191,7 +191,7 @@ public sealed class RunTests : IDisposable
         Email("b", Initial.AddDays(2));
         using var classifier = new FakeChatClient();
         using var extractor = new FakeChatClient();
-        var answer = new { category = "Other", confidence = 0.9, reason = "Generic message.", injectionDetected = false };
+        var answer = new { categoryId = "1", confidence = 0.9, reason = "Generic message.", injectionDetected = false };
         classifier.ReturnsJson(answer, inputTokens: 1_000, outputTokens: 50).ReturnsJson(answer, inputTokens: 1_000, outputTokens: 50);
         var llm = new LlmOptions { Endpoint = "https://example.openai.azure.com/", ClassifierDeployment = "small", ExtractorDeployment = "medium", RetryDelayMilliseconds = 0 };
         _factory.Agents = new AgentClients(classifier, extractor, llm, modelConfigured: true);
@@ -283,8 +283,8 @@ public sealed class RunTests : IDisposable
         var run = await _factory.RunAndWaitAsync(client);
 
         run.Status.Should().Be(RunStatus.Completed);
-        run.EmailsProcessed.Should().Be(60);
-        (run.ByRules + run.ByLlm).Should().Be(60);
+        run.EmailsProcessed.Should().Be(61);
+        (run.ByRules + run.ByLlm).Should().Be(61);
         run.ByRules.Should().BeGreaterThan(0);
         run.InReview.Should().BeGreaterThanOrEqualTo(run.ByLlm, "without a model every undecided email goes to review");
         run.InputTokens.Should().Be(0);

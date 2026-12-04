@@ -8,7 +8,8 @@
 # docker compose run --rm evals pipeline --details   Same, plus one line per email (categories, reasons, field issues)
 # GIT_COMMIT=$(git rev-parse HEAD) docker compose run --rm evals evals --runs 3   Full evaluation + quality gate (exit 1 on failure)
 # docker compose run --rm evals compare evals/results-A.json evals/results-B.json   Compare two eval runs
-# docker compose run --rm -T mcp                 MCP mail server over stdio (for MCP clients)
+# docker compose run --rm -T mcp                 MCP mail server over stdio (for MCP clients); demo dataset unless
+#                                                Mcp__MailSource=Accounts is set in .env (real mailboxes, read-only)
 #
 # evals writes to ./evals as UID/GID 1000 by default. On Linux, if your user has another id:
 #   HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm evals
@@ -140,8 +141,20 @@ services:
     image: mail-insights-mcp
     profiles: ["tools"]
     stdin_open: true
+    environment:
+      # Json (default): the demo dataset only. Accounts: the mailboxes connected in the dashboard Settings, so the MCP
+      # client (and its model provider) receives REAL email content. Conscious opt-in; set it in .env (see README).
+      Mcp__MailSource: ${Mcp__MailSource:-Json}
+      MAIL_DATA_PATH: /mail/emails
+      Database__Path: /data/mailinsights.db
+      # Needed only with Accounts, to refresh Gmail access tokens (kept in memory). Secrets: .env or the shell only.
+      Gmail__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Gmail__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
     volumes:
-      - ./data/emails:/data/emails:ro
+      - ./data/emails:/mail/emails:ro
+      # READ-ONLY: MCP never writes the database (no token updates, no "expired" marks) and never creates or rotates
+      # Data Protection keys (/data/keys); only the API does.
+      - mailinsights-data:/data:ro
 
 volumes:
   # All app data (the SQLite file and the Data Protection keys in /data/keys). Survives `docker compose down`; deleted only by `docker compose down -v`.

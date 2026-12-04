@@ -2,16 +2,18 @@ import { Card } from '../components/Card';
 import { ColumnChart, RankedBars, SERIES, type Point } from '../components/charts';
 import { QueryState } from '../components/States';
 import { CURRENCIES, type Currency, type DayTotal, type MonthTotal } from '../api/types';
+import { useState } from 'react';
+import { CategoryBadge, useCategoryLookup, type CategoryLookup } from '../lib/categories';
 import { rangeFor, useFilters } from '../lib/filters';
 import { formatCount, formatDateTime, formatDay, formatMoney, formatMoneyCompact, formatMonth, formatPercent } from '../lib/format';
 import {
-  useAdsBySender,
-  useEducationByMonth,
+  useCategoryOverTime,
   usePurchasesByDay,
   usePurchasesByMonth,
   useStatements,
   useSummary,
   useTopMerchants,
+  useTopSenders,
 } from '../lib/queries';
 import type { Query } from '../api/client';
 
@@ -19,6 +21,7 @@ const colorOf = (currency: string) => (currency === 'USD' ? SERIES.usd : SERIES.
 
 export function SummaryCards({ query }: { query: Query }) {
   const summary = useSummary(query);
+  const categories = useCategoryLookup();
   return (
     <Card title="Summary" subtitle="Counts and totals include trusted data only: accepted by validation or approved in review.">
       <QueryState query={summary} isEmpty={(s) => s.totalEmails === 0} empty="No classified emails for these filters yet. Use Run now to process new email.">
@@ -54,12 +57,14 @@ export function SummaryCards({ query }: { query: Query }) {
               })}
             </div>
             <ul className="category-counts" aria-label="Trusted emails per category">
-              {s.categories.map((c) => (
-                <li key={c.category}>
-                  <span>{c.category}</span>
-                  <strong>{formatCount(c.count)}</strong>
-                </li>
-              ))}
+              {s.categories
+                .filter((c) => c.count > 0 || categories.byId(c.categoryId)?.isActive)
+                .map((c) => (
+                  <li key={c.categoryId}>
+                    <CategoryBadge id={c.categoryId} lookup={categories} />
+                    <strong>{formatCount(c.count)}</strong>
+                  </li>
+                ))}
             </ul>
           </>
         )}
@@ -121,10 +126,38 @@ function PurchasesOverTime({ query }: { query: Query }) {
   );
 }
 
-function TopMerchants({ query }: { query: Query }) {
-  const merchants = useTopMerchants(query);
+/** Bars per currency in Top merchants; the table lists every merchant. */
+const MERCHANT_BARS = 5;
+/** Bars in Top senders; the table lists every sender. */
+const SENDER_BARS = 10;
+
+export function TopMerchants({ query }: { query: Query }) {
+  const { filters } = useFilters();
+  const lookup = useCategoryLookup();
+  const fromFilter = filters.categoryId ? Number(filters.categoryId) : undefined;
+  const [picked, setPicked] = useState<number>();
+  const categoryId = fromFilter ?? picked;
+  const merchants = useTopMerchants(query, categoryId);
+  // Only categories that extract purchases can have merchants (by ExtractionType, never by name).
+  const options = lookup.all.filter((c) => c.extractionType === 'Purchase' || c.id === categoryId);
   return (
     <Card title="Top merchants" subtitle="By trusted spend, ranked within each currency.">
+      <label className="card-picker">
+        <span>Category</span>
+        <select
+          value={categoryId ?? ''}
+          disabled={fromFilter !== undefined}
+          onChange={(e) => setPicked(e.target.value ? Number(e.target.value) : undefined)}
+          title={fromFilter !== undefined ? 'Set by the category filter' : undefined}
+        >
+          <option value="">All purchase categories</option>
+          {options.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.isActive ? c.name : `${c.name} (archived)`}
+            </option>
+          ))}
+        </select>
+      </label>
       <QueryState query={merchants} isEmpty={(rows) => rows.length === 0} empty="No trusted purchases for these filters.">
         {(rows) => (
           <>
@@ -133,6 +166,7 @@ function TopMerchants({ query }: { query: Query }) {
                 <h3 className="chart-title">{c}</h3>
                 <RankedBars
                   data={rows.filter((r) => r.currency === c).map((r) => ({ key: `${c}-${r.merchant}`, label: r.merchant, value: r.amountMinor }))}
+                  top={MERCHANT_BARS}
                   color={colorOf(c)}
                   format={(v) => formatMoney(v, c)}
                   labelHeader="Merchant"
@@ -147,54 +181,98 @@ function TopMerchants({ query }: { query: Query }) {
   );
 }
 
-export function AdsBySender({ query }: { query: Query }) {
-  const ads = useAdsBySender(query);
+/**
+ * The card's own category pick: the filter's category when one is set, otherwise the first active category
+ * that is not Other. Kept per card, so two cards can show different categories.
+ */
+function useCardCategory(lookup: CategoryLookup, filterCategoryId: string | undefined): [number | undefined, (id: number) => void] {
+  const [picked, setPicked] = useState<number>();
+  const fromFilter = filterCategoryId ? Number(filterCategoryId) : undefined;
+  const fallback = lookup.active.find((c) => !c.isSystem)?.id ?? lookup.active[0]?.id;
+  return [fromFilter ?? picked ?? fallback, setPicked];
+}
+
+function CategoryPicker({ lookup, value, onChange, locked }: { lookup: CategoryLookup; value: number | undefined; onChange: (id: number) => void; locked: boolean }) {
   return (
-    <Card title="Ads by sender" subtitle="Trusted Advertising emails per sender.">
-      <QueryState query={ads} isEmpty={(rows) => rows.length === 0} empty="No advertising emails for these filters.">
-        {(rows) => (
-          <RankedBars
-            data={rows.map((r) => ({ key: r.sender, label: r.name || r.sender, value: r.count }))}
-            color={SERIES.count}
-            format={formatCount}
-            labelHeader="Sender"
-            valueHeader="Emails"
-          />
-        )}
-      </QueryState>
+    <label className="card-picker">
+      <span>Category</span>
+      <select value={value ?? ''} disabled={locked} onChange={(e) => onChange(Number(e.target.value))} title={locked ? 'Set by the category filter' : undefined}>
+        {lookup.all.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.isActive ? c.name : `${c.name} (archived)`}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function TopSenders({ query }: { query: Query }) {
+  const { filters } = useFilters();
+  const lookup = useCategoryLookup();
+  const [categoryId, setCategoryId] = useCardCategory(lookup, filters.categoryId);
+  const senders = useTopSenders(query, categoryId);
+  return (
+    <Card title="Top senders" subtitle="Senders with the most trusted emails in one category.">
+      <CategoryPicker lookup={lookup} value={categoryId} onChange={setCategoryId} locked={!!filters.categoryId} />
+      {categoryId === undefined ? (
+        <p className="state state-empty">No categories yet: create one in Settings.</p>
+      ) : (
+        <QueryState query={senders} isEmpty={(rows) => rows.length === 0} empty="No trusted emails in this category for these filters.">
+          {(rows) => (
+            <RankedBars
+              data={rows.map((r) => ({ key: r.sender, label: r.name || r.sender, value: r.count }))}
+              top={SENDER_BARS}
+              color={lookup.colorOf(categoryId)}
+              format={formatCount}
+              labelHeader="Sender"
+              valueHeader="Emails"
+            />
+          )}
+        </QueryState>
+      )}
     </Card>
   );
 }
 
-function EducationByMonth({ query }: { query: Query }) {
-  const education = useEducationByMonth(query);
+function CategoryOverTime({ query }: { query: Query }) {
+  const { filters } = useFilters();
+  const lookup = useCategoryLookup();
+  const [categoryId, setCategoryId] = useCardCategory(lookup, filters.categoryId);
+  const months = useCategoryOverTime(query, categoryId);
+  const name = lookup.nameOf(categoryId);
   return (
-    <Card title="Education by month" subtitle="Trusted Education emails per month.">
-      <QueryState query={education} isEmpty={(rows) => rows.length === 0} empty="No education emails for these filters.">
-        {(rows) => (
-          <>
-            <ColumnChart
-              data={rows.map((r) => ({ key: r.month, label: formatMonth(r.month), value: r.count }))}
-              color={SERIES.count}
-              format={formatCount}
-              formatTick={formatCount}
-              ariaLabel="Education emails per month"
-              labelHeader="Month"
-              valueHeader="Emails"
-            />
-            <details className="senders">
-              <summary>Senders per month</summary>
-              <ul>
-                {rows.map((r) => (
-                  <li key={r.month}>
-                    <strong>{formatMonth(r.month)}</strong>: {r.senders.map((s) => `${s.name || s.sender} (${s.count})`).join(', ')}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          </>
-        )}
-      </QueryState>
+    <Card title="Category over time" subtitle="Trusted emails of one category per month.">
+      <CategoryPicker lookup={lookup} value={categoryId} onChange={setCategoryId} locked={!!filters.categoryId} />
+      {categoryId === undefined ? (
+        <p className="state state-empty">No categories yet: create one in Settings.</p>
+      ) : (
+        <QueryState query={months} isEmpty={(rows) => rows.length === 0} empty="No trusted emails in this category for these filters.">
+          {(rows) => (
+            <>
+              <ColumnChart
+                data={rows.map((r) => ({ key: r.month, label: formatMonth(r.month), value: r.count }))}
+                color={lookup.colorOf(categoryId)}
+                format={formatCount}
+                formatTick={formatCount}
+                ariaLabel={`${name} emails per month`}
+                labelHeader="Month"
+                valueHeader="Emails"
+              />
+              <details className="senders">
+                <summary>Senders per month</summary>
+                <ul>
+                  {rows.map((r) => (
+                    <li key={r.month}>
+                      <strong>{formatMonth(r.month)}</strong>: {r.senders.map((s) => `${s.name || s.sender} (${s.count})`).join(', ')}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </>
+          )}
+        </QueryState>
+      )}
     </Card>
   );
 }
@@ -246,8 +324,8 @@ export function OverviewPage() {
       </div>
       <PurchasesOverTime query={query} />
       <TopMerchants query={query} />
-      <AdsBySender query={query} />
-      <EducationByMonth query={query} />
+      <TopSenders query={query} />
+      <CategoryOverTime query={query} />
       <Statements query={query} />
     </div>
   );

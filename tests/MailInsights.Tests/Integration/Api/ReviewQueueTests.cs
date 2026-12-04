@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
+using MailInsights.Core.Categories;
 using MailInsights.Api.Review;
 using MailInsights.Api.Stats;
 using MailInsights.Core;
@@ -26,7 +27,7 @@ public sealed class ReviewQueueTests : IAsyncLifetime, IDisposable
             SeedData.Purchase(db, "dup", Day, "tiendamax", 1_000_000, "COP", ReviewStatus.Pending, orderId: "A-1", duplicate: true);
             var incomplete = SeedData.Purchase(db, "incomplete", Day, "Shop", 0, "USD", ReviewStatus.Pending);
             incomplete.Purchase!.AmountMinor = null;
-            SeedData.Email(db, "other", EmailCategory.Other, Day, status: ReviewStatus.Pending);
+            SeedData.Email(db, "other", DemoCategories.OtherId, Day, status: ReviewStatus.Pending);
             await db.SaveChangesAsync();
         });
     }
@@ -103,14 +104,14 @@ public sealed class ReviewQueueTests : IAsyncLifetime, IDisposable
     [Fact]
     public async Task Correcting_the_category_keeps_the_original_and_removes_old_values()
     {
-        var response = await Patch("low", new { action = "Correct", category = "Advertising" });
+        var response = await Patch("low", new { action = "Correct", categoryId = DemoCategories.AdvertisingId });
 
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         await _factory.WithDbAsync(async db =>
         {
             var c = await db.Classifications.SingleAsync(x => x.EmailId == "low");
-            c.Category.Should().Be(EmailCategory.Advertising);
-            c.OriginalCategory.Should().Be(EmailCategory.Purchases);
+            c.CategoryId.Should().Be(DemoCategories.AdvertisingId);
+            c.OriginalCategoryId.Should().Be(DemoCategories.PurchasesId);
             c.ReviewStatus.Should().Be(ReviewStatus.Corrected);
             (await db.Purchases.AnyAsync(p => p.EmailId == "low")).Should().BeFalse();
         });
@@ -148,8 +149,8 @@ public sealed class ReviewQueueTests : IAsyncLifetime, IDisposable
     [InlineData("""{"action":"Correct","purchase":{"amount":-5}}""")]
     [InlineData("""{"action":"Correct","purchase":{"amount":1.001}}""")]
     [InlineData("""{"action":"Correct","purchase":{"currency":"EUR"}}""")]
-    [InlineData("""{"action":"Correct","category":"Advertising","purchase":{"amount":5}}""")]
-    [InlineData("""{"action":"Approve","category":"Other"}""")]
+    [InlineData("""{"action":"Correct","categoryId":2,"purchase":{"amount":5}}""")]
+    [InlineData("""{"action":"Approve","categoryId":1}""")]
     public async Task Invalid_corrections_return_400(string body)
     {
         var response = await _client.PatchAsync(
@@ -188,18 +189,18 @@ public sealed class ReviewQueueTests : IAsyncLifetime, IDisposable
         await Patch("other", new { action = "Reject" });
         var before = await Summary();
 
-        var response = await Patch("other", new { action = "Correct", category = "Education" });
+        var response = await Patch("other", new { action = "Correct", categoryId = DemoCategories.EducationId });
 
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         var after = await Summary();
         after.Rejected.Should().Be(before.Rejected - 1);
-        after.Categories.Single(c => c.Category == EmailCategory.Education).Count.Should().Be(1);
+        after.Categories.Single(c => c.CategoryId == DemoCategories.EducationId).Count.Should().Be(1);
         await _factory.WithDbAsync(async db =>
         {
             var c = await db.Classifications.SingleAsync(x => x.EmailId == "other");
             c.ReviewStatus.Should().Be(ReviewStatus.Corrected);
-            c.Category.Should().Be(EmailCategory.Education);
-            c.OriginalCategory.Should().Be(EmailCategory.Other);
+            c.CategoryId.Should().Be(DemoCategories.EducationId);
+            c.OriginalCategoryId.Should().Be(DemoCategories.OtherId);
         });
         var rejected = await _client.GetFromJsonAsync<ReviewPage>(new Uri("/api/review-queue?status=Rejected", UriKind.Relative), ApiFactory.Json);
         rejected!.Total.Should().Be(0);
@@ -211,7 +212,7 @@ public sealed class ReviewQueueTests : IAsyncLifetime, IDisposable
         await Patch("low", new { action = "Reject" });
         var before = Cop(await Summary());
 
-        var response = await Patch("low", new { action = "Correct", category = "Purchases", purchase = new { amount = 30_000m, currency = "COP" } });
+        var response = await Patch("low", new { action = "Correct", categoryId = DemoCategories.PurchasesId, purchase = new { amount = 30_000m, currency = "COP" } });
 
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         Cop(await Summary()).Should().Be(before + 3_000_000);
@@ -244,7 +245,7 @@ public sealed class ReviewQueueTests : IAsyncLifetime, IDisposable
     {
         await _factory.WithDbAsync(async db =>
         {
-            SeedData.Email(db, "fin", EmailCategory.Financial, Day, status: ReviewStatus.Pending);
+            SeedData.Email(db, "fin", DemoCategories.FinancialId, Day, status: ReviewStatus.Pending);
             await db.SaveChangesAsync();
         });
 
@@ -255,5 +256,24 @@ public sealed class ReviewQueueTests : IAsyncLifetime, IDisposable
         good.StatusCode.Should().Be(HttpStatusCode.NoContent);
         var statements = await _client.GetFromJsonAsync<List<StatementItem>>(new Uri("/api/stats/statements", UriKind.Relative), ApiFactory.Json);
         statements!.Should().ContainSingle().Which.Should().Match<StatementItem>(s => s.Type == "alert" && s.Period == "2026-Q3" && s.AmountMinor == 100_000);
+    }
+
+    [Fact]
+    public async Task Queue_can_be_filtered_by_reason_to_work_through_reset_categories()
+    {
+        await _factory.WithDbAsync(async db =>
+        {
+            SeedData.Email(db, "reset-buy", DemoCategories.OtherId, Day, status: ReviewStatus.Pending, reasons: ["CategoryReset", "CategoryReset:Purchases"]);
+            SeedData.Email(db, "reset-ad", DemoCategories.OtherId, Day, status: ReviewStatus.Pending, reasons: ["CategoryReset", "CategoryReset:Advertising"]);
+            await db.SaveChangesAsync();
+        });
+
+        var page = await _client.GetFromJsonAsync<ReviewPage>(new Uri("/api/review-queue?reason=CategoryReset:Purchases", UriKind.Relative), ApiFactory.Json);
+        var reasons = await _client.GetFromJsonAsync<List<ReviewReasonCount>>(new Uri("/api/review-queue/reasons", UriKind.Relative), ApiFactory.Json);
+
+        page!.Items.Should().ContainSingle().Which.EmailId.Should().Be("reset-buy");
+        reasons.Should().ContainEquivalentOf(new ReviewReasonCount("CategoryReset", 2));
+        reasons.Should().ContainEquivalentOf(new ReviewReasonCount("CategoryReset:Purchases", 1));
+        reasons![0].Reason.Should().Be("LowConfidence", "most frequent first");
     }
 }

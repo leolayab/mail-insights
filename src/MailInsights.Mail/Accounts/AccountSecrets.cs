@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.DataProtection;
 
-namespace MailInsights.Api.Accounts;
+namespace MailInsights.Mail;
 
 /// <summary>
 /// Encrypts refresh tokens and mailbox addresses at rest with ASP.NET Core Data Protection (keys in the data volume,
