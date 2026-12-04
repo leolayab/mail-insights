@@ -11,7 +11,7 @@ import { useEmails } from '../lib/queries';
 const PAGE_SIZE = 25;
 
 export function EmailsPage() {
-  const { query } = useFilters();
+  const { query, filters, update } = useFilters();
   const [page, setPage] = usePage();
   const categories = useCategoryLookup();
   const [params, setParams] = useSearchParams();
@@ -20,28 +20,42 @@ export function EmailsPage() {
 
   return (
     <Card title="Emails" subtitle="Metadata only; email bodies are never stored.">
-      <label className="inline-filter">
-        <span>Review status</span>
-        <select
-          value={reviewStatus ?? ''}
-          onChange={(e) =>
-            setParams((current) => {
-              const next = new URLSearchParams(current);
-              if (e.target.value) next.set('reviewStatus', e.target.value);
-              else next.delete('reviewStatus');
-              next.delete('page');
-              return next;
-            })
-          }
-        >
-          <option value="">All</option>
-          {REVIEW_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {reviewStatusLabel(s)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="inline-filters">
+        {/* Same URL filter as the filter bar's Category, so the two always agree (and paging resets). */}
+        <label className="inline-filter">
+          <span>Category</span>
+          <select value={filters.categoryId ?? ''} onChange={(e) => update({ categoryId: e.target.value || undefined })}>
+            <option value="">All</option>
+            {categories.all.map((c) => (
+              <option key={c.id} value={String(c.id)}>
+                {c.isActive ? c.name : `${c.name} (archived)`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="inline-filter">
+          <span>Review status</span>
+          <select
+            value={reviewStatus ?? ''}
+            onChange={(e) =>
+              setParams((current) => {
+                const next = new URLSearchParams(current);
+                if (e.target.value) next.set('reviewStatus', e.target.value);
+                else next.delete('reviewStatus');
+                next.delete('page');
+                return next;
+              })
+            }
+          >
+            <option value="">All</option>
+            {REVIEW_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {reviewStatusLabel(s)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <QueryState query={emails} isEmpty={(p) => p.total === 0} empty="No emails for these filters.">
         {(p) => (
           <>

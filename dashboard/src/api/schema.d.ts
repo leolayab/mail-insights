@@ -441,7 +441,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Top merchants by trusted spend, per currency (limit per currency, default 10). */
+        /** Merchants by trusted spend, ranked per currency (limit per currency; omit it for every merchant). */
         get: {
             parameters: {
                 query?: {
@@ -546,7 +546,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Senders with the most trusted emails in one category (categoryId, required; default 10). */
+        /** Senders with the most trusted emails in one category (categoryId, required; limit optional, omit it for every sender). */
         get: {
             parameters: {
                 query?: {

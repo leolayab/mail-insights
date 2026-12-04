@@ -233,10 +233,10 @@ public sealed class EvalsModeTests : IDisposable
     {
         var labels = await EvalStore.LoadLabelsAsync(RepoPaths.LabelsFile, CancellationToken.None);
 
-        labels.Should().HaveCount(60);
+        labels.Should().HaveCount(61);
         labels.Single(l => l.Id == "msg-008").Fields.Should().Be(new LabelFields(
             Merchant: "TiendaMax", Amount: 1_250_000m, Currency: "COP", Date: new DateOnly(2026, 8, 14), OrderId: "TM-2026-08812"));
-        labels.Count(l => l.Fields?.Amount is not null).Should().Be(12);
+        labels.Count(l => l.Fields?.Amount is not null).Should().Be(13);
         labels.Count(l => l.Fields?.Institution is not null).Should().Be(9);
     }
 

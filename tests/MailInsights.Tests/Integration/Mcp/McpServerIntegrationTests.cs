@@ -39,8 +39,8 @@ public sealed class McpServerIntegrationTests(McpTestServer server) : IClassFixt
 
         october.EnumerateArray().Should().NotBeEmpty()
             .And.OnlyContain(s => s.GetProperty("receivedAt").GetDateTimeOffset() >= since);
-        october.GetArrayLength().Should().BeLessThan(60);
-        all.GetArrayLength().Should().Be(60);
+        october.GetArrayLength().Should().BeLessThan(61);
+        all.GetArrayLength().Should().Be(61);
     }
 
     [Fact]

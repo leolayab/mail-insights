@@ -540,7 +540,7 @@
         "tags": [
           "Stats"
         ],
-        "summary": "Top merchants by trusted spend, per currency (limit per currency, default 10).",
+        "summary": "Merchants by trusted spend, ranked per currency (limit per currency; omit it for every merchant).",
         "parameters": [
           {
             "name": "from",
@@ -710,7 +710,7 @@
         "tags": [
           "Stats"
         ],
-        "summary": "Senders with the most trusted emails in one category (categoryId, required; default 10).",
+        "summary": "Senders with the most trusted emails in one category (categoryId, required; limit optional, omit it for every sender).",
         "parameters": [
           {
             "name": "from",

@@ -28,9 +28,9 @@ public class MailToolsTests
         var capped = await Tools.ListMessages(limit: 5000);
         var october = await Tools.ListMessages(since: since, limit: 200);
 
-        capped.Should().HaveCount(60);
+        capped.Should().HaveCount(61);
         october.Should().NotBeEmpty().And.OnlyContain(s => s.ReceivedAt >= since);
-        october.Count.Should().BeLessThan(60);
+        october.Count.Should().BeLessThan(61);
     }
 
     [Fact]

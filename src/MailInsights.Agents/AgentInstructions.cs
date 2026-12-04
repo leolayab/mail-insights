@@ -96,7 +96,10 @@ public static class AgentInstructions
         {{ExtractionRules}}
 
         FIELDS
-        - merchant: the store or company the purchase was made with.
+        - merchant: who received the money: the store, company or person the purchase, payment or transfer was made to.
+          Look for labels such as "comercio", "persona que recibe", "beneficiario", "destinatario", "paid to" or "recipient".
+          The bank, wallet or payment platform that holds the recipient's account or processes the payment (for example
+          "entidad que recibe", "banco destino", "receiving bank") is never the merchant when the recipient is named.
         - amount: the TOTAL charged for the purchase (or refunded), as a number. Not the subtotal, not shipping,
           not taxes, not a single item price. Prefer the line that says total, pagado, paid, charged or cobrado.
           Use a plain number with a dot for decimals: "$1.250.000" -> 1250000, "$1,250.00" -> 1250.00.
