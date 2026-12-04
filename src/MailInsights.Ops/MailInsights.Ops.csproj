@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Run-once maintenance with the API stopped: list, verify and restore database backups. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MailInsights.Core\MailInsights.Core.csproj" />
+    <ProjectReference Include="..\MailInsights.Data\MailInsights.Data.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -8,7 +8,11 @@
 # docker compose run --rm evals pipeline --details   Same, plus one line per email (categories, reasons, field issues)
 # GIT_COMMIT=$(git rev-parse HEAD) docker compose run --rm evals evals --runs 3   Full evaluation + quality gate (exit 1 on failure)
 # docker compose run --rm evals compare evals/results-A.json evals/results-B.json   Compare two eval runs
-# docker compose run --rm -T mcp                 MCP mail server over stdio (for MCP clients); demo dataset unless
+# docker compose run --rm -T mcp                 MCP mail server over stdio (for MCP clients)
+# docker compose run --rm ops list               Database backups in BACKUP_DIR (Back up now is on Runs > Backup runs)
+# docker compose run --rm ops verify <file>      Check a backup without touching live data
+# docker compose stop api && docker compose run --rm ops restore <file> && docker compose start api
+#                                                Restore a backup (the replaced database is kept in /data/pre-restore-*); demo dataset unless
 #                                                Mcp__MailSource=Accounts is set in .env (real mailboxes, read-only)
 #
 # evals writes to ./evals as UID/GID 1000 by default. On Linux, if your user has another id:
@@ -133,6 +137,27 @@ services:
       # No git inside the image: pass the commit so evals results record it.
       GIT_COMMIT: ${GIT_COMMIT:-}
     command: ["rules"]
+
+  # Database backups: list, verify, restore. Run with the API stopped for restore (it refuses while the API answers).
+  ops:
+    build:
+      context: .
+      target: ops
+    image: mail-insights-ops
+    profiles: ["tools"]
+    environment:
+      App__TimeZone: ${App__TimeZone:-America/Bogota}
+      # Restore asks this URL first and refuses while the API answers.
+      MAILINSIGHTS_API_URL: http://api:8080
+    volumes:
+      - mailinsights-data:/data
+      - type: bind
+        source: ${BACKUP_DIR:-C:/backups}
+        target: /backups
+        read_only: true
+        bind:
+          create_host_path: true
+    command: ["list"]
 
   mcp:
     build:

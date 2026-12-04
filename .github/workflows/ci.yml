@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [api, mcp, evals, dashboard]
+        target: [api, mcp, evals, ops, dashboard]
     steps:
       - uses: actions/checkout@v4
 

@@ -13,6 +13,7 @@
     <ProjectReference Include="..\..\src\MailInsights.Mcp\MailInsights.Mcp.csproj" />
     <ProjectReference Include="..\..\src\MailInsights.Evals\MailInsights.Evals.csproj" />
     <ProjectReference Include="..\..\src\MailInsights.Mail\MailInsights.Mail.csproj" />
+    <ProjectReference Include="..\..\src\MailInsights.Ops\MailInsights.Ops.csproj" />
   </ItemGroup>
 
   <ItemGroup>

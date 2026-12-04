@@ -74,6 +74,19 @@ internal static class SqliteSnapshot
         return new SnapshotInspection(string.Join("; ", integrity), lastMigration, counts);
     }
 
+    /// <summary>
+    /// Puts a file in WAL mode, as the API expects. A <c>VACUUM INTO</c> snapshot is in rollback mode, and EF opens an
+    /// existing database read-only first (to check it exists), where switching to WAL is not allowed.
+    /// </summary>
+    public static async Task UseWalAsync(string path, CancellationToken ct)
+    {
+        await using var connection = Open(path, SqliteOpenMode.ReadWrite);
+        await connection.OpenAsync(ct).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA journal_mode=WAL;";
+        await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
     public static async Task<string> Sha256Async(Stream stream, CancellationToken ct) =>
         Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false));
 

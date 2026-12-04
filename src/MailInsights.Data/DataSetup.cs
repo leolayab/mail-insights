@@ -35,6 +35,14 @@ public static class DataSetup
             .AddInterceptors(new SqliteConnectionSetup());
     }
 
+    /// <summary>Every migration this build knows, oldest first (no database is opened). A restore refuses others.</summary>
+    public static IReadOnlyList<string> KnownMigrations()
+    {
+        var builder = new DbContextOptionsBuilder<AppDbContext>().UseSqlite("Data Source=:memory:");
+        using var db = new AppDbContext(builder.Options);
+        return db.Database.GetMigrations().ToList();
+    }
+
     /// <summary>Registers <see cref="AppDbContext"/> for the SQLite file at <paramref name="path"/> (its folder is created).</summary>
     public static IServiceCollection AddMailInsightsData(this IServiceCollection services, string path)
     {
