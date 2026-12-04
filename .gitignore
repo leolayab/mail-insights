@@ -42,3 +42,6 @@ key-*.xml
 # OS
 .DS_Store
 Thumbs.db
+
+# Phase 7 backups (host folder, may hold real data)
+backups/

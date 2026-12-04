@@ -445,4 +445,4 @@ The containers have no Docker `HEALTHCHECK` (the .NET runtime images do not incl
   - [x] **Phase 6a**: OpenTelemetry tracing, metrics and logs; Aspire dashboard; who triggered each run
   - [x] **Phase 6b**: Read-only Gmail with OAuth, several mailboxes per run, Settings page
   - [ ] **Phase 6c**: MCP over real mailboxes and readiness health checks (see [docs/phase-6c.md](docs/phase-6c.md))
-- [ ] **Phase 7**: Backup and recovery for the SQLite database (dated backups outside Docker, retention, documented restore)
+- [ ] **Phase 7**: Manual backups (Runs tab button, dated files outside Docker, 7-day retention, pre-migration backup) and a tested restore (see [docs/phase-7.md](docs/phase-7.md))
