@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BackupPanel } from '../components/BackupPanel';
 import { Card } from '../components/Card';
 import { QueryState } from '../components/States';
 import { formatCount, formatDateTime } from '../lib/format';
@@ -45,6 +46,7 @@ export function RunsPage() {
   const runs = useRuns();
   return (
     <Card title="Runs" subtitle="Manual runs, latest first. The next run continues from the last completed one.">
+      <BackupPanel />
       <p className="hint">
         To see a run step by step, copy its trace id and search it under Traces in the Aspire dashboard (http://localhost:18888 with Docker).
       </p>

@@ -99,3 +99,20 @@ describe('Run now', () => {
     expect(await screen.findByText('Run failed: IOException: mailbox unavailable')).toBeInTheDocument();
   });
 });
+
+describe('Run now during a backup', () => {
+  it('shows the backup message instead of following a run', async () => {
+    mockFetch({
+      'GET /api/runs': () => json([]),
+      'POST /api/runs': () =>
+        json({ title: 'Backup in progress', detail: 'A backup is in progress; start the run when it finishes.', status: 409 }, 409),
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<RunButton />);
+
+    await user.click(screen.getByRole('button', { name: 'Run now' }));
+
+    expect(await screen.findByText('A backup is in progress; start the run when it finishes.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Run now' })).toBeEnabled());
+  });
+});

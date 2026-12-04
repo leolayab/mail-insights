@@ -840,6 +840,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Backups in the folder, newest first, with the folder, retention days and the last error. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BackupsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Back up now: a verified, dated copy of the database in the backup folder (no keys). 409 while a run or another backup is active; 503 when the backup folder is not writable. Old backups beyond the retention days are deleted afterwards. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BackupCreatedDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -857,6 +913,36 @@ export interface components {
         };
         AppSettingsDto: {
             timeZone: string;
+        };
+        BackupCreatedDto: {
+            backup: components["schemas"]["BackupDto"];
+            rowCounts: {
+                [key: string]: number;
+            };
+            deleted: string[];
+        };
+        BackupDto: {
+            fileName: string;
+            kind: components["schemas"]["BackupKind"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            sizeBytes: number;
+        };
+        BackupErrorDto: {
+            message: string;
+            /** Format: date-time */
+            at: string;
+        };
+        /** @enum {unknown} */
+        BackupKind: "Manual" | "PreMigration";
+        BackupsDto: {
+            folder: string;
+            /** Format: int32 */
+            retentionDays: number;
+            inProgress: boolean;
+            backups: components["schemas"]["BackupDto"][];
+            lastError: null | components["schemas"]["BackupErrorDto"];
         };
         CategoryCount: {
             category: components["schemas"]["EmailCategory"];

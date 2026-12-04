@@ -225,3 +225,11 @@ select, input {
 .next-run { margin: 0 0 12px; font-size: 0.875rem; }
 .connect-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 16px; }
 a.button { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* Phase 7: backups (Runs page) */
+.backup-panel { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--grid); }
+.backup-panel .reprocess { margin-bottom: 4px; }
+.backup-panel .hint { margin-bottom: 4px; }
+.backup-panel p.run-done, .backup-panel p.run-failed { margin: 4px 0; font-size: 0.875rem; overflow-wrap: anywhere; }
+.backup-list summary { cursor: pointer; font-size: 0.875rem; margin-top: 4px; }
+.backup-list .table-scroll { margin-top: 8px; }

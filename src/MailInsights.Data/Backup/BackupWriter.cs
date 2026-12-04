@@ -38,7 +38,7 @@ public sealed class BackupWriter(TimeProvider time, TimeZoneInfo zone)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new BackupException($"Backup folder {request.Destination} cannot be created or is not writable.", ex);
+            throw new BackupException($"Backup folder {request.Destination} cannot be created or is not writable.", destinationUnavailable: true, ex);
         }
 
         var executedAt = time.GetUtcNow();
@@ -146,7 +146,7 @@ public sealed class BackupWriter(TimeProvider time, TimeZoneInfo zone)
 
             if (ex is IOException or UnauthorizedAccessException)
             {
-                throw new BackupException($"The backup could not be written to {destination}.", ex);
+                throw new BackupException($"The backup could not be written to {destination}.", destinationUnavailable: true, ex);
             }
 
             throw;

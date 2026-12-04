@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using MailInsights.Agents;
 using MailInsights.Api;
 using MailInsights.Api.Accounts;
+using MailInsights.Api.Backups;
 using MailInsights.Api.Health;
 using MailInsights.Api.Pipeline;
 using MailInsights.Api.Review;
@@ -62,6 +63,13 @@ builder.Services.AddSingleton<RunCoordinator>();
 builder.Services.AddScoped<RunExecutor>();
 builder.Services.AddHostedService<RunProcessor>();
 
+// Backups: manual (Runs page) and before migrations; never during a run.
+builder.Services.AddOptions<BackupOptions>()
+    .Bind(builder.Configuration.GetSection(BackupOptions.SectionName))
+    .Validate(o => o.RetentionDays is >= 1 and <= 3650, "Backup:RetentionDays must be between 1 and 3650.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<BackupService>();
+
 // Stats and review.
 builder.Services.AddSingleton(sp => AppTime.ResolveZone(sp.GetRequiredService<IOptions<AppOptions>>().Value.TimeZone));
 builder.Services.AddScoped<StatsService>();
@@ -103,6 +111,7 @@ app.MapRunEndpoints();
 app.MapStatsEndpoints();
 app.MapReviewEndpoints();
 app.MapAccountEndpoints();
+app.MapBackupEndpoints();
 app.MapGet("/api/settings", (IOptions<AppOptions> options) => TypedResults.Ok(new AppSettingsDto(options.Value.TimeZone)))
     .WithTags("Settings")
     .WithSummary("Settings the dashboard needs, such as the time zone that dates and presets use.");

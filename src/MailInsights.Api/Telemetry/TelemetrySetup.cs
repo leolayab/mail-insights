@@ -48,7 +48,7 @@ public static class TelemetrySetup
             .ConfigureResource(r => r.AddService(serviceName))
             .WithTracing(t => t
                 .AddProcessor(new RunContextEnricher())
-                .AddSource(PipelineTelemetry.SourceName, PipelineTelemetry.AgentsSourceName, MailInsights.Mail.MailTelemetry.SourceName)
+                .AddSource(PipelineTelemetry.SourceName, PipelineTelemetry.AgentsSourceName, MailInsights.Mail.MailTelemetry.SourceName, BackupTelemetry.SourceName)
                 .AddAspNetCoreInstrumentation(o =>
                 {
                     // Health probes (/health, /health/live, /health/ready) are not traced: they would bury the runs.
@@ -61,7 +61,7 @@ public static class TelemetrySetup
                     o.FilterHttpRequestMessage = request => !IsMailProviderHost(request.RequestUri);
                 }))
             .WithMetrics(m => m
-                .AddMeter(PipelineTelemetry.SourceName, PipelineTelemetry.AgentsSourceName, PipelineTelemetry.FrameworkMeterPattern, AspNetCoreMeter, MailInsights.Mail.MailTelemetry.SourceName)
+                .AddMeter(PipelineTelemetry.SourceName, PipelineTelemetry.AgentsSourceName, PipelineTelemetry.FrameworkMeterPattern, AspNetCoreMeter, MailInsights.Mail.MailTelemetry.SourceName, BackupTelemetry.SourceName)
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation())
             .WithLogging();

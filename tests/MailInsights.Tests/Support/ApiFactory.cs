@@ -32,7 +32,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         EmailsFolder = Path.Combine(Folder, "emails");
         Directory.CreateDirectory(EmailsFolder);
         DatabasePath = Path.Combine(Folder, "db", "mailinsights.db");
+        BackupFolder = Path.Combine(Folder, "backups");
     }
+
+    /// <summary>Backup:Path; a temp folder so tests never write to C:\backups or .local.</summary>
+    public string BackupFolder { get; set; }
 
     public string Folder { get; }
 
@@ -77,6 +81,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// <summary>Collects the metrics recorded so far into <see cref="Telemetry"/>.</summary>
     public void FlushMetrics() => Services.GetRequiredService<MeterProvider>().ForceFlush();
 
+    /// <summary>Replaces the system clock (e.g. a fixed time for dated backup names).</summary>
+    public TimeProvider? Time { get; set; }
+
     /// <summary>Replaces the mail source factory (e.g. to fail or block a run).</summary>
     public IMailSourceFactory? MailSources { get; set; }
 
@@ -86,6 +93,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseEnvironment(Environment);
         builder.UseSetting("Database:Path", DatabasePath);
         builder.UseSetting("Mail:DataPath", EmailsFolder);
+        builder.UseSetting("Backup:Path", BackupFolder);
         builder.UseSetting("App:ConfigFolder", Path.Combine(RepoPaths.Root, "config"));
         builder.UseSetting("App:TimeZone", "America/Bogota");
         builder.UseSetting("Dashboard:Origin", "http://dashboard.test");
@@ -148,6 +156,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 .ConfigurePrimaryHttpMessageHandler(() => new NonDisposing(Gmail));
             services.AddHttpClient(MailInsights.Api.Accounts.OAuthClient.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new NonDisposing(Gmail));
+
+            if (Time is { } clock)
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton(clock);
+            }
 
             if (MailSources is { } sources)
             {

@@ -3,6 +3,7 @@ import { apiGet, type Query } from '../api/client';
 import type {
   AccountsDto,
   AppSettingsDto,
+  BackupsDto,
   DayTotal,
   EducationMonth,
   EmailPage,
@@ -56,3 +57,7 @@ export const useAppSettings = () =>
 /** Mailboxes and whether Run now can start. Under "data", so a finished run refreshes it (last read, expiry). */
 export const useAccounts = () =>
   useQuery({ queryKey: ['data', 'accounts'], queryFn: ({ signal }) => apiGet<AccountsDto>('/api/accounts', undefined, signal) });
+
+/** Backups in the backup folder (Runs page). Under "data", so a finished run refreshes it too. */
+export const useBackups = () =>
+  useQuery({ queryKey: ['data', 'backups'], queryFn: ({ signal }) => apiGet<BackupsDto>('/api/backups', undefined, signal) });

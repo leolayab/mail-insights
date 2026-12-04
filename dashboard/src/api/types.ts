@@ -27,6 +27,10 @@ export type MailProviderDto = S['MailProviderDto'];
 export type AccountStatus = S['AccountStatus'];
 export type RunAccountDto = S['RunAccountDto'];
 export type AccountUpdate = S['AccountUpdate'];
+export type BackupDto = S['BackupDto'];
+export type BackupsDto = S['BackupsDto'];
+export type BackupCreatedDto = S['BackupCreatedDto'];
+export type BackupKind = S['BackupKind'];
 
 export const CATEGORIES: EmailCategory[] = ['Advertising', 'Education', 'Purchases', 'Financial', 'Other'];
 export const CURRENCIES = ['COP', 'USD'] as const;

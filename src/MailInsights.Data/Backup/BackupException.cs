@@ -16,4 +16,13 @@ public sealed class BackupException : Exception
         : base(message, innerException)
     {
     }
+
+    public BackupException(string message, bool destinationUnavailable, Exception? innerException = null)
+        : base(message, innerException)
+    {
+        DestinationUnavailable = destinationUnavailable;
+    }
+
+    /// <summary>The backup folder is missing, cannot be created or is not writable (the API answers 503).</summary>
+    public bool DestinationUnavailable { get; }
 }

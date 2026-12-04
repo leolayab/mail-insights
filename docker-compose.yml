@@ -2,6 +2,7 @@
 #                                                Aspire dashboard (traces, metrics, logs) on http://localhost:18888
 # docker compose logs aspire-dashboard           Login token for the Aspire dashboard (look for "login?t=")
 # docker compose down                            Stop. Keeps the data volume; NEVER add -v unless you want to delete the database.
+#                                                Back up first: "Back up now" on the Runs page writes to C:\backups (BACKUP_DIR).
 # docker compose run --rm evals                  Rules report; writes evals/rules-*.json
 # docker compose run --rm evals pipeline         Pipeline smoke run with the real model (Llm__* from .env; skips if unset)
 # docker compose run --rm evals pipeline --details   Same, plus one line per email (categories, reasons, field issues)
@@ -40,6 +41,14 @@ services:
       Gmail__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
       Gmail__RedirectUri: http://localhost:8081/api/accounts/gmail/callback
       Dashboard__Origin: ${Dashboard__Origin:-http://localhost:8081}
+      # Backups (Phase 7): "Back up now" on the Runs page, and automatically before database migrations. Written to
+      # /backups, which is the host folder BACKUP_DIR (default C:/backups); HostPath is only shown on the Runs page.
+      # Backups from the last Backup__RetentionDays days are kept (the newest always). Keys are never backed up.
+      Backup__Path: /backups
+      Backup__HostPath: ${BACKUP_DIR:-C:/backups}
+      Backup__RetentionDays: ${Backup__RetentionDays:-7}
+      # Recorded in each backup's manifest (no git inside the image).
+      GIT_COMMIT: ${GIT_COMMIT:-}
       # Pseudonymous id recorded as "Triggered by" (no authentication yet); never an email address.
       App__LocalUserName: ${App__LocalUserName:-local-user}
       # OpenTelemetry: traces, metrics and logs go to the Aspire dashboard over OTLP (gRPC) on the compose network.
@@ -61,6 +70,13 @@ services:
       - mailinsights-data:/data
       - ./data/emails:/mail/emails:ro
       - ./config:/config:ro
+      # Backups outside Docker. A bind mount to a Windows folder is fine here: backup files are written once and never
+      # opened live (the live database stays in the named volume). Docker Desktop creates the folder if missing.
+      - type: bind
+        source: ${BACKUP_DIR:-C:/backups}
+        target: /backups
+        bind:
+          create_host_path: true
     # Start order only: the exporter retries, so the API works even if the Aspire dashboard is down.
     depends_on:
       - aspire-dashboard
