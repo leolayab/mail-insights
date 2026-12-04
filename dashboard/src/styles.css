@@ -263,9 +263,7 @@ tr.changed td { background: var(--warning-bg); }
 .suggestion { margin-bottom: 12px; }
 
 /* Phase 7: backups (Runs page) */
-.backup-panel { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--grid); }
 .backup-panel .reprocess { margin-bottom: 4px; }
 .backup-panel .hint { margin-bottom: 4px; }
 .backup-panel p.run-done, .backup-panel p.run-failed { margin: 4px 0; font-size: 0.875rem; overflow-wrap: anywhere; }
-.backup-list summary { cursor: pointer; font-size: 0.875rem; margin-top: 4px; }
 .backup-list .table-scroll { margin-top: 8px; }

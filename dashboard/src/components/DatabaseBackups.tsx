@@ -17,10 +17,11 @@ function summary(created: BackupCreatedDto): string {
 }
 
 /**
- * Back up now, on the Runs page only. Disabled while a run is active (the API refuses with 409 anyway) and while a
+ * Backup runs tab of the Runs page: Back up now and the backups in the folder (database, outside Docker). Not the
+ * configuration export in Settings › Backup. Disabled while a run is active (the API refuses with 409 anyway) and while a
  * backup is in progress. Restore is not in the UI: it needs the API stopped (see the README).
  */
-export function BackupPanel() {
+export function DatabaseBackups() {
   const backups = useBackups();
   const tracker = useRunTracker();
   const queryClient = useQueryClient();
@@ -61,8 +62,7 @@ export function BackupPanel() {
         )}
       </div>
       {data && data.backups.length > 0 && (
-        <details className="backup-list">
-          <summary>Backups ({data.backups.length})</summary>
+        <div className="backup-list">
           <div className="table-scroll">
             <table className="data-table">
               <thead>
@@ -89,7 +89,7 @@ export function BackupPanel() {
               </tbody>
             </table>
           </div>
-        </details>
+        </div>
       )}
     </div>
   );

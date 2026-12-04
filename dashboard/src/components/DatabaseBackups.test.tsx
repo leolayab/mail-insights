@@ -49,7 +49,29 @@ const activeRun: RunDto = {
   accounts: [],
 };
 
-describe('Back up now (Runs page)', () => {
+describe('Runs tabs', () => {
+  it('has Email runs (default) and Backup runs, with the tab in the URL', async () => {
+    mockFetch({ 'GET /api/backups': () => json(list()) });
+    const user = userEvent.setup();
+    renderWithProviders(<RunsPage />, { route: '/runs' });
+
+    expect(await screen.findByRole('tab', { name: 'Email runs' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { name: 'Email runs' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Back up now' })).toBeNull();
+
+    await user.click(screen.getByRole('tab', { name: 'Backup runs' }));
+
+    expect(screen.getByRole('tab', { name: 'Backup runs' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { name: 'Backup runs' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Back up now' })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent('?tab=backups');
+
+    await user.click(screen.getByRole('tab', { name: 'Email runs' }));
+    expect(screen.getByTestId('location')).toBeEmptyDOMElement();
+  });
+});
+
+describe('Back up now (Runs › Backup runs)', () => {
   it('shows "No backups yet" and the folder, then backs up and shows what was saved', async () => {
     let backups = list();
     const created: BackupCreatedDto = { backup: backup(), rowCounts: { Emails: 60, Runs: 1, MailAccounts: 2 }, deleted: ['old.zip'] };
@@ -61,7 +83,7 @@ describe('Back up now (Runs page)', () => {
       },
     });
     const user = userEvent.setup();
-    renderWithProviders(<RunsPage />);
+    renderWithProviders(<RunsPage />, { route: '/runs?tab=backups' });
 
     expect(await screen.findByText('No backups yet')).toBeInTheDocument();
     expect(screen.getByText('C:\\backups')).toBeInTheDocument();
@@ -89,11 +111,9 @@ describe('Back up now (Runs page)', () => {
           }),
         ),
     });
-    const user = userEvent.setup();
-    renderWithProviders(<RunsPage />);
+    renderWithProviders(<RunsPage />, { route: '/runs?tab=backups' });
 
-    await user.click(await screen.findByText('Backups (2)'));
-
+    await screen.findByText('Before migration');
     const rows = screen.getAllByRole('row').filter((r) => within(r).queryByText(/mailinsights-backup-/));
     expect(rows).toHaveLength(2);
     expect(within(rows[0]!).getByText('Manual')).toBeInTheDocument();
@@ -107,7 +127,7 @@ describe('Back up now (Runs page)', () => {
       'GET /api/runs/r1': () => json(activeRun),
       'GET /api/backups': () => json(list()),
     });
-    renderWithProviders(<RunsPage />);
+    renderWithProviders(<RunsPage />, { route: '/runs?tab=backups' });
 
     expect(await screen.findByText('Available when the run finishes.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Back up now' })).toBeDisabled();
@@ -115,7 +135,7 @@ describe('Back up now (Runs page)', () => {
 
   it('is disabled while another backup is in progress', async () => {
     mockFetch({ 'GET /api/backups': () => json(list({ inProgress: true })) });
-    renderWithProviders(<RunsPage />);
+    renderWithProviders(<RunsPage />, { route: '/runs?tab=backups' });
 
     expect(await screen.findByRole('button', { name: 'Backing up…' })).toBeDisabled();
   });
@@ -127,7 +147,7 @@ describe('Back up now (Runs page)', () => {
         json({ title: 'Backup folder not available', detail: 'Backup folder /backups cannot be created or is not writable.', status: 503 }, 503),
     });
     const user = userEvent.setup();
-    renderWithProviders(<RunsPage />);
+    renderWithProviders(<RunsPage />, { route: '/runs?tab=backups' });
 
     expect(await screen.findByText(/Last backup attempt failed/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back up now' }));
@@ -135,7 +155,7 @@ describe('Back up now (Runs page)', () => {
     expect(await screen.findByText('Backup failed: Backup folder /backups cannot be created or is not writable.')).toBeInTheDocument();
   });
 
-  it.each(['/', '/emails', '/review', '/settings'])('is not on %s, only on the Runs page', async (route) => {
+  it.each(['/', '/emails', '/review', '/settings'])('is not on %s, only on Runs › Backup runs', async (route) => {
     // Other pages' data requests fail here (not mocked); that is fine, only the button matters.
     mockFetch({ 'GET /api/backups': () => json(list()) });
     const { unmount } = renderWithProviders(<App />, { route });
@@ -143,7 +163,7 @@ describe('Back up now (Runs page)', () => {
     expect(screen.queryByRole('button', { name: 'Back up now' })).toBeNull();
     unmount();
 
-    renderWithProviders(<App />, { route: '/runs' });
+    renderWithProviders(<App />, { route: '/runs?tab=backups' });
     expect(await screen.findByRole('button', { name: 'Back up now' })).toBeInTheDocument();
   });
 });

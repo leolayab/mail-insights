@@ -17,6 +17,7 @@ function Layout() {
   keep.delete('page');
   keep.delete('reviewStatus');
   keep.delete('view');
+  keep.delete('tab');
   keep.delete('reason');
   const qs = keep.toString() ? `?${keep.toString()}` : '';
   return (
