@@ -9,6 +9,7 @@ Decisions taken while planning:
   migration (see 4).
 - **The button lives on the Runs tab only.**
 - **The file name is the date and time the backup was executed.**
+- **Backups go to `C:\backups` by default**; the `BACKUP_DIR` environment variable changes the folder.
 - **Data Protection keys are not backed up.** After a restore every Gmail account needs a reconnect, and the
   Settings tab turns red while no real mailbox is connected.
 - **Retention: everything from the last 7 days.**
@@ -54,9 +55,29 @@ A backup is one zip:
 It is written as `*.zip.tmp`, verified (integrity check, row counts, checksum) and only then renamed. On failure the
 temp file is deleted, retention does not run, and the error is shown on the Runs page.
 
-Destination: host folder `${BACKUP_DIR:-./backups}` bind-mounted at `/backups` (`Backup:Path`), git-ignored. A bind
-mount to a Windows folder is fine here: files are written once and never opened live (the live database stays in the
-named volume). Local `dotnet run` uses `.local/backups`.
+### Destination: `C:\backups` by default, `BACKUP_DIR` to change it
+
+- **Docker:** the host folder `C:\backups` is bind-mounted at `/backups` inside the container (`Backup:Path=/backups`).
+  Set `BACKUP_DIR` in `.env` (or the shell) to use another folder, e.g. `BACKUP_DIR=D:/MailInsights/backups`. Compose
+  uses the long bind syntax with `create_host_path: true`, so Docker Desktop creates the folder if it does not exist:
+
+  ```yaml
+  - type: bind
+    source: ${BACKUP_DIR:-C:/backups}
+    target: /backups
+    bind:
+      create_host_path: true
+  ```
+
+- **Local `dotnet run`:** `Backup:Path` defaults to `C:\backups` on Windows; override it with the environment variable
+  `Backup__Path` (or user secrets). On Linux/macOS there is no `C:` drive, so the default there is `.local/backups`, and
+  Docker on Linux needs `BACKUP_DIR` set (e.g. `BACKUP_DIR=./backups`, git-ignored).
+- `.env.example` documents `BACKUP_DIR` with the `C:/backups` default; the Runs page shows the host folder so you know
+  where to look (the API only sees `/backups`, so compose passes `BACKUP_DIR` through as `Backup__HostPath` for
+  display only).
+- A bind mount to a Windows folder is fine here: files are written once and never opened live (the live database stays
+  in the named volume).
+- Missing or not writable folder: `POST /api/backups` returns `503` with the folder name, and the Runs page shows it.
 
 ## 4. Pre-migration backup
 
