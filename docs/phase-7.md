@@ -10,8 +10,10 @@ Decisions taken while planning:
 - **The button lives on the Runs tab only.**
 - **The file name is the date and time the backup was executed.**
 - **Backups go to `C:\backups` by default**; the `BACKUP_DIR` environment variable changes the folder.
-- **Data Protection keys are not backed up.** After a restore every Gmail account needs a reconnect, and the
-  Settings tab turns red while no real mailbox is connected.
+- **Mailbox connections are never in a backup; the Data Protection keys are.** The encrypted refresh token is removed
+  from the copied database; the encrypted address is kept and the key files go into the zip. After a restore every
+  mailbox shows Disconnected (the Settings tab is red) and reconnecting works exactly like a manual disconnect and
+  connect: the same address finds the same account, its emails and its watermark, so nothing is read twice.
 - **Retention: everything from the last 7 days.**
 - **No health check changes.**
 
@@ -49,10 +51,14 @@ A backup is one zip:
 - `manifest.json`: format version, UTC and local time, kind (`manual` / `premigration`), triggered by
   (`App:LocalUserName`), app commit, last applied migration, SHA-256 of the db, row counts (Emails, Runs, MailAccounts)
   and the `PRAGMA integrity_check` result. No email content, no addresses.
-- **Not included:** the Data Protection keys (`/data/keys`). The refresh tokens inside the db stay encrypted and are
-  useless without them, so a backup file on its own exposes no Gmail access.
+- `keys/*.xml`: the Data Protection key files (`/data/keys`, or `DataProtection:KeysPath`), listed in the manifest
+  with their SHA-256 (format 2).
+- **Not included:** any mailbox connection. In the snapshot each account's refresh token, scopes and connection time
+  are cleared and the account is disabled, then `secure_delete` + `VACUUM` remove the old bytes, so a backup file
+  grants no Gmail access even together with its keys. The live database is never changed. The encrypted address
+  stays (it is what lets a reconnect find the same account).
 
-It is written as `*.zip.tmp`, verified (integrity check, row counts, checksum) and only then renamed. On failure the
+It is written as `*.zip.tmp`, verified (integrity check, row counts, checksums of the db and of every key, no unlisted or unsafe key names) and only then renamed. On failure the
 temp file is deleted, retention does not run, and the error is shown on the Runs page.
 
 ### Destination: `C:\backups` by default, `BACKUP_DIR` to change it
@@ -124,21 +130,25 @@ docker compose start api
    is fine, startup migrates it, taking a pre-migration backup first; newer is refused with a clear message).
 3. Moves the current db (and its `-wal`/`-shm`) to `/data/pre-restore-<timestamp>/`, so a restore can be undone.
 4. Extracts to a temp file in the volume and swaps it in with an atomic rename.
-5. Prints the backup date and row counts, and reminds you to reconnect Gmail in Settings.
+5. Removes any token still in the restored db (backups made before format 2 had them).
+6. Adds the backup's key files to the key folder: only missing ones, never overwriting or deleting a key.
+7. Prints the backup date, row counts, keys added, and reminds you to reconnect each mailbox in Settings. A backup
+   without keys (format 1) gets a warning: on a new machine a reconnect would create a new account and read its
+   emails again, so prefer a newer backup.
 
 `ops verify <file>` runs the same restore into a temp folder, to drill without touching live data.
 
 ## 8. Restored accounts and the red Settings tab
 
-Keys are not restored, so tokens in a restored database cannot be decrypted (and the same happens if `/data/keys` is
-ever lost):
-
-- A refresh token that fails to decrypt marks the account **Expired** ("Reconnect from Settings"), the same path as a
-  revoked Google token: the run skips that mailbox, its watermark does not move, and nothing crashes. Reconnecting
-  stores a new token with the current keys.
-- The **Settings** item in the navigation turns **red** when no real mailbox is connected: zero Gmail accounts, or all
-  of them expired / disconnected / undecryptable. The demo mailbox does not count. Driven by the existing accounts
-  endpoint, no new API.
+- After a restore every real mailbox is **Disconnected** (no token). Runs skip it without errors; the demo mailbox
+  and anything else still run.
+- **Reconnect** from Settings: the callback decrypts the stored addresses with the restored keys, finds the account
+  with the same address and stores the new token on it. Same account id, same emails, same watermark: the next run
+  continues where the backup left off, and saving is idempotent by email id anyway.
+- A token that the current keys cannot decrypt (keys lost or replaced) shows **Expired** right away in
+  `GET /api/accounts`, without waiting for a run (display only, nothing is written). A run still marks it expired.
+- The **Settings** item in the navigation turns **red** when no real mailbox is connected (Ready or Disabled). The
+  demo mailbox does not count. Driven by the existing accounts endpoint, no new API.
 
 ## 9. Tests (written first)
 
@@ -148,10 +158,14 @@ ever lost):
   refused and live data is untouched; `.tmp` removed on failure; restore keeps a `pre-restore-*` copy.
 - `Integration/Api/BackupEndpointTests`: `201`, `409` during a run, `409` for Run now during a backup, `503` without a
   destination, list endpoint, retention after a backup, pre-migration backup only when migrations are pending.
-- Undecryptable token: restore with a fresh key ring, the account shows Expired, the run skips it without failing.
+- `Integration/Data/BackupKeysAndTokensTests`: the token is not in the archive (not even its bytes), the address is;
+  the live db is unchanged; a changed, missing, extra or unsafely named key fails verification; restore adds only
+  missing keys; a format-1 backup with a token restores disconnected and reports no keys.
+- `Integration/Api/RestoreOnNewMachineTests`: restore on an empty volume, Gmail Disconnected, reconnect reuses the
+  same account and stores no duplicates; an undecryptable token shows Expired without a run.
 - Dashboard: button only on the Runs page and disabled during a run; Settings tab red with no connected Gmail account.
 - **Manual drill** (README, done once before closing the phase): back up from the button, `docker compose down -v`,
-  `docker compose up -d`, stop the API, restore, start it, check the stats are the same, reconnect Gmail, run once.
+  `docker compose up -d`, stop the API, restore, start it, check the stats are the same, reconnect Gmail (same account, no duplicates), run once.
 
 ## 10. Commits
 

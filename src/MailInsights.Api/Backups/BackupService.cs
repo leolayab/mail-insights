@@ -31,6 +31,7 @@ public sealed partial class BackupService(
     RunCoordinator coordinator,
     IOptions<BackupOptions> options,
     IOptions<DatabaseOptions> database,
+    IConfiguration configuration,
     IHostEnvironment environment,
     IHostApplicationLifetime lifetime,
     TimeProvider time,
@@ -85,7 +86,7 @@ public sealed partial class BackupService(
         try
         {
             var result = await new BackupWriter(time, zone)
-                .CreateAsync(new BackupRequest(DatabasePath, Folder, kind, identity.TriggeredBy, AppCommit()), ct)
+                .CreateAsync(new BackupRequest(DatabasePath, Folder, kind, identity.TriggeredBy, AppCommit(), Accounts.MailProvidersSetup.KeysFolder(configuration, environment.ContentRootPath)), ct)
                 .ConfigureAwait(false);
             var deleted = ApplyRetention();
             _lastError = null;

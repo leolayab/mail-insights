@@ -25,6 +25,8 @@ public sealed class RestoreTests : IDisposable
 
     private string Backups => Path.Combine(_db.Folder, "backups");
 
+    private string Keys => Path.Combine(_db.Folder, "keys");
+
     public void Dispose() => _db.Dispose();
 
     [Fact]
@@ -75,10 +77,10 @@ public sealed class RestoreTests : IDisposable
         var backup = await BackUpAsync();
         var target = Path.Combine(_db.Folder, "new-volume", "mailinsights.db");
 
-        var result = await BackupRestorer.RestoreAsync(backup.FilePath, target, KnownMigrations(), new FixedTimeProvider(RestoredAt), CancellationToken.None);
+        var result = await BackupRestorer.RestoreAsync(backup.FilePath, target, Path.Combine(Path.GetDirectoryName(target)!, "keys"), KnownMigrations(), new FixedTimeProvider(RestoredAt), CancellationToken.None);
 
         result.SafetyCopyFolder.Should().BeNull();
-        Directory.GetFileSystemEntries(Path.GetDirectoryName(target)!).Should().ContainSingle("only the database, no staging or WAL files");
+        Directory.GetFiles(Path.GetDirectoryName(target)!).Should().ContainSingle("only the database, no staging or WAL files");
         (await EmailIdsAsync(target)).Should().Equal("a", "b");
     }
 
@@ -105,7 +107,7 @@ public sealed class RestoreTests : IDisposable
         var before = await File.ReadAllBytesAsync(_db.Path);
         var olderBuild = KnownMigrations().SkipLast(1).ToList();
 
-        var act = () => BackupRestorer.RestoreAsync(backup.FilePath, _db.Path, olderBuild, new FixedTimeProvider(RestoredAt), CancellationToken.None);
+        var act = () => BackupRestorer.RestoreAsync(backup.FilePath, _db.Path, Keys, olderBuild, new FixedTimeProvider(RestoredAt), CancellationToken.None);
 
         await act.Should().ThrowAsync<RestoreException>().WithMessage("*newer than this version of MailInsights*Update MailInsights first*");
         (await File.ReadAllBytesAsync(_db.Path)).Should().Equal(before);
@@ -154,7 +156,7 @@ public sealed class RestoreTests : IDisposable
     }
 
     private Task<RestoreResult> RestoreAsync(string archive) =>
-        BackupRestorer.RestoreAsync(archive, _db.Path, KnownMigrations(), new FixedTimeProvider(RestoredAt), CancellationToken.None);
+        BackupRestorer.RestoreAsync(archive, _db.Path, Keys, KnownMigrations(), new FixedTimeProvider(RestoredAt), CancellationToken.None);
 
     private Task<BackupResult> BackUpAsync()
     {

@@ -9,15 +9,18 @@ namespace MailInsights.Data.Backup;
 /// <param name="Kind">Manual or pre-migration.</param>
 /// <param name="TriggeredBy">Pseudonymous local user id, never an email address.</param>
 /// <param name="AppCommit">Git commit of this build, when known.</param>
-public sealed record BackupRequest(string DatabasePath, string Destination, BackupKind Kind, string TriggeredBy, string? AppCommit = null);
+/// <param name="KeysFolder">Data Protection key folder whose *.xml files go into the backup; null or missing: no keys.</param>
+public sealed record BackupRequest(string DatabasePath, string Destination, BackupKind Kind, string TriggeredBy, string? AppCommit = null, string? KeysFolder = null);
 
 /// <summary>A verified backup on disk.</summary>
 public sealed record BackupResult(string FilePath, string FileName, long SizeBytes, BackupManifest Manifest);
 
 /// <summary>
-/// Creates a backup: a consistent <c>VACUUM INTO</c> snapshot plus <c>manifest.json</c>, zipped as
-/// <c>*.zip.tmp</c>, verified with <see cref="BackupVerifier"/>, and only then renamed to its final, dated name.
-/// A failed backup leaves nothing in the destination. The Data Protection keys are never included.
+/// Creates a backup: a consistent <c>VACUUM INTO</c> snapshot with every mailbox token removed (mailboxes are restored
+/// disconnected), the Data Protection key files (so the encrypted addresses can be read after a restore and a
+/// reconnect updates the same account) and <c>manifest.json</c>, zipped as <c>*.zip.tmp</c>, verified with
+/// <see cref="BackupVerifier"/>, and only then renamed to its final, dated name. A failed backup leaves nothing in the
+/// destination. Without a token the keys only unlock the addresses, never the mailbox.
 /// </summary>
 public sealed class BackupWriter(TimeProvider time, TimeZoneInfo zone)
 {
@@ -46,8 +49,10 @@ public sealed class BackupWriter(TimeProvider time, TimeZoneInfo zone)
         try
         {
             var snapshot = Path.Combine(work.FullName, BackupManifest.DatabaseEntry);
+            var keys = ReadKeys(request.KeysFolder);
             var manifest = await SnapshotAsync(request, snapshot, executedAt, ct).ConfigureAwait(false);
-            return await WriteArchiveAsync(request.Destination, snapshot, manifest, ct).ConfigureAwait(false);
+            manifest = manifest with { Keys = keys.Select(k => new BackupKeyFile(k.Name, k.Sha256)).ToList() };
+            return await WriteArchiveAsync(request.Destination, snapshot, manifest, keys, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -61,6 +66,7 @@ public sealed class BackupWriter(TimeProvider time, TimeZoneInfo zone)
         try
         {
             await SqliteSnapshot.VacuumIntoAsync(request.DatabasePath, snapshot, ct).ConfigureAwait(false);
+            await SqliteSnapshot.RemoveTokensAsync(snapshot, ct).ConfigureAwait(false);
             inspection = await SqliteSnapshot.InspectAsync(snapshot, ct).ConfigureAwait(false);
         }
         catch (SqliteException ex)
@@ -96,10 +102,43 @@ public sealed class BackupWriter(TimeProvider time, TimeZoneInfo zone)
             sha,
             new FileInfo(snapshot).Length,
             inspection.RowCounts,
-            inspection.IntegrityCheck);
+            inspection.IntegrityCheck,
+            TokensRemoved: true);
     }
 
-    private static async Task<BackupResult> WriteArchiveAsync(string destination, string snapshot, BackupManifest manifest, CancellationToken ct)
+    /// <summary>The key files, read once into memory (they are small) so the archive and the manifest agree.</summary>
+    private static List<(string Name, string Sha256, byte[] Content)> ReadKeys(string? folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+        {
+            return [];
+        }
+
+        try
+        {
+            return Directory.EnumerateFiles(folder, "*.xml", SearchOption.TopDirectoryOnly)
+                .Select(path => (Name: Path.GetFileName(path), Path: path))
+                .Where(f => BackupKeyFile.IsSafeName(f.Name))
+                .OrderBy(f => f.Name, StringComparer.Ordinal)
+                .Select(f =>
+                {
+                    var content = File.ReadAllBytes(f.Path);
+                    return (f.Name, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content)), content);
+                })
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new BackupException("The Data Protection keys could not be read; no backup was written.", ex);
+        }
+    }
+
+    private static async Task<BackupResult> WriteArchiveAsync(
+        string destination,
+        string snapshot,
+        BackupManifest manifest,
+        IReadOnlyList<(string Name, string Sha256, byte[] Content)> keys,
+        CancellationToken ct)
     {
         var (finalPath, tempPath) = Reserve(destination, manifest);
         var created = false;
@@ -115,6 +154,13 @@ public sealed class BackupWriter(TimeProvider time, TimeZoneInfo zone)
                     await using (var source = File.OpenRead(snapshot))
                     {
                         await source.CopyToAsync(target, ct).ConfigureAwait(false);
+                    }
+
+                    foreach (var key in keys)
+                    {
+                        var keyEntry = zip.CreateEntry(BackupManifest.KeysFolder + key.Name, System.IO.Compression.CompressionLevel.Optimal);
+                        await using var target = keyEntry.Open();
+                        await target.WriteAsync(key.Content, ct).ConfigureAwait(false);
                     }
 
                     var manifestEntry = zip.CreateEntry(BackupManifest.ManifestEntry, System.IO.Compression.CompressionLevel.Optimal);

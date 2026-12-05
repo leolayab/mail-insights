@@ -195,11 +195,20 @@ public sealed class MailAccountService(
         ArgumentNullException.ThrowIfNull(account);
         var providerName = providers.TryGet(account.Provider, out var provider) ? provider.DisplayName : account.Provider;
         var problem = AccountReadiness.Problem(account, providers);
+
+        // A stored token the current keys cannot read (keys lost or replaced) can never work again: show it as
+        // expired now, not only after the next run fails. Display only; nothing is written.
+        var unreadable = problem is null && !account.IsDemo && account.EncryptedRefreshToken is { } token && !secrets.CanReadToken(token);
+        if (unreadable)
+        {
+            problem = $"{providerName} connection expired, reconnect from Settings";
+        }
+
         var status = problem switch
         {
             null => account.Enabled ? AccountStatus.Ready : AccountStatus.Disabled,
             _ when account.EncryptedRefreshToken is null => AccountStatus.Disconnected,
-            _ when account.ExpiredAt is not null => AccountStatus.Expired,
+            _ when account.ExpiredAt is not null || unreadable => AccountStatus.Expired,
             _ => AccountStatus.NotConfigured,
         };
         return new MailAccountDto(

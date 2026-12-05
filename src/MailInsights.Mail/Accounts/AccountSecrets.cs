@@ -16,6 +16,23 @@ public sealed class AccountSecrets(IDataProtectionProvider provider)
     /// <exception cref="System.Security.Cryptography.CryptographicException">The keys were lost or changed.</exception>
     public string UnprotectToken(string protectedToken) => _tokens.Unprotect(protectedToken);
 
+    /// <summary>
+    /// True when the stored token can be decrypted with the current keys. False after the keys were lost or replaced
+    /// (the connection can never work again: reconnect). Only checks; the plain token is discarded at once.
+    /// </summary>
+    public bool CanReadToken(string protectedToken)
+    {
+        try
+        {
+            _ = _tokens.Unprotect(protectedToken);
+            return true;
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            return false;
+        }
+    }
+
     public string ProtectAddress(string address) => _addresses.Protect(address.Trim().ToLowerInvariant());
 
     public string? TryUnprotectAddress(string? protectedAddress)

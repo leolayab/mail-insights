@@ -75,6 +75,47 @@ internal static class SqliteSnapshot
     }
 
     /// <summary>
+    /// Disconnects every mailbox in a snapshot (never the live database): clears the encrypted refresh token, scopes,
+    /// connected/expired dates and switches the account off, exactly like Disconnect in Settings. The encrypted
+    /// address stays, so a reconnect updates the same account. secure_delete plus VACUUM make sure the old token bytes
+    /// are not left in free pages of the file. Returns how many accounts had a token. A schema without MailAccounts
+    /// (before Phase 6b) has nothing to remove.
+    /// </summary>
+    public static async Task<int> RemoveTokensAsync(string path, CancellationToken ct)
+    {
+        await using var connection = Open(path, SqliteOpenMode.ReadWrite);
+        await connection.OpenAsync(ct).ConfigureAwait(false);
+        await using (var check = connection.CreateCommand())
+        {
+            check.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'MailAccounts';";
+            if (Convert.ToInt64(await check.ExecuteScalarAsync(ct).ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture) == 0)
+            {
+                return 0;
+            }
+        }
+
+        int removed;
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                PRAGMA secure_delete = ON;
+                UPDATE MailAccounts
+                SET EncryptedRefreshToken = NULL, Scopes = NULL, ConnectedAt = NULL, ExpiredAt = NULL, Enabled = 0
+                WHERE EncryptedRefreshToken IS NOT NULL;
+                """;
+            removed = await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        await using (var vacuum = connection.CreateCommand())
+        {
+            vacuum.CommandText = "VACUUM;";
+            await vacuum.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        return removed;
+    }
+
+    /// <summary>
     /// Puts a file in WAL mode, as the API expects. A <c>VACUUM INTO</c> snapshot is in rollback mode, and EF opens an
     /// existing database read-only first (to check it exists), where switching to WAL is not allowed.
     /// </summary>

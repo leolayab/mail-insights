@@ -9,7 +9,8 @@ public sealed record BackupVerification(bool IsValid, IReadOnlyList<string> Erro
 
 /// <summary>
 /// Checks a backup archive without touching live data: readable zip, valid manifest of a known format, database
-/// checksum and size, <c>PRAGMA integrity_check</c> and row counts equal to the manifest.
+/// checksum and size, key files (safe names, checksums, nothing extra), <c>PRAGMA integrity_check</c> and row counts
+/// equal to the manifest.
 /// </summary>
 public static class BackupVerifier
 {
@@ -63,6 +64,11 @@ public static class BackupVerifier
             if (databaseEntry is null)
             {
                 return Invalid(manifest, $"The backup has no {BackupManifest.DatabaseEntry}.");
+            }
+
+            if (await KeyErrorsAsync(zip, manifest, ct).ConfigureAwait(false) is { } keyError)
+            {
+                return Invalid(manifest, keyError);
             }
 
             // Always extracted to a fixed name in our own temp folder: entry names never become paths.
@@ -123,6 +129,36 @@ public static class BackupVerifier
         }
 
         return new BackupVerification(errors.Count == 0, errors, manifest);
+    }
+
+    /// <summary>The first problem with the key files, or null when they match the manifest.</summary>
+    private static async Task<string?> KeyErrorsAsync(System.IO.Compression.ZipArchive zip, BackupManifest manifest, CancellationToken ct)
+    {
+        var listed = manifest.Keys ?? [];
+        foreach (var key in listed)
+        {
+            if (!BackupKeyFile.IsSafeName(key.Name))
+            {
+                return "The manifest lists a key file with an unsafe name.";
+            }
+
+            var entry = zip.GetEntry(BackupManifest.KeysFolder + key.Name);
+            if (entry is null)
+            {
+                return $"Key file {key.Name} is missing from the backup.";
+            }
+
+            await using var stream = entry.Open();
+            if (!string.Equals(await SqliteSnapshot.Sha256Async(stream, ct).ConfigureAwait(false), key.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                return $"Key file {key.Name} does not match the manifest: the backup is damaged or was modified.";
+            }
+        }
+
+        var names = listed.Select(k => BackupManifest.KeysFolder + k.Name).ToHashSet(StringComparer.Ordinal);
+        return zip.Entries.Any(e => e.FullName.StartsWith(BackupManifest.KeysFolder, StringComparison.Ordinal) && !names.Contains(e.FullName))
+            ? "The backup holds key files the manifest does not list."
+            : null;
     }
 
     internal static void TryDeleteFolder(string folder)

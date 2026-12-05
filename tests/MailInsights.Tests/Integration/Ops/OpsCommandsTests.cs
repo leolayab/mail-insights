@@ -103,6 +103,8 @@ public sealed class OpsCommandsTests : IDisposable
     public async Task Restore_replaces_the_database_and_says_what_to_do_next()
     {
         await SeedAsync("a");
+        Directory.CreateDirectory(Path.Combine(_db.Folder, "keys"));
+        await File.WriteAllTextAsync(Path.Combine(_db.Folder, "keys", "key-1.xml"), "<key/>");
         var backup = await BackUpAsync(BackedUpAt);
         await SeedAsync("b", "c");
         SqliteConnection.ClearAllPools();
@@ -112,7 +114,9 @@ public sealed class OpsCommandsTests : IDisposable
         var text = _out.ToString();
         text.Should().Contain($"Restored {backup.FileName} into {_db.Path}.")
             .And.Contain("The replaced database was moved to")
-            .And.Contain("reconnect it there");
+            .And.Contain("reconnect each mailbox in Settings")
+            .And.Contain("Keys: 0 added")
+            .And.NotContain("WARNING");
         await using var db = _db.CreateContext();
         (await db.Emails.Select(e => e.Id).ToListAsync()).Should().Equal("a");
     }
@@ -146,7 +150,7 @@ public sealed class OpsCommandsTests : IDisposable
     {
         SqliteConnection.ClearAllPools();
         return new BackupWriter(new FixedTimeProvider(at), Bogota)
-            .CreateAsync(new BackupRequest(_db.Path, Backups, kind, "local-user"), CancellationToken.None);
+            .CreateAsync(new BackupRequest(_db.Path, Backups, kind, "local-user", KeysFolder: Path.Combine(_db.Folder, "keys")), CancellationToken.None);
     }
 
     private async Task SeedAsync(params string[] ids)

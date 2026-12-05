@@ -107,7 +107,7 @@ public sealed class OpsCommands(OpsOptions options, TextWriter output, TextWrite
         RestoreResult result;
         try
         {
-            result = await BackupRestorer.RestoreAsync(file, options.DatabasePath, DataSetup.KnownMigrations(), time, ct).ConfigureAwait(false);
+            result = await BackupRestorer.RestoreAsync(file, options.DatabasePath, options.KeysFolder, DataSetup.KnownMigrations(), time, ct).ConfigureAwait(false);
         }
         catch (RestoreException ex)
         {
@@ -120,7 +120,22 @@ public sealed class OpsCommands(OpsOptions options, TextWriter output, TextWrite
         output.WriteLine(result.SafetyCopyFolder is { } safety
             ? $"The replaced database was moved to {safety} (delete it once you no longer need it)."
             : "There was no database to replace.");
-        output.WriteLine("Next: start the API (docker compose start api). Gmail connections are not in backups: if Settings shows a mailbox as Expired, reconnect it there.");
+        if (result.TokensRemoved > 0)
+        {
+            output.WriteLine($"Removed the connection of {result.TokensRemoved} mailbox(es) that this older backup still held.");
+        }
+
+        if (result.BackupHadKeys)
+        {
+            output.WriteLine($"Keys: {result.KeysAdded} added to {options.KeysFolder} (existing keys are never replaced).");
+        }
+        else
+        {
+            output.WriteLine("WARNING: this backup was made before keys were included. On the machine it came from, reconnecting works as usual;");
+            output.WriteLine("         on a new machine a reconnected mailbox becomes a new account and its emails are read again. Prefer a newer backup.");
+        }
+
+        output.WriteLine("Next: start the API (docker compose start api), then reconnect each mailbox in Settings (connections are never in backups; Settings is red until you do).");
         return 0;
     }
 

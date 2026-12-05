@@ -54,17 +54,25 @@ public static class MailProvidersSetup
         services.AddSingleton<AccountSources>();
         services.AddScoped<MailAccountService>();
 
-        // Keys next to the database (/data/keys in Docker) unless DataProtection:KeysPath says otherwise.
-        var keys = configuration["DataProtection:KeysPath"] is { Length: > 0 } path && !string.IsNullOrWhiteSpace(path)
-            ? Path.GetFullPath(path, builder.Environment.ContentRootPath)
-            : Path.Combine(
-                Path.GetDirectoryName(Path.GetFullPath(configuration[$"{DatabaseOptions.SectionName}:Path"] ?? DatabaseOptions.DefaultPath, builder.Environment.ContentRootPath))!,
-                "keys");
+        var keys = KeysFolder(configuration, builder.Environment.ContentRootPath);
         Directory.CreateDirectory(keys);
         services.AddDataProtection()
             .SetApplicationName("MailInsights")
             .PersistKeysToFileSystem(new DirectoryInfo(keys));
         return builder;
+    }
+
+    /// <summary>
+    /// Data Protection keys: DataProtection:KeysPath, or "keys" next to the database (/data/keys in Docker). Backups
+    /// include these files (never the tokens), so restored addresses stay readable.
+    /// </summary>
+    public static string KeysFolder(IConfiguration configuration, string contentRoot)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var configured = configuration["DataProtection:KeysPath"];
+        return DataSetup.KeysFolder(
+            Path.GetFullPath(configuration[$"{DatabaseOptions.SectionName}:Path"] ?? DatabaseOptions.DefaultPath, contentRoot),
+            string.IsNullOrWhiteSpace(configured) ? null : Path.GetFullPath(configured, contentRoot));
     }
 
     private static string FirstSet(string? value, string? fallback) =>

@@ -15,6 +15,14 @@ namespace MailInsights.Core.Backup;
 /// <param name="DatabaseBytes">Size of <c>mailinsights.db</c>.</param>
 /// <param name="RowCounts">Rows per main table present in the snapshot (older schemas may lack some tables).</param>
 /// <param name="IntegrityCheck">Result of <c>PRAGMA integrity_check</c> on the snapshot (<c>ok</c>).</param>
+/// <param name="TokensRemoved">
+/// True when every mailbox token was removed from the snapshot (format 2 and later): restored mailboxes are
+/// disconnected and are reconnected in Settings. Format 1 backups may still hold encrypted tokens.
+/// </param>
+/// <param name="Keys">
+/// Data Protection key files in <c>keys/</c> (format 2 and later), so the encrypted mailbox addresses can be read after
+/// a restore and a reconnect updates the same account. Null in format 1 backups (no keys).
+/// </param>
 public sealed record BackupManifest(
     int FormatVersion,
     DateTimeOffset CreatedAtUtc,
@@ -27,13 +35,32 @@ public sealed record BackupManifest(
     string DatabaseSha256,
     long DatabaseBytes,
     IReadOnlyDictionary<string, long> RowCounts,
-    string IntegrityCheck)
+    string IntegrityCheck,
+    bool TokensRemoved = false,
+    IReadOnlyList<BackupKeyFile>? Keys = null)
 {
-    public const int CurrentFormatVersion = 1;
+    /// <summary>2: tokens removed and keys included. 1 (Phase 7a-7c): database only, tokens may be present.</summary>
+    public const int CurrentFormatVersion = 2;
+
+    /// <summary>Folder of the key files inside the archive.</summary>
+    public const string KeysFolder = "keys/";
 
     /// <summary>File name of the database inside the archive.</summary>
     public const string DatabaseEntry = "mailinsights.db";
 
     /// <summary>File name of the manifest inside the archive.</summary>
     public const string ManifestEntry = "manifest.json";
+}
+
+/// <summary>One Data Protection key file in a backup: its file name (no folders) and SHA-256 (lowercase hex).</summary>
+public sealed record BackupKeyFile(string Name, string Sha256)
+{
+    /// <summary>A plain file name like <c>key-0f3c….xml</c>: no folders, no "..", so it can never escape the keys folder.</summary>
+    public static bool IsSafeName(string? name) =>
+        !string.IsNullOrWhiteSpace(name)
+        && name.Length <= 128
+        && name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
+        && name.IndexOfAny(['/', '\\', ':']) < 0
+        && !name.Contains("..", StringComparison.Ordinal)
+        && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
 }

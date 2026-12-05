@@ -75,11 +75,12 @@ public sealed class BackupTests : IDisposable
     }
 
     [Fact]
-    public async Task Archive_holds_the_data_and_no_keys_or_wal_files()
+    public async Task Archive_holds_the_data_and_the_keys_but_no_wal_files()
     {
-        await SeedAsync(emails: 2, accounts: 1);
+        await SeedAsync(emails: 2, accounts: 0);
         Directory.CreateDirectory(Path.Combine(_db.Folder, "keys"));
         await File.WriteAllTextAsync(Path.Combine(_db.Folder, "keys", "key-1.xml"), "<key/>");
+        await File.WriteAllTextAsync(Path.Combine(_db.Folder, "keys", "notes.txt"), "not a key");
 
         var result = await CreateAsync();
 
@@ -93,8 +94,9 @@ public sealed class BackupTests : IDisposable
         (await command.ExecuteScalarAsync()).Should().Be("delete", "VACUUM INTO writes one self-contained file");
 
         using var zip = ZipFile.OpenRead(result.FilePath);
-        zip.Entries.Should().NotContain(e => e.FullName.Contains("key", StringComparison.OrdinalIgnoreCase)
-            || e.FullName.EndsWith("-wal", StringComparison.Ordinal) || e.FullName.EndsWith("-shm", StringComparison.Ordinal));
+        zip.Entries.Select(e => e.FullName).Should().BeEquivalentTo(BackupManifest.DatabaseEntry, BackupManifest.ManifestEntry, "keys/key-1.xml");
+        result.Manifest.Keys.Should().ContainSingle().Which.Name.Should().Be("key-1.xml");
+        (await BackupVerifier.VerifyAsync(result.FilePath, CancellationToken.None)).IsValid.Should().BeTrue();
     }
 
     [Fact]
@@ -303,7 +305,7 @@ public sealed class BackupTests : IDisposable
     {
         SqliteConnection.ClearAllPools();
         return new BackupWriter(new FixedTimeProvider(ExecutedAt), Bogota)
-            .CreateAsync(new BackupRequest(_db.Path, Destination, kind, "local-user", appCommit), CancellationToken.None);
+            .CreateAsync(new BackupRequest(_db.Path, Destination, kind, "local-user", appCommit, Path.Combine(_db.Folder, "keys")), CancellationToken.None);
     }
 
     private async Task SeedAsync(int emails, int accounts)

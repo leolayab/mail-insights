@@ -35,6 +35,15 @@ public static class DataSetup
             .AddInterceptors(new SqliteConnectionSetup());
     }
 
+    /// <summary>
+    /// Data Protection key folder: <paramref name="configured"/> (DataProtection:KeysPath) when set, otherwise "keys"
+    /// next to the database (/data/keys in Docker). Shared by the API, backups and the ops console.
+    /// </summary>
+    public static string KeysFolder(string databasePath, string? configured = null) =>
+        !string.IsNullOrWhiteSpace(configured)
+            ? System.IO.Path.GetFullPath(configured.Trim())
+            : System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(databasePath))!, "keys");
+
     /// <summary>Every migration this build knows, oldest first (no database is opened). A restore refuses others.</summary>
     public static IReadOnlyList<string> KnownMigrations()
     {

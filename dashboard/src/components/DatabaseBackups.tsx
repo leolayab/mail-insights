@@ -48,8 +48,8 @@ export function DatabaseBackups() {
       </div>
       {data && (
         <p className="hint">
-          Saved to <code>{data.folder}</code> (outside Docker). Backups from the last {data.retentionDays} days are kept. Gmail must be reconnected after a
-          restore.
+          Saved to <code>{data.folder}</code> (outside Docker). Backups from the last {data.retentionDays} days are kept. Mailbox connections are never
+          saved in backups: reconnect each mailbox in Settings after a restore.
         </p>
       )}
       <div role="status" aria-live="polite">
