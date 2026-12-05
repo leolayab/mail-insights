@@ -94,9 +94,14 @@ public static class BackupRestorer
 
         // Extract next to the live file (same file system), so the final step is an atomic rename.
         var staged = databasePath + ".restore-" + Guid.NewGuid().ToString("N") + ".tmp";
+        var stagedKeys = new List<StagedKey>();
         try
         {
             var tokensRemoved = await ExtractAsync(archivePath, staged, manifest, ct).ConfigureAwait(false);
+
+            // Keys are extracted and checked before anything live changes, so a bad key or an unwritable key folder
+            // stops the restore with nothing changed; after the swap they only need a rename.
+            await StageKeysAsync(archivePath, manifest, keysFolder, stagedKeys, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
 
             // From here on nothing is cancelled: the live files are moved and must end up in a consistent place.
@@ -115,12 +120,16 @@ public static class BackupRestorer
                 throw new RestoreException("The backup could not be put in place; the previous database was put back.", ex);
             }
 
-            var keysAdded = await AddKeysAsync(archivePath, manifest, keysFolder).ConfigureAwait(false);
+            var keysAdded = InstallKeys(stagedKeys, keysFolder);
             return new RestoreResult(manifest, safetyCopy, tokensRemoved, keysAdded, manifest.Keys is { Count: > 0 });
         }
         finally
         {
             TryDelete(staged);
+            foreach (var key in stagedKeys)
+            {
+                TryDelete(key.Temp);
+            }
         }
     }
 
@@ -155,44 +164,78 @@ public static class BackupRestorer
         return removed;
     }
 
+    private sealed record StagedKey(string Name, string Temp, string Target);
+
     /// <summary>
-    /// Copies the backup's key files into <paramref name="keysFolder"/>: only files that do not exist yet (written to a
-    /// temp name, then renamed), never replacing or deleting one. Names were validated by the verifier.
+    /// Extracts each key file the key folder does not have yet to a temp file next to its target, checking it against
+    /// the manifest checksum (the archive could have changed since it was verified). Throws with nothing live changed.
     /// </summary>
-    private static async Task<int> AddKeysAsync(string archivePath, BackupManifest manifest, string keysFolder)
+    private static async Task StageKeysAsync(string archivePath, BackupManifest manifest, string keysFolder, List<StagedKey> staged, CancellationToken ct)
     {
         if (manifest.Keys is not { Count: > 0 } keys)
         {
-            return 0;
+            return;
         }
 
-        Directory.CreateDirectory(keysFolder);
-        var added = 0;
-        using var zip = ZipFile.OpenRead(archivePath);
-        foreach (var key in keys.Where(k => BackupKeyFile.IsSafeName(k.Name)))
+        try
         {
-            var target = Path.Combine(keysFolder, key.Name);
-            if (File.Exists(target) || zip.GetEntry(BackupManifest.KeysFolder + key.Name) is not { } entry)
+            Directory.CreateDirectory(keysFolder);
+            using var zip = ZipFile.OpenRead(archivePath);
+            foreach (var key in keys)
             {
-                continue;
-            }
+                if (key is null || !BackupKeyFile.IsSafeName(key.Name))
+                {
+                    throw new RestoreException("The backup lists an invalid key file; nothing was changed.");
+                }
 
-            var temp = target + ".restore-" + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
+                var target = Path.Combine(keysFolder, key.Name);
+                if (File.Exists(target))
+                {
+                    continue;
+                }
+
+                var entry = zip.GetEntry(BackupManifest.KeysFolder + key.Name)
+                    ?? throw new RestoreException($"Key file {key.Name} is missing from the backup; nothing was changed.");
+                var temp = target + ".restore-" + Guid.NewGuid().ToString("N") + ".tmp";
+                staged.Add(new StagedKey(key.Name, temp, target));
                 await using (var source = entry.Open())
                 await using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
                 {
-                    // Not cancellable: the database is already in place, its keys must follow.
-                    await source.CopyToAsync(file, CancellationToken.None).ConfigureAwait(false);
+                    await source.CopyToAsync(file, ct).ConfigureAwait(false);
+                    file.Flush(flushToDisk: true);
                 }
 
-                File.Move(temp, target, overwrite: false);
+                await using var check = File.OpenRead(temp);
+                if (!string.Equals(await SqliteSnapshot.Sha256Async(check, ct).ConfigureAwait(false), key.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new RestoreException($"Key file {key.Name} does not match the manifest checksum; nothing was changed.");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new RestoreException($"The key folder {keysFolder} is not writable; nothing was changed.", ex);
+        }
+    }
+
+    /// <summary>Renames the staged keys into place, never replacing a key. Returns how many were added.</summary>
+    private static int InstallKeys(List<StagedKey> staged, string keysFolder)
+    {
+        var added = 0;
+        foreach (var key in staged)
+        {
+            try
+            {
+                if (File.Exists(key.Target))
+                {
+                    continue;
+                }
+
+                File.Move(key.Temp, key.Target, overwrite: false);
                 added++;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                TryDelete(temp);
                 throw new RestoreException($"The database was restored, but key file {key.Name} could not be added to {keysFolder}. Mailbox addresses may not be readable: fix the folder and run the restore again.", ex);
             }
         }

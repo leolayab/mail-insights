@@ -48,10 +48,13 @@ services:
       Dashboard__Origin: ${Dashboard__Origin:-http://localhost:8081}
       # Backups (Phase 7): "Back up now" on the Runs page, and automatically before database migrations. Written to
       # /backups, which is the host folder BACKUP_DIR (default C:/backups); HostPath is only shown on the Runs page.
-      # Backups from the last Backup__RetentionDays days are kept (the newest always). Keys are never backed up.
+      # Backups from the last Backup__RetentionDays days are kept (the newest always). Each backup includes the Data
+      # Protection keys; mailbox connections (refresh tokens) are never included. Backup__PreMigration=false skips
+      # the automatic backup before migrations.
       Backup__Path: /backups
       Backup__HostPath: ${BACKUP_DIR:-C:/backups}
       Backup__RetentionDays: ${Backup__RetentionDays:-7}
+      Backup__PreMigration: ${Backup__PreMigration:-true}
       # Recorded in each backup's manifest (no git inside the image).
       GIT_COMMIT: ${GIT_COMMIT:-}
       # Pseudonymous id recorded as "Triggered by" (no authentication yet); never an email address.

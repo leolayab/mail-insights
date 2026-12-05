@@ -125,18 +125,23 @@ docker compose start api
 
 `restore`:
 
-1. Refuses while the API answers `http://api:8080/health/live` (only reads the existing endpoint).
+1. Refuses while the API answers `http://api:8080/health/live` (only reads the existing endpoint), and also when it
+   does not answer in time: only a refused connection counts as stopped.
 2. Verifies the archive: checksum, integrity check, and the backup's last migration must be known to this build (older
    is fine, startup migrates it, taking a pre-migration backup first; newer is refused with a clear message).
 3. Moves the current db (and its `-wal`/`-shm`) to `/data/pre-restore-<timestamp>/`, so a restore can be undone.
 4. Extracts to a temp file in the volume and swaps it in with an atomic rename.
 5. Removes any token still in the restored db (backups made before format 2 had them).
-6. Adds the backup's key files to the key folder: only missing ones, never overwriting or deleting a key.
+6. Adds the backup's key files to the key folder: only missing ones, never overwriting or deleting a key. They are
+   extracted and checked against the manifest before the database is swapped, so a changed key or an unwritable key
+   folder stops the restore with nothing changed.
 7. Prints the backup date, row counts, keys added, and reminds you to reconnect each mailbox in Settings. A backup
    without keys (format 1) gets a warning: on a new machine a reconnect would create a new account and read its
    emails again, so prefer a newer backup.
 
-`ops verify <file>` runs the same restore into a temp folder, to drill without touching live data.
+`ops verify <file>` checks the archive only (checksums of the db and keys, integrity check, a known migration) and
+changes nothing. It does not exercise the restore itself: for that, restore for real into a disposable volume, as in
+the drill in the README.
 
 ## 8. Restored accounts and the red Settings tab
 

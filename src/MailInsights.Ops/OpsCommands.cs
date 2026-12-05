@@ -100,7 +100,7 @@ public sealed class OpsCommands(OpsOptions options, TextWriter output, TextWrite
         }
         else if (await apiIsRunning(ct).ConfigureAwait(false))
         {
-            await error.WriteLineAsync($"The API is running ({options.ApiUrl}). Stop it first (docker compose stop api), then restore. Nothing was changed.").ConfigureAwait(false);
+            await error.WriteLineAsync($"The API is running or did not answer in time ({options.ApiUrl}). Make sure it is stopped (docker compose stop api), then restore. Nothing was changed.").ConfigureAwait(false);
             return 1;
         }
 

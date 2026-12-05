@@ -569,13 +569,21 @@ migrated at the next start, newer ones are refused). The current database is mov
 never replaced. Then open **Settings** (it is red: no mailbox connected) and reconnect Gmail. The same address finds
 the same account, so its emails and watermark are kept and nothing is read twice.
 
-Without Docker, with the API stopped:
+Without Docker, stop the API first, then point `ops` at the same files the local API uses (its defaults are the Docker
+paths). From the repo root, in PowerShell:
+
+```powershell
+$env:Database__Path = ".local/mailinsights.db"; $env:Backup__Path = "C:\backups"; $env:MAILINSIGHTS_API_URL = "http://localhost:5265"
+```
 
 ```bash
 dotnet run --project src/MailInsights.Ops -- restore mailinsights-backup-2026-12-04_14-35-12.zip
 ```
 
-Exit codes: `0` success, `1` failure (nothing changed), `2` wrong arguments.
+Keys go to `keys` next to the database unless `DataProtection__KeysPath` is set (use the same value as the API).
+
+Exit codes: `0` success, `1` failure (the message says whether the database was replaced; problems found before the
+swap, such as a bad checksum or an unwritable key folder, change nothing), `2` wrong arguments.
 
 ### Restore drill
 

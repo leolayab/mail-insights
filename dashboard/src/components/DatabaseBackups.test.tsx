@@ -140,6 +140,15 @@ describe('Back up now (Runs › Backup runs)', () => {
     expect(await screen.findByRole('button', { name: 'Backing up…' })).toBeDisabled();
   });
 
+  it('polls while a backup started elsewhere is running, then re-enables the button', async () => {
+    let calls = 0;
+    mockFetch({ 'GET /api/backups': () => json(list({ inProgress: calls++ === 0 })) });
+    renderWithProviders(<RunsPage />, { route: '/runs?tab=backups' });
+
+    expect(await screen.findByRole('button', { name: 'Backing up…' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Back up now' }, { timeout: 5000 })).toBeEnabled();
+  }, 10000);
+
   it('shows why a backup failed, and the last failed attempt', async () => {
     mockFetch({
       'GET /api/backups': () => json(list({ lastError: { message: 'Backup folder /backups cannot be created or is not writable.', at: '2026-12-04T19:00:00Z' } })),

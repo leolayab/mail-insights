@@ -83,6 +83,35 @@ public sealed class BackupKeysAndTokensTests : IDisposable
         (await ErrorsAsync(unsafeName)).Should().NotBeEmpty();
     }
 
+    [Fact]
+    public async Task A_null_key_entry_is_reported_not_a_crash()
+    {
+        await WriteKeyAsync("key-1.xml", "<key id='1'/>");
+        var backup = await BackUpAsync();
+        await EditManifestAsync(backup.FilePath, m => m["keys"]![0] = null);
+
+        (await ErrorsAsync(backup.FilePath)).Should().Contain("The manifest lists an invalid key file.");
+    }
+
+    [Fact]
+    public async Task An_unwritable_key_folder_stops_the_restore_before_the_database_changes()
+    {
+        await WriteKeyAsync("key-1.xml", "<key id='1'/>");
+        await SeedConnectedAccountAsync();
+        var backup = await BackUpAsync();
+        SqliteConnection.ClearAllPools();
+        var before = await File.ReadAllBytesAsync(_db.Path);
+        var blocked = Path.Combine(_db.Folder, "not-a-folder");
+        await File.WriteAllTextAsync(blocked, "a file where the key folder should be");
+
+        var act = () => BackupRestorer.RestoreAsync(backup.FilePath, _db.Path, blocked, KnownMigrations(), new FixedTimeProvider(RestoredAt), CancellationToken.None);
+
+        await act.Should().ThrowAsync<RestoreException>().WithMessage("*key folder*nothing was changed*");
+        (await File.ReadAllBytesAsync(_db.Path)).Should().Equal(before);
+        Directory.GetDirectories(_db.Folder).Should().NotContain(d => Path.GetFileName(d).StartsWith(BackupRestorer.SafetyCopyPrefix, StringComparison.Ordinal));
+        Directory.GetFiles(_db.Folder).Should().NotContain(f => f.Contains(".restore-", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("key-1.xml", true)]
     [InlineData("key-2a4f_B.xml", true)]

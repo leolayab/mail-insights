@@ -137,6 +137,11 @@ public static class BackupVerifier
         var listed = manifest.Keys ?? [];
         foreach (var key in listed)
         {
+            if (key is null)
+            {
+                return "The manifest lists an invalid key file.";
+            }
+
             if (!BackupKeyFile.IsSafeName(key.Name))
             {
                 return "The manifest lists a key file with an unsafe name.";

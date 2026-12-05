@@ -49,8 +49,11 @@ public sealed class BackupWriter(TimeProvider time, TimeZoneInfo zone)
         try
         {
             var snapshot = Path.Combine(work.FullName, BackupManifest.DatabaseEntry);
-            var keys = ReadKeys(request.KeysFolder);
             var manifest = await SnapshotAsync(request, snapshot, executedAt, ct).ConfigureAwait(false);
+
+            // After the snapshot: keys are never deleted, so every key the snapshot's data was encrypted with is here,
+            // including one created while the snapshot was taken.
+            var keys = ReadKeys(request.KeysFolder);
             manifest = manifest with { Keys = keys.Select(k => new BackupKeyFile(k.Name, k.Sha256)).ToList() };
             return await WriteArchiveAsync(request.Destination, snapshot, manifest, keys, ct).ConfigureAwait(false);
         }

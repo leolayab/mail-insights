@@ -1935,7 +1935,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Back up now: a verified, dated copy of the database in the backup folder (no keys). 409 while a run or another backup is active; 503 when the backup folder is not writable. Old backups beyond the retention days are deleted afterwards. */
+        /** Back up now: a verified, dated copy of the database in the backup folder. Includes the Data Protection keys; mailbox connections (refresh tokens) are removed. 409 while a run or another backup is active; 503 when the backup folder is not writable. Old backups beyond the retention days are deleted afterwards. */
         post: {
             parameters: {
                 query?: never;

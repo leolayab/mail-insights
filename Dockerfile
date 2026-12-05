@@ -84,6 +84,8 @@ CMD ["rules"]
 FROM mcr.microsoft.com/dotnet/runtime:${DOTNET_VERSION} AS ops
 WORKDIR /app
 COPY --from=publish-ops /app .
+# Same as the API image: a new data volume first mounted by ops starts owned by the app user, so restore can write.
+RUN mkdir -p /data && chown "$APP_UID" /data
 ENV Database__Path=/data/mailinsights.db \
     Backup__Path=/backups
 USER $APP_UID
