@@ -31,6 +31,7 @@ src/
   MailInsights.Data     EF Core + SQLite: AppDbContext, entities, migrations, result writer
   MailInsights.Api      Minimal API: runs (background processor), stats, review queue, health
   MailInsights.Evals    Evals runner
+  MailInsights.Ops      Backup console: list, verify, restore (API stopped)
 tests/
   MailInsights.Tests    Unit and integration tests
 data/emails             Sample dataset
@@ -443,6 +444,7 @@ Requires Docker with Compose v2. One `Dockerfile` builds a separate image per ap
 | `dashboard` | `mail-insights-dashboard` | Dashboard on http://localhost:8081 (nginx, proxies `/api` to `api`) |
 | `evals` | `mail-insights-evals` | Runs once: rules report (`evals/rules-*.json`) by default; `evals`, `compare` and `pipeline` modes with a command |
 | `mcp` | `mail-insights-mcp` | Read-only MCP mail server over stdio |
+| `ops` | `mail-insights-ops` | Runs once: lists, verifies and restores backups (`tools` profile, see [Backups and restore](#backups-and-restore-phase-7)) |
 | `aspire-dashboard` | `mcr.microsoft.com/dotnet/aspire-dashboard:13.6.5` | Traces, metrics and logs on http://localhost:18888 (localhost only); receives OTLP on 18889 inside the compose network only |
 
 Build all images:
@@ -491,6 +493,110 @@ docker compose down
 
 The containers have no Docker `HEALTHCHECK` (the .NET runtime images do not include `curl`, and health check changes need confirmation). Compose restarts a container only if its process exits. nginx resolves the API per request, so the dashboard starts even before the API is ready.
 
+## Backups and restore (Phase 7)
+
+The database lives in the `mailinsights-data` volume. Backups are zip files written **outside Docker**, to a host
+folder, so they survive `docker compose down -v`, a deleted volume or a new machine. Details and decisions:
+[docs/phase-7.md](docs/phase-7.md).
+
+### Where backups go
+
+| How you run it | Folder | Change it with |
+|---|---|---|
+| Docker | `C:\backups` on the host, mounted at `/backups` | `BACKUP_DIR` in `.env` (e.g. `BACKUP_DIR=D:/MailInsights/backups`) |
+| `dotnet run` | `C:\backups` on Windows, `.local/backups` elsewhere | `Backup__Path` (environment variable or user secrets) |
+
+Docker Desktop creates the folder if it is missing. On Linux there is no `C:` drive: set `BACKUP_DIR=./backups`
+(git-ignored) and make it writable by the container user (`sudo chown 1654 ./backups`).
+
+File names are the local time (`App:TimeZone`) the backup ran, so they sort by date:
+
+```
+mailinsights-backup-2026-12-04_14-35-12.zip               Back up now
+mailinsights-backup-2026-12-04_14-35-12-2.zip             a second one in the same second
+mailinsights-backup-2026-12-05_09-02-41-premigration.zip  taken automatically before a database migration
+```
+
+### Back up now
+
+Open **Runs › Backup runs** and press **Back up now** (`POST /api/backups`). It is disabled while a run is active,
+and **Run now** waits while a backup is in progress, so a backup never captures half a run. The tab shows the last
+backup, its row counts and every backup in the folder.
+
+Each zip holds:
+
+- `mailinsights.db`: a consistent `VACUUM INTO` snapshot (never a raw copy of a live file);
+- `keys/*.xml`: the Data Protection keys that decrypt the stored mailbox addresses;
+- `manifest.json`: time, kind, app commit, last migration, row counts, integrity check and SHA-256 of every file.
+
+**Mailbox connections are never in a backup.** The Gmail refresh token is removed from the copy (and its bytes
+wiped), so a backup file cannot read your mail. After a restore you reconnect each mailbox in Settings.
+
+Every backup is verified before it gets its final name. Then backups older than `Backup__RetentionDays` (default 7)
+are deleted; the newest one is always kept, and files that are not MailInsights backups are never touched.
+
+Before applying a database migration at startup, the API takes a `-premigration` backup. If it fails, nothing is
+migrated and the API does not start (the error explains why; `Backup__PreMigration=false` skips it).
+
+### Restore
+
+Restore is a command, not a button, and runs only while the API is stopped (it checks `/health/live` and refuses if
+the API answers):
+
+```bash
+docker compose stop api
+```
+
+```bash
+docker compose run --rm ops list
+```
+
+```bash
+docker compose run --rm ops verify mailinsights-backup-2026-12-04_14-35-12.zip
+```
+
+```bash
+docker compose run --rm ops restore mailinsights-backup-2026-12-04_14-35-12.zip
+```
+
+```bash
+docker compose start api
+```
+
+`restore` verifies the backup first (checksums, integrity, and a migration this version knows: older backups are
+migrated at the next start, newer ones are refused). The current database is moved to
+`/data/pre-restore-<time>/`, never deleted, so a restore can be undone. Missing keys are added; existing keys are
+never replaced. Then open **Settings** (it is red: no mailbox connected) and reconnect Gmail. The same address finds
+the same account, so its emails and watermark are kept and nothing is read twice.
+
+Without Docker, stop the API first, then point `ops` at the same files the local API uses (its defaults are the Docker
+paths). From the repo root, in PowerShell:
+
+```powershell
+$env:Database__Path = ".local/mailinsights.db"; $env:Backup__Path = "C:\backups"; $env:MAILINSIGHTS_API_URL = "http://localhost:5265"
+```
+
+```bash
+dotnet run --project src/MailInsights.Ops -- restore mailinsights-backup-2026-12-04_14-35-12.zip
+```
+
+Keys go to `keys` next to the database unless `DataProtection__KeysPath` is set (use the same value as the API).
+
+Exit codes: `0` success, `1` failure (the message says whether the database was replaced; problems found before the
+swap, such as a bad checksum or an unwritable key folder, change nothing), `2` wrong arguments.
+
+### Restore drill
+
+Do this once on a fresh setup to prove backups work (Docker Desktop, PowerShell):
+
+1. Note the numbers on the dashboard Overview, then **Runs › Backup runs › Back up now**.
+2. Delete everything, including the data volume: `docker compose down`, then `docker volume rm mailinsights-data`.
+3. Start again with an empty database: `docker compose up -d`, then `docker compose stop api`. (Build the `ops`
+   image once first if needed: `docker compose --profile tools build ops`.)
+4. Restore the backup: `docker compose run --rm ops restore <file name>`.
+5. `docker compose start api`, open http://localhost:8081: the numbers match step 1 and Settings is red.
+6. Reconnect Gmail in Settings: still one Gmail account. Run once: no email is stored twice.
+
 ## Roadmap
 
 - [x] **Phase 0**: Scaffold
@@ -504,7 +610,7 @@ The containers have no Docker `HEALTHCHECK` (the .NET runtime images do not incl
   - [x] **Phase 6b**: Read-only Gmail with OAuth, several mailboxes per run, Settings page
   - [x] **Phase 6c**: MCP over real mailboxes (opt-in, read-only) and dependency health checks on `/health/dependencies` (see [docs/phase-6c.md](docs/phase-6c.md))
 - [x] **User-defined categories and per-category rules** stored only in the database, with rule preview, learning from review and configuration export/import
-- [ ] **Phase 7**: Backup and recovery for the SQLite database (dated backups outside Docker, retention, documented restore)
+- [x] **Phase 7**: Manual backups (Runs › Backup runs, dated files outside Docker, 7-day retention, pre-migration backup) and a tested restore (see [Backups and restore](#backups-and-restore-phase-7) and [docs/phase-7.md](docs/phase-7.md))
 
 ### Follow-ups (not implemented)
 

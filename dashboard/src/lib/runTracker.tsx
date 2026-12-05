@@ -70,7 +70,9 @@ export function RunTrackerProvider({ children }: { children: ReactNode }) {
       try {
         return (await request<RunAccepted>('POST', START_PATH[kind])).id;
       } catch (error) {
-        if (error instanceof ApiError && error.status === 409) return (error.body as RunConflict).activeRunId;
+        // 409 with a run id: follow the active run. 409 without one (a backup is in progress): show the message.
+        const activeRunId = error instanceof ApiError && error.status === 409 ? (error.body as Partial<RunConflict> | null)?.activeRunId : undefined;
+        if (activeRunId) return activeRunId;
         throw error;
       }
     },

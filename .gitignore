@@ -43,5 +43,8 @@ key-*.xml
 .DS_Store
 Thumbs.db
 
+# Phase 7 backups (host folder, may hold real data)
+backups/
+
 # Configuration exports (categories, rules, trusted senders): personal data, never committed
 *.mailinsights-config.json

@@ -6,6 +6,7 @@ import type {
   CategoryDto,
   CategoryMonth,
   CategorySetupDto,
+  BackupsDto,
   DayTotal,
   EmailPage,
   MerchantTotal,
@@ -98,3 +99,17 @@ export const useAppSettings = () =>
 /** Mailboxes and whether Run now can start. Under "data", so a finished run refreshes it (last read, expiry). */
 export const useAccounts = () =>
   useQuery({ queryKey: ['data', 'accounts'], queryFn: ({ signal }) => apiGet<AccountsDto>('/api/accounts', undefined, signal) });
+
+/** How often the backup list is refreshed while a backup (possibly started from another tab) is in progress. */
+export const BACKUP_POLL_MS = 2000;
+
+/**
+ * Backups in the backup folder (Runs page). Under "data", so a finished run refreshes it too. Polls while a backup is
+ * in progress, so one started elsewhere re-enables the button when it ends.
+ */
+export const useBackups = () =>
+  useQuery({
+    queryKey: ['data', 'backups'],
+    queryFn: ({ signal }) => apiGet<BackupsDto>('/api/backups', undefined, signal),
+    refetchInterval: (query) => (query.state.data?.inProgress ? BACKUP_POLL_MS : false),
+  });

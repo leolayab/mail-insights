@@ -2041,6 +2041,44 @@
           }
         }
       }
+    },
+    "/api/backups": {
+      "post": {
+        "tags": [
+          "Backups"
+        ],
+        "summary": "Back up now: a verified, dated copy of the database in the backup folder. Includes the Data Protection keys; mailbox connections (refresh tokens) are removed. 409 while a run or another backup is active; 503 when the backup folder is not writable. Old backups beyond the retention days are deleted afterwards.",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupCreatedDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Backups"
+        ],
+        "summary": "Backups in the folder, newest first, with the folder, retention days and the last error.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsDto"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2105,6 +2143,117 @@
         "properties": {
           "timeZone": {
             "type": "string"
+          }
+        }
+      },
+      "BackupCreatedDto": {
+        "required": [
+          "backup",
+          "rowCounts",
+          "deleted"
+        ],
+        "type": "object",
+        "properties": {
+          "backup": {
+            "$ref": "#/components/schemas/BackupDto"
+          },
+          "rowCounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "deleted": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "BackupDto": {
+        "required": [
+          "fileName",
+          "kind",
+          "createdAt",
+          "sizeBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BackupKind"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BackupErrorDto": {
+        "required": [
+          "message",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BackupKind": {
+        "enum": [
+          "Manual",
+          "PreMigration"
+        ]
+      },
+      "BackupsDto": {
+        "required": [
+          "folder",
+          "retentionDays",
+          "inProgress",
+          "backups",
+          "lastError"
+        ],
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inProgress": {
+            "type": "boolean"
+          },
+          "backups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupDto"
+            }
+          },
+          "lastError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackupErrorDto"
+              }
+            ]
           }
         }
       },
@@ -3871,6 +4020,9 @@
     },
     {
       "name": "Configuration"
+    },
+    {
+      "name": "Backups"
     }
   ]
 }

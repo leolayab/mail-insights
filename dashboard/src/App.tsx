@@ -3,6 +3,7 @@ import { CategorySetupPrompt } from './components/CategorySetup';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { FilterBar } from './components/FilterBar';
 import { RunButton } from './components/RunButton';
+import { SettingsNavLink } from './components/SettingsNavLink';
 import { RunTrackerProvider } from './lib/runTracker';
 import { EmailsPage } from './pages/Emails';
 import { OverviewPage } from './pages/Overview';
@@ -17,6 +18,7 @@ function Layout() {
   keep.delete('page');
   keep.delete('reviewStatus');
   keep.delete('view');
+  keep.delete('tab');
   keep.delete('reason');
   const qs = keep.toString() ? `?${keep.toString()}` : '';
   return (
@@ -30,7 +32,7 @@ function Layout() {
           <NavLink to={`/emails${qs}`}>Emails</NavLink>
           <NavLink to={`/review${qs}`}>Review queue</NavLink>
           <NavLink to={`/runs${qs}`}>Runs</NavLink>
-          <NavLink to="/settings">Settings</NavLink>
+          <SettingsNavLink />
         </nav>
         <RunButton />
       </header>

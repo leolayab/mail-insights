@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { DatabaseBackups } from '../components/DatabaseBackups';
 import { Card } from '../components/Card';
 import { QueryState } from '../components/States';
 import { formatCount, formatDateTime } from '../lib/format';
@@ -41,10 +43,10 @@ function TraceId({ traceId }: { traceId: string | null }) {
   );
 }
 
-export function RunsPage() {
+function EmailRunsPanel() {
   const runs = useRuns();
   return (
-    <Card title="Runs" subtitle="Manual runs, latest first. The next run continues from the last completed one.">
+    <Card title="Email runs" subtitle="Manual runs, latest first. The next run continues from the last completed one.">
       <p className="hint">
         To see a run step by step, copy its trace id and search it under Traces in the Aspire dashboard (http://localhost:18888 with Docker).
       </p>
@@ -131,5 +133,46 @@ export function RunsPage() {
         )}
       </QueryState>
     </Card>
+  );
+}
+
+function BackupRunsPanel() {
+  return (
+    <Card title="Backup runs" subtitle="Copies of the whole database, newest first, saved outside Docker. Back up before updating or deleting the volume.">
+      <DatabaseBackups />
+    </Card>
+  );
+}
+
+const TABS = [
+  ['email-runs', 'Email runs'],
+  ['backups', 'Backup runs'],
+] as const;
+
+type Tab = (typeof TABS)[number][0];
+
+/** Runs tabs, like Settings; the tab is in the URL (?tab=backups) so it can be linked. */
+export function RunsPage() {
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = TABS.find(([id]) => id === params.get('tab'))?.[0] ?? 'email-runs';
+  const show = (next: Tab) =>
+    setParams((current) => {
+      const updated = new URLSearchParams(current);
+      if (next === 'email-runs') updated.delete('tab');
+      else updated.set('tab', next);
+      return updated;
+    });
+
+  return (
+    <div className="stack">
+      <div className="tabs" role="tablist" aria-label="Runs">
+        {TABS.map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className="tab" onClick={() => show(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'backups' ? <BackupRunsPanel /> : <EmailRunsPanel />}
+    </div>
   );
 }

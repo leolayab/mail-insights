@@ -43,6 +43,10 @@ export type MailProviderDto = S['MailProviderDto'];
 export type AccountStatus = S['AccountStatus'];
 export type RunAccountDto = S['RunAccountDto'];
 export type AccountUpdate = S['AccountUpdate'];
+export type BackupDto = S['BackupDto'];
+export type BackupsDto = S['BackupsDto'];
+export type BackupCreatedDto = S['BackupCreatedDto'];
+export type BackupKind = S['BackupKind'];
 
 export const EXTRACTION_TYPES: ExtractionType[] = ['None', 'Purchase', 'Statement'];
 export const RULE_TYPES: RuleType[] = ['SenderDomain', 'SenderAddress', 'SubjectContains', 'BodyContains', 'SubjectRegex'];

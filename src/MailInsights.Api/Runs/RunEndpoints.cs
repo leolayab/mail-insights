@@ -89,9 +89,7 @@ public static class RunEndpoints
         }
 
         var request = await coordinator.RequestAsync(RunKind.NewEmails, TriggerOf(identity, http), ct).ConfigureAwait(false);
-        return request.Started
-            ? TypedResults.Accepted($"/api/runs/{request.RunId}", new RunAccepted(request.RunId))
-            : TypedResults.Conflict(new RunConflict(request.RunId, "A run is already queued or running."));
+        return ToResult(request);
     }
 
     private static async Task<Results<Accepted<RunAccepted>, Conflict<RunConflict>, ProblemHttpResult>> ReprocessReviewAsync(
@@ -121,10 +119,22 @@ public static class RunEndpoints
         }
 
         var request = await coordinator.RequestAsync(RunKind.ReprocessReview, TriggerOf(identity, http), ct).ConfigureAwait(false);
+        return ToResult(request);
+    }
+
+    private static Results<Accepted<RunAccepted>, Conflict<RunConflict>, ProblemHttpResult> ToResult(RunRequest request)
+    {
+        if (request.BackupInProgress)
+        {
+            return TypedResults.Problem(BackupInProgressMessage, statusCode: StatusCodes.Status409Conflict, title: "Backup in progress");
+        }
+
         return request.Started
             ? TypedResults.Accepted($"/api/runs/{request.RunId}", new RunAccepted(request.RunId))
             : TypedResults.Conflict(new RunConflict(request.RunId, "A run is already queued or running."));
     }
+
+    public const string BackupInProgressMessage = "A backup is in progress; start the run when it finishes.";
 
     private static async Task<Results<Ok<RunDto>, NotFound>> GetAsync(Guid id, AppDbContext db, IOptions<PricingOptions> pricing, CancellationToken ct)
     {
