@@ -173,3 +173,5 @@ docker compose start api
 - **7b:** endpoints, retention, pre-migration backup, Runs tab button.
 - **7c:** `ops` restore/verify, undecryptable token → Expired, red Settings tab, restore tests.
 - **7d:** README section (where backups live, restore, drill) and the drill itself.
+
+Status: 7a–7d implemented; the drill in the README is the last manual check.
